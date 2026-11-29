@@ -48,12 +48,7 @@ pub fn login_shell() -> String {
 }
 
 pub fn login_shell_from(env_shell: Option<&str>, passwd_shell: Option<&str>) -> String {
-    [env_shell, passwd_shell]
-        .into_iter()
-        .flatten()
-        .find(|shell| !shell.is_empty())
-        .unwrap_or("/bin/sh")
-        .to_string()
+    [env_shell, passwd_shell].into_iter().flatten().find(|shell| !shell.is_empty()).unwrap_or("/bin/sh").to_string()
 }
 
 fn passwd_shell() -> Option<String> {
@@ -69,9 +64,7 @@ fn passwd_shell() -> Option<String> {
 
 /// Grove's own environment, as name/value pairs.
 pub fn current_environment() -> BTreeMap<String, String> {
-    std::env::vars_os()
-        .map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
-        .collect()
+    std::env::vars_os().map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect()
 }
 
 /// Writes `bytes` atomically to `path` with mode 0600, in a directory with mode 0700.

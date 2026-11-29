@@ -12,11 +12,7 @@ const BORDER: &str = "│┃║|╭╮╰╯┌┐└┘─━═▌▐\u{00A0}"
 
 /// Swift `CharacterSet.whitespaces`: tab and the Unicode Zs category.
 fn is_whitespace(c: char) -> bool {
-    c == '\t'
-        || matches!(
-            c,
-            ' ' | '\u{00A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
-        )
+    c == '\t' || matches!(c, ' ' | '\u{00A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}')
 }
 
 /// `rows` are visible screen rows, top to bottom.
@@ -51,16 +47,11 @@ pub fn is_prompt(line: &str) -> bool {
         return true;
     }
     if lower.ends_with('?')
-        && ["do you want to", "would you like to", "allow ", "approve ", "proceed", "continue"]
-            .iter()
-            .any(|opening| lower.starts_with(opening))
+        && ["do you want to", "would you like to", "allow ", "approve ", "proceed", "continue"].iter().any(|opening| lower.starts_with(opening))
     {
         return true;
     }
-    if ["press enter to", "press return to", "waiting for your approval", "waiting for your input"]
-        .iter()
-        .any(|phrase| lower.contains(phrase))
-    {
+    if ["press enter to", "press return to", "waiting for your approval", "waiting for your input"].iter().any(|phrase| lower.contains(phrase)) {
         return true;
     }
     // A highlighted numbered choice, e.g. "❯ 1. Yes" or "› 2) No".

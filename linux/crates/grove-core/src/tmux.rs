@@ -35,17 +35,9 @@ pub fn backend_for(setting: Option<&str>, path: Option<&str>) -> Backend {
         return Backend::Disabled;
     }
     if let Some(explicit) = setting.filter(|value| value.starts_with('/')) {
-        return if is_executable(Path::new(explicit)) {
-            Backend::Tmux(explicit.to_string())
-        } else {
-            Backend::Missing
-        };
+        return if is_executable(Path::new(explicit)) { Backend::Tmux(explicit.to_string()) } else { Backend::Missing };
     }
-    let directories = path
-        .unwrap_or("")
-        .split(':')
-        .filter(|dir| dir.starts_with('/'))
-        .chain(["/usr/bin", "/usr/local/bin"]);
+    let directories = path.unwrap_or("").split(':').filter(|dir| dir.starts_with('/')).chain(["/usr/bin", "/usr/local/bin"]);
     for directory in directories {
         let candidate = Path::new(directory).join("tmux");
         if is_executable(&candidate) {
@@ -56,9 +48,7 @@ pub fn backend_for(setting: Option<&str>, path: Option<&str>) -> Backend {
 }
 
 fn is_executable(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
+    std::fs::metadata(path).map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0).unwrap_or(false)
 }
 
 /// The tmux session name for a pane id (upper case).
@@ -89,17 +79,10 @@ pub fn wrapper(name: &str, path: &str, launch: &[String], tmux: Option<&str>, co
     };
     let (session, target) = (quote(name), quote(&format!("={name}")));
     let client = format!("{} -L {} -f {}", quote(tmux), quote(SERVER), quote(config));
-    let context: String = [
-        "GROVE_PANE_ID",
-        "GROVE_WORKTREE_PATH",
-        "GROVE_ROOT_PATH",
-        "GROVE_BRANCH",
-        "GROVE_TAB_ID",
-        "GROVE_SCRIPT_ID",
-    ]
-    .iter()
-    .map(|key| format!(" -e {}=\"${{{key}-}}\"", quote(key)))
-    .collect();
+    let context: String = ["GROVE_PANE_ID", "GROVE_WORKTREE_PATH", "GROVE_ROOT_PATH", "GROVE_BRANCH", "GROVE_TAB_ID", "GROVE_SCRIPT_ID"]
+        .iter()
+        .map(|key| format!(" -e {}=\"${{{key}-}}\"", quote(key)))
+        .collect();
     let command = launch.iter().map(|part| quote(part)).collect::<Vec<_>>().join(" ");
     format!(
         "if ! {client} has-session -t {target} 2>/dev/null; then {client} new-session -d -s {session} -c {}{context} -e COLORTERM=truecolor {} || exit $?; fi; exec {client} attach-session -d -t {target}",

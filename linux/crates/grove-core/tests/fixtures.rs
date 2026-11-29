@@ -15,9 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 fn fixture(name: &str) -> Value {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../Checks/fixtures")
-        .join(format!("{name}.json"));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../Checks/fixtures").join(format!("{name}.json"));
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_str(&text).expect("fixture is JSON")
 }
@@ -27,10 +25,7 @@ fn cases(value: &Value) -> Vec<Value> {
 }
 
 fn strings(value: &Value) -> Vec<String> {
-    value
-        .as_array()
-        .map(|items| items.iter().map(|item| item.as_str().expect("string").to_string()).collect())
-        .unwrap_or_default()
+    value.as_array().map(|items| items.iter().map(|item| item.as_str().expect("string").to_string()).collect()).unwrap_or_default()
 }
 
 fn set(value: &Value) -> BTreeSet<String> {
@@ -52,9 +47,7 @@ fn status_named(name: &str) -> WorktreeStatus {
 
 fn scratch_workspace(tag: &str) -> Workspace {
     // Never saved: the fixture only sets fields directly and reads the computed order and status.
-    let path = std::env::temp_dir()
-        .join(format!("grove-fixture-{tag}-{}", std::process::id()))
-        .join("workspace.json");
+    let path = std::env::temp_dir().join(format!("grove-fixture-{tag}-{}", std::process::id())).join("workspace.json");
     Workspace::open(Store::new(path), Backend::Disabled)
 }
 
@@ -87,12 +80,7 @@ fn attention_alerts_match_the_swift_sets() {
         assert_eq!(actual, strings(&case["expect"]), "{}", case["name"]);
     }
     for case in fixture["badge"].as_array().expect("badge") {
-        assert_eq!(
-            badge(&set(&case["waiting"]), &set(&case["muted"])),
-            case["expect"].as_str().map(str::to_string),
-            "{}",
-            case["name"]
-        );
+        assert_eq!(badge(&set(&case["waiting"]), &set(&case["muted"])), case["expect"].as_str().map(str::to_string), "{}", case["name"]);
     }
 }
 
@@ -112,12 +100,7 @@ fn workspace_state_decodes_validates_and_round_trips() {
                 assert_eq!(Some(panes as u64), case["panes"].as_u64(), "{name}: pane count");
                 let encoded = encode(&state).expect("re-encode");
                 let value: Value = serde_json::from_slice(&encoded).expect("encoded JSON");
-                for tab in value["tabs"]
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|tabs| tabs.values())
-                    .flat_map(|tabs| tabs.as_array().cloned().unwrap_or_default())
-                {
+                for tab in value["tabs"].as_object().into_iter().flat_map(|tabs| tabs.values()).flat_map(|tabs| tabs.as_array().cloned().unwrap_or_default()) {
                     for pane in tab["panes"].as_array().cloned().unwrap_or_default() {
                         let keys: BTreeSet<&str> = pane.as_object().expect("pane object").keys().map(String::as_str).collect();
                         assert_eq!(keys, BTreeSet::from(["id", "title"]), "{name}: only id and title are saved");
@@ -161,17 +144,7 @@ fn status_parse_and_rank_match_the_swift_states() {
         assert_eq!(parse(state).sort_rank() as u64, case["rank"].as_u64().expect("rank"), "{state}");
     }
     // Typed states map back to the Mac strings they stand for.
-    for state in [
-        "Starting",
-        "Shell",
-        "Ended",
-        "Program active",
-        "Awaiting input",
-        "Exited 0",
-        "Exited 1",
-        "Exited signal",
-        "Launch failed: x",
-    ] {
+    for state in ["Starting", "Shell", "Ended", "Program active", "Awaiting input", "Exited 0", "Exited 1", "Exited signal", "Launch failed: x"] {
         assert_eq!(TerminalState::from_mac_state(state).as_mac_state(), state);
     }
     assert_eq!(TerminalState::from_wait_status(0), TerminalState::Exited(Some(0)));
@@ -180,10 +153,7 @@ fn status_parse_and_rank_match_the_swift_states() {
 }
 
 fn sample_for_state(state: Option<&str>, prompt: bool) -> PaneSample {
-    PaneSample {
-        state: state.map(TerminalState::from_mac_state),
-        prompt_on_screen: prompt,
-    }
+    PaneSample { state: state.map(TerminalState::from_mac_state), prompt_on_screen: prompt }
 }
 
 #[test]
@@ -217,29 +187,18 @@ fn triage_commits_after_two_samples_and_orders_by_urgency() {
             let pane = PaneRecord::new();
             panes.insert(path.clone(), pane.id);
             workspace.saved.tabs.insert(path.clone(), vec![TabRecord::new(vec![pane])]);
-            trees.push(grove_core::git::Worktree {
-                path,
-                branch: tree["branch"].as_str().expect("branch").to_string(),
-            });
+            trees.push(grove_core::git::Worktree { path, branch: tree["branch"].as_str().expect("branch").to_string() });
         }
         workspace.trees.insert(root.clone(), trees);
         for snapshot in case["snapshots"].as_array().expect("snapshots") {
-            let states: BTreeMap<Id, String> = snapshot
-                .as_object()
-                .expect("snapshot")
-                .iter()
-                .map(|(path, state)| (panes[path], state.as_str().expect("state").to_string()))
-                .collect();
+            let states: BTreeMap<Id, String> =
+                snapshot.as_object().expect("snapshot").iter().map(|(path, state)| (panes[path], state.as_str().expect("state").to_string())).collect();
             let sample = |id: Id| sample_for_state(states.get(&id).map(String::as_str), false);
             workspace.record_status_snapshot(&sample);
         }
         let name = case["name"].as_str().expect("name");
         for (path, expected) in case["stable"].as_object().expect("stable") {
-            assert_eq!(
-                workspace.stable_status(path),
-                status_named(expected.as_str().expect("status")),
-                "{name}: {path}"
-            );
+            assert_eq!(workspace.stable_status(path), status_named(expected.as_str().expect("status")), "{name}: {path}");
         }
         let order: Vec<String> = workspace.visible_trees(&root).into_iter().map(|tree| tree.path).collect();
         assert_eq!(order, strings(&case["order"]), "{name}");
@@ -260,10 +219,7 @@ fn jump_wraps_through_attention_in_sidebar_order() {
             let pane = PaneRecord::new();
             states.insert(pane.id, tree["state"].as_str().expect("state").to_string());
             workspace.saved.tabs.insert(path.clone(), vec![TabRecord::new(vec![pane])]);
-            trees.push(grove_core::git::Worktree {
-                path,
-                branch: tree["branch"].as_str().expect("branch").to_string(),
-            });
+            trees.push(grove_core::git::Worktree { path, branch: tree["branch"].as_str().expect("branch").to_string() });
         }
         workspace.trees.insert(root.clone(), trees.clone());
         let selected = case["selected"].as_str();

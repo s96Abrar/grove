@@ -53,20 +53,7 @@ fn make_repo(sandbox: &Sandbox, name: &str) -> String {
     std::fs::create_dir_all(&dir).expect("repo directory");
     let path = dir.to_string_lossy().into_owned();
     git_in(&path, &["init", "-q", "-b", "main"]);
-    git_in(
-        &path,
-        &[
-            "-c",
-            "user.name=Check",
-            "-c",
-            "user.email=check@example.test",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "initial",
-        ],
-    );
+    git_in(&path, &["-c", "user.name=Check", "-c", "user.email=check@example.test", "commit", "-q", "--allow-empty", "-m", "initial"]);
     git::toplevel(&path).expect("repository top level")
 }
 
@@ -132,10 +119,7 @@ fn create_then_remove_keeps_the_branch() {
     assert_eq!(outcome, RemoveOutcome::Removed);
     workspace.finish_remove(&job, outcome);
     assert!(!Path::new(&path).exists(), "the checkout is gone");
-    assert!(
-        git_in(&root, &["branch", "--list", "feature/one"]).contains("feature/one"),
-        "the branch is kept"
-    );
+    assert!(git_in(&root, &["branch", "--list", "feature/one"]).contains("feature/one"), "the branch is kept");
 }
 
 #[test]
@@ -168,19 +152,13 @@ fn refused_removals_end_nothing() {
     let dirty_tree = workspace.trees[&root].iter().find(|tree| tree.path == dirty).cloned().expect("dirty listed");
     let job = workspace.prepare_remove(&dirty_tree).expect("job");
     let outcome = job.run();
-    assert!(
-        matches!(&outcome, RemoveOutcome::Refused(message) if message.contains("uncommitted")),
-        "{outcome:?}"
-    );
+    assert!(matches!(&outcome, RemoveOutcome::Refused(message) if message.contains("uncommitted")), "{outcome:?}");
     assert!(workspace.finish_remove(&job, outcome).is_empty(), "a refusal ends no session");
     assert!(Path::new(&dirty).join("untracked.txt").exists());
     assert!(workspace.error.as_deref().is_some_and(|message| message.contains("uncommitted")));
     workspace.error = None;
 
-    let main = Worktree {
-        path: root.clone(),
-        branch: "main".into(),
-    };
+    let main = Worktree { path: root.clone(), branch: "main".into() };
     let job = workspace.prepare_remove(&main).expect("job for the main checkout");
     let outcome = job.run();
     assert_eq!(outcome, RemoveOutcome::Refused("The main checkout cannot be removed.".into()));
@@ -204,10 +182,7 @@ fn closing_a_tab_leaves_a_default_tab_and_a_second_close_is_blocked() {
     let second = workspace.add_tab(&root).expect("tab added");
     assert_eq!(workspace.tabs(&root).len(), 2);
     let job = workspace.prepare_close_tab(&root, first).expect("first close");
-    assert!(
-        workspace.prepare_close_tab(&root, first).is_none(),
-        "a second close is blocked while the first runs"
-    );
+    assert!(workspace.prepare_close_tab(&root, first).is_none(), "a second close is blocked while the first runs");
     let ended = workspace.finish_close_tab(&root, first, job.run());
     assert_eq!(ended.len(), 1);
     assert_eq!(workspace.tabs(&root).iter().map(|tab| tab.id).collect::<Vec<_>>(), vec![second]);
@@ -308,15 +283,9 @@ fn window_state_shows_the_title_rows_notice_and_waiting_worktree() {
     let pane = workspace.tabs(&root)[0].panes[0].id;
     let waiting = |id: Id| {
         if id == pane {
-            PaneSample {
-                state: Some(TerminalState::from_mac_state("Awaiting input")),
-                prompt_on_screen: false,
-            }
+            PaneSample { state: Some(TerminalState::from_mac_state("Awaiting input")), prompt_on_screen: false }
         } else {
-            PaneSample {
-                state: None,
-                prompt_on_screen: false,
-            }
+            PaneSample { state: None, prompt_on_screen: false }
         }
     };
     workspace.record_status_snapshot(&waiting);
@@ -325,17 +294,10 @@ fn window_state_shows_the_title_rows_notice_and_waiting_worktree() {
     let state = WindowState::from(&workspace);
     assert_eq!(state.title, "Grove (1 waiting)");
     assert!(matches!(state.sidebar.first(), Some(SidebarRow::Heading { .. })));
-    let row = state
-        .sidebar
-        .iter()
-        .find(|row| matches!(row, SidebarRow::Worktree { selected: true, .. }))
-        .expect("selected row");
+    let row = state.sidebar.iter().find(|row| matches!(row, SidebarRow::Worktree { selected: true, .. })).expect("selected row");
     assert_eq!(row.accessible_label(), "main, Awaiting input");
     assert_eq!(state.header.as_ref().map(|(branch, _)| branch.as_str()), Some("main"));
-    assert!(state
-        .notebooks
-        .iter()
-        .any(|(path, tabs, active)| path == &root && tabs.len() == 1 && *active == Some(0)));
+    assert!(state.notebooks.iter().any(|(path, tabs, active)| path == &root && tabs.len() == 1 && *active == Some(0)));
     workspace.notice = Some("Restored 1 saved terminal".into());
     assert_eq!(WindowState::from(&workspace).notice.as_deref(), Some("Restored 1 saved terminal"));
 }

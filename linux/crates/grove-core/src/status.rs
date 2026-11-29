@@ -151,9 +151,5 @@ pub fn pane_status(sample: &PaneSample) -> WorktreeStatus {
 
 /// The most attention-worthy pane wins. Ties keep the first pane (Swift's `min`).
 pub fn rollup(samples: &[PaneSample]) -> WorktreeStatus {
-    samples
-        .iter()
-        .map(pane_status)
-        .min_by_key(|status| status.sort_rank())
-        .unwrap_or(WorktreeStatus::Idle)
+    samples.iter().map(pane_status).min_by_key(|status| status.sort_rank()).unwrap_or(WorktreeStatus::Idle)
 }

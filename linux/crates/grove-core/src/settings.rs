@@ -22,11 +22,7 @@ impl Default for Settings {
 impl Settings {
     /// `delta` steps of 0.1; 0 resets to 100%. The result stays within 50%–300%.
     pub fn zoom(&mut self, delta: i32) {
-        self.font_scale = if delta == 0 {
-            1.0
-        } else {
-            ((self.font_scale * 10.0).round() + f64::from(delta)).clamp(MIN_ZOOM * 10.0, MAX_ZOOM * 10.0) / 10.0
-        };
+        self.font_scale = if delta == 0 { 1.0 } else { ((self.font_scale * 10.0).round() + f64::from(delta)).clamp(MIN_ZOOM * 10.0, MAX_ZOOM * 10.0) / 10.0 };
     }
 }
 

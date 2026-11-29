@@ -35,10 +35,7 @@ pub fn run(args: &[&str], at: &str) -> Result<String, String> {
 
 /// The repository's top-level directory, if `path` is inside one.
 pub fn toplevel(path: &str) -> Option<String> {
-    run(&["rev-parse", "--show-toplevel"], path)
-        .ok()
-        .map(|out| out.trim().to_string())
-        .filter(|out| !out.is_empty())
+    run(&["rev-parse", "--show-toplevel"], path).ok().map(|out| out.trim().to_string()).filter(|out| !out.is_empty())
 }
 
 pub fn list(at: &str) -> Result<Vec<Worktree>, String> {
@@ -53,10 +50,7 @@ pub fn parse_porcelain(output: &str) -> Vec<Worktree> {
     for field in output.split('\0') {
         if let Some(path) = field.strip_prefix("worktree ") {
             if let Some(previous) = current.take() {
-                result.push(Worktree {
-                    path: previous,
-                    branch: branch.clone(),
-                });
+                result.push(Worktree { path: previous, branch: branch.clone() });
             }
             current = Some(path.to_string());
             branch = DETACHED.to_string();
@@ -172,13 +166,8 @@ pub fn create(branch: &str, root: &str, base_ref: &str) -> Result<String, String
 
 fn cleanup_failed_checkout(failure: &str, root: &str, destination: &Path, destination_text: &str) -> String {
     let physical = fs::canonicalize(destination).unwrap_or_else(|_| destination.to_path_buf());
-    let registered = list(root)
-        .map(|trees| {
-            trees
-                .iter()
-                .any(|tree| fs::canonicalize(&tree.path).unwrap_or_else(|_| tree.path.clone().into()) == physical)
-        })
-        .unwrap_or(false);
+    let registered =
+        list(root).map(|trees| trees.iter().any(|tree| fs::canonicalize(&tree.path).unwrap_or_else(|_| tree.path.clone().into()) == physical)).unwrap_or(false);
     let cleanup = if registered {
         run(&["worktree", "remove", "--force", "--", destination_text], root).map(|_| ())
     } else if destination.exists() {
@@ -201,16 +190,7 @@ mod tests {
         let output = "worktree /r\0HEAD abc\0branch refs/heads/main\0\0worktree /r/.grove-worktrees/r/x\0HEAD def\0detached\0";
         assert_eq!(
             parse_porcelain(output),
-            vec![
-                Worktree {
-                    path: "/r".into(),
-                    branch: "main".into()
-                },
-                Worktree {
-                    path: "/r/.grove-worktrees/r/x".into(),
-                    branch: "detached HEAD".into()
-                },
-            ]
+            vec![Worktree { path: "/r".into(), branch: "main".into() }, Worktree { path: "/r/.grove-worktrees/r/x".into(), branch: "detached HEAD".into() },]
         );
     }
 }

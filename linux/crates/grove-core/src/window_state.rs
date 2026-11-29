@@ -8,16 +8,8 @@ use std::path::Path;
 /// One sidebar row. Structure (keys) decides rebuilds; labels update in place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SidebarRow {
-    Heading {
-        root: String,
-        name: String,
-    },
-    Worktree {
-        path: String,
-        branch: String,
-        status: WorktreeStatus,
-        selected: bool,
-    },
+    Heading { root: String, name: String },
+    Worktree { path: String, branch: String, status: WorktreeStatus, selected: bool },
 }
 
 impl SidebarRow {
@@ -73,11 +65,7 @@ fn status_mark(status: WorktreeStatus) -> (&'static str, &'static str) {
 }
 
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,19 +92,11 @@ impl From<&Workspace> for WindowState {
     fn from(workspace: &Workspace) -> WindowState {
         let mut sidebar = Vec::new();
         for root in workspace.roots() {
-            let name = Path::new(root)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| root.clone());
+            let name = Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.clone());
             sidebar.push(SidebarRow::Heading { root: root.clone(), name });
             for tree in workspace.visible_trees(root) {
                 let selected = workspace.selected.as_ref().is_some_and(|current| current.path == tree.path);
-                sidebar.push(SidebarRow::Worktree {
-                    status: workspace.stable_status(&tree.path),
-                    path: tree.path,
-                    branch: tree.branch,
-                    selected,
-                });
+                sidebar.push(SidebarRow::Worktree { status: workspace.stable_status(&tree.path), path: tree.path, branch: tree.branch, selected });
             }
         }
         let notebooks = workspace
@@ -124,16 +104,7 @@ impl From<&Workspace> for WindowState {
             .tabs
             .iter()
             .map(|(path, tabs)| {
-                let views = tabs
-                    .iter()
-                    .filter_map(|tab| {
-                        Some(TabView {
-                            id: tab.id,
-                            name: tab.name.clone(),
-                            pane: tab.panes.first()?.id,
-                        })
-                    })
-                    .collect();
+                let views = tabs.iter().filter_map(|tab| Some(TabView { id: tab.id, name: tab.name.clone(), pane: tab.panes.first()?.id })).collect();
                 let active = workspace.active_tab_id(path).and_then(|id| tabs.iter().position(|tab| tab.id == id));
                 (path.clone(), views, active)
             })
@@ -161,11 +132,7 @@ pub enum PageOp {
 
 /// Removes pages that are no longer wanted (last first), then appends missing ones.
 pub fn plan_pages(current: &[Id], desired: &[Id]) -> Vec<PageOp> {
-    let mut ops: Vec<PageOp> = (0..current.len())
-        .rev()
-        .filter(|&index| !desired.contains(&current[index]))
-        .map(PageOp::Remove)
-        .collect();
+    let mut ops: Vec<PageOp> = (0..current.len()).rev().filter(|&index| !desired.contains(&current[index])).map(PageOp::Remove).collect();
     let remaining: Vec<Id> = current.iter().filter(|id| desired.contains(id)).copied().collect();
     ops.extend(desired.iter().filter(|id| !remaining.contains(id)).map(|id| PageOp::Append(*id)));
     ops
@@ -184,20 +151,10 @@ mod tests {
 
     #[test]
     fn rows_compare_by_key_and_escape_markup() {
-        let row = SidebarRow::Worktree {
-            path: "/r/a".into(),
-            branch: "a<b".into(),
-            status: WorktreeStatus::AwaitingInput,
-            selected: false,
-        };
+        let row = SidebarRow::Worktree { path: "/r/a".into(), branch: "a<b".into(), status: WorktreeStatus::AwaitingInput, selected: false };
         assert!(row.markup().contains("a&lt;b"));
         assert_eq!(row.accessible_label(), "a<b, Awaiting input");
-        let changed = SidebarRow::Worktree {
-            path: "/r/a".into(),
-            branch: "other".into(),
-            status: WorktreeStatus::Idle,
-            selected: true,
-        };
+        let changed = SidebarRow::Worktree { path: "/r/a".into(), branch: "other".into(), status: WorktreeStatus::Idle, selected: true };
         assert!(same_rows(std::slice::from_ref(&row), std::slice::from_ref(&changed)));
         assert!(!same_rows(std::slice::from_ref(&row), &[]));
     }

@@ -56,12 +56,7 @@ pub struct PaneRecord {
 
 impl PaneRecord {
     pub fn new() -> PaneRecord {
-        PaneRecord {
-            id: Id::new(),
-            title: "Shell".into(),
-            command: None,
-            environment: BTreeMap::new(),
-        }
+        PaneRecord { id: Id::new(), title: "Shell".into(), command: None, environment: BTreeMap::new() }
     }
 }
 
@@ -86,14 +81,7 @@ pub struct TabRecord {
 impl TabRecord {
     /// A tab named "Terminal" holding `panes`.
     pub fn new(panes: Vec<PaneRecord>) -> TabRecord {
-        TabRecord {
-            id: Id::new(),
-            name: "Terminal".into(),
-            vertical: true,
-            panes,
-            layout: None,
-            script_id: None,
-        }
+        TabRecord { id: Id::new(), name: "Terminal".into(), vertical: true, panes, layout: None, script_id: None }
     }
 
     /// The default tab: one fresh pane.
@@ -167,10 +155,7 @@ pub struct SavedWorkspace {
 impl SavedWorkspace {
     /// An empty workspace, written with the same schema version as Swift's default.
     pub fn new() -> SavedWorkspace {
-        SavedWorkspace {
-            schema_version: Some(1),
-            ..Default::default()
-        }
+        SavedWorkspace { schema_version: Some(1), ..Default::default() }
     }
 
     /// The checks of `SavedWorkspace.validate()`, with the same messages.
@@ -189,14 +174,8 @@ impl SavedWorkspace {
             let mut seen = BTreeSet::new();
             items.into_iter().all(|item| seen.insert(item))
         }
-        check(
-            self.schema_version.is_none() || self.schema_version == Some(1),
-            "This workspace was saved by a newer Grove version.",
-        )?;
-        check(
-            self.roots.iter().all(|root| absolute(root)) && self.tabs.keys().all(|path| absolute(path)),
-            "Workspace paths must be absolute directories.",
-        )?;
+        check(self.schema_version.is_none() || self.schema_version == Some(1), "This workspace was saved by a newer Grove version.")?;
+        check(self.roots.iter().all(|root| absolute(root)) && self.tabs.keys().all(|path| absolute(path)), "Workspace paths must be absolute directories.")?;
         check(unique(self.roots.iter()), "Duplicate workspace roots.")?;
         let mut tab_ids = BTreeSet::new();
         let mut pane_ids = BTreeSet::new();
@@ -213,10 +192,7 @@ impl SavedWorkspace {
                     inspect(layout, 0, &mut leaves)?;
                     let panes: BTreeSet<Id> = tab.panes.iter().map(|pane| pane.id).collect();
                     let leaf_set: BTreeSet<Id> = leaves.iter().copied().collect();
-                    check(
-                        leaves.len() == tab.panes.len() && leaf_set == panes,
-                        "Terminal layout does not match its panes.",
-                    )?;
+                    check(leaves.len() == tab.panes.len() && leaf_set == panes, "Terminal layout does not match its panes.")?;
                 }
             }
         }

@@ -4,11 +4,7 @@ use std::path::Path;
 
 fn value(block: &str, key: &str) -> String {
     let prefix = format!("{key} = ");
-    block
-        .lines()
-        .find_map(|line| line.strip_prefix(prefix.as_str()))
-        .map(|value| value.trim_matches('"').to_string())
-        .expect("key present")
+    block.lines().find_map(|line| line.strip_prefix(prefix.as_str())).map(|value| value.trim_matches('"').to_string()).expect("key present")
 }
 
 #[test]

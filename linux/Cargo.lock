@@ -360,6 +360,7 @@ dependencies = [
  "grove-core",
  "gtk4",
  "libc",
+ "serde_json",
  "vte4",
 ]
 

@@ -79,20 +79,14 @@ impl RemoveJob {
         if let Backend::Tmux(tmux_path) = &self.backend {
             for id in &self.panes {
                 if let Err(message) = tmux::end(&tmux::session_name(&id.upper()), tmux_path) {
-                    return RemoveOutcome::Failed {
-                        message,
-                        sessions_ended: ended,
-                    };
+                    return RemoveOutcome::Failed { message, sessions_ended: ended };
                 }
                 ended = true;
             }
         }
         match git::remove(&self.tree, &self.root) {
             Ok(()) => RemoveOutcome::Removed,
-            Err(message) => RemoveOutcome::Failed {
-                message,
-                sessions_ended: ended,
-            },
+            Err(message) => RemoveOutcome::Failed { message, sessions_ended: ended },
         }
     }
 }
@@ -196,11 +190,7 @@ impl Workspace {
     }
 
     pub fn root_for(&self, tree: &Worktree) -> Option<String> {
-        self.saved
-            .roots
-            .iter()
-            .find(|root| self.trees.get(*root).is_some_and(|trees| trees.iter().any(|t| t.path == tree.path)))
-            .cloned()
+        self.saved.roots.iter().find(|root| self.trees.get(*root).is_some_and(|trees| trees.iter().any(|t| t.path == tree.path))).cloned()
     }
 
     /// Every saved pane, with its worktree path.
@@ -232,12 +222,8 @@ impl Workspace {
         if !Path::new(path).is_dir() {
             return Err(format!("Choose an existing directory: {path}"));
         }
-        let root = git::toplevel(path).unwrap_or_else(|| {
-            Path::new(path)
-                .canonicalize()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|_| path.to_string())
-        });
+        let root = git::toplevel(path)
+            .unwrap_or_else(|| Path::new(path).canonicalize().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| path.to_string()));
         if !self.saved.roots.contains(&root) {
             self.saved.roots.push(root.clone());
             self.save();
@@ -254,10 +240,7 @@ impl Workspace {
                     Ok(trees) => Ok(trees),
                     Err(message) if Workspace::is_folder(root) && Path::new(root).exists() => {
                         let _ = message;
-                        Ok(vec![Worktree {
-                            path: root.clone(),
-                            branch: basename(root),
-                        }])
+                        Ok(vec![Worktree { path: root.clone(), branch: basename(root) }])
                     }
                     Err(message) => Err(message),
                 };
@@ -284,19 +267,10 @@ impl Workspace {
             }
         }
         self.background_error = failure;
-        let all: Vec<Worktree> = self
-            .saved
-            .roots
-            .iter()
-            .flat_map(|root| self.trees.get(root).cloned().unwrap_or_default())
-            .collect();
+        let all: Vec<Worktree> = self.saved.roots.iter().flat_map(|root| self.trees.get(root).cloned().unwrap_or_default()).collect();
         let current_listed = self.selected.as_ref().is_some_and(|selected| all.iter().any(|tree| tree.path == selected.path));
         if !current_listed {
-            let next = all
-                .iter()
-                .find(|tree| Some(&tree.path) == self.saved.selected.as_ref())
-                .or(all.first())
-                .cloned();
+            let next = all.iter().find(|tree| Some(&tree.path) == self.saved.selected.as_ref()).or(all.first()).cloned();
             match next {
                 Some(tree) => self.select(tree),
                 None => self.selected = None,
@@ -389,10 +363,7 @@ impl Workspace {
         let record = self.saved.tabs.get(path)?.iter().find(|candidate| candidate.id == tab)?;
         let panes = record.panes.iter().map(|pane| pane.id).collect();
         self.closing.insert(tab);
-        Some(EndJob {
-            backend: self.backend.clone(),
-            panes,
-        })
+        Some(EndJob { backend: self.backend.clone(), panes })
     }
 
     /// Finishes closing a tab. Returns the panes whose terminals must now be stopped.
@@ -403,11 +374,7 @@ impl Workspace {
             return Vec::new();
         }
         let Some(tabs) = self.saved.tabs.get_mut(path) else { return Vec::new() };
-        let panes: Vec<Id> = tabs
-            .iter()
-            .filter(|candidate| candidate.id == tab)
-            .flat_map(|candidate| candidate.panes.iter().map(|pane| pane.id))
-            .collect();
+        let panes: Vec<Id> = tabs.iter().filter(|candidate| candidate.id == tab).flat_map(|candidate| candidate.panes.iter().map(|pane| pane.id)).collect();
         tabs.retain(|candidate| candidate.id != tab);
         if tabs.is_empty() {
             tabs.push(TabRecord::default_tab());
@@ -432,12 +399,7 @@ impl Workspace {
         }
         let panes = tabs.iter().flat_map(|candidate| candidate.panes.iter().map(|pane| pane.id)).collect();
         self.removing.insert(tree.path.clone());
-        Some(RemoveJob {
-            root,
-            tree: tree.clone(),
-            panes,
-            backend: self.backend.clone(),
-        })
+        Some(RemoveJob { root, tree: tree.clone(), panes, backend: self.backend.clone() })
     }
 
     pub fn finish_remove(&mut self, job: &RemoveJob, outcome: RemoveOutcome) -> Vec<Id> {
@@ -489,14 +451,7 @@ impl Workspace {
         }
         let panes = tabs.iter().flat_map(|tab| tab.panes.iter().map(|pane| pane.id)).collect();
         self.removing.extend(paths.iter().cloned());
-        Some(RootRemoval {
-            root: root.to_string(),
-            paths,
-            end: EndJob {
-                backend: self.backend.clone(),
-                panes,
-            },
-        })
+        Some(RootRemoval { root: root.to_string(), paths, end: EndJob { backend: self.backend.clone(), panes } })
     }
 
     /// Forgets a repository: its roots, tabs, pins, archives, repository scripts. Never touches files or branches.
@@ -537,11 +492,7 @@ impl Workspace {
     pub fn prepare_create(&mut self, branch: &str) -> Option<CreateJob> {
         let root = self.selected.clone().and_then(|tree| self.root_for(&tree));
         match root {
-            Some(root) if !Workspace::is_folder(&root) => Some(CreateJob {
-                root,
-                branch: branch.to_string(),
-                base: "HEAD".into(),
-            }),
+            Some(root) if !Workspace::is_folder(&root) => Some(CreateJob { root, branch: branch.to_string(), base: "HEAD".into() }),
             _ => {
                 self.error = Some("Select a Git repository first.".into());
                 None
@@ -569,12 +520,8 @@ impl Workspace {
     /// Commits a status only when it was seen in two samples in a row (recordStatusSnapshot).
     pub fn record_status_snapshot(&mut self, sample: &dyn Fn(Id) -> PaneSample) {
         let current: BTreeMap<String, WorktreeStatus> = self.saved.tabs.keys().map(|path| (path.clone(), self.status_for(path, sample))).collect();
-        let mut committed: BTreeMap<String, WorktreeStatus> = self
-            .stable
-            .iter()
-            .filter(|(path, _)| current.contains_key(*path))
-            .map(|(path, status)| (path.clone(), *status))
-            .collect();
+        let mut committed: BTreeMap<String, WorktreeStatus> =
+            self.stable.iter().filter(|(path, _)| current.contains_key(*path)).map(|(path, status)| (path.clone(), *status)).collect();
         for (path, status) in &current {
             if self.previous.get(path) == Some(status) {
                 committed.insert(path.clone(), *status);
@@ -593,12 +540,7 @@ impl Workspace {
         let mut trees: Vec<Worktree> = self
             .trees
             .get(root)
-            .map(|all| {
-                all.iter()
-                    .filter(|tree| self.show_archived || !self.saved.archived.contains(&tree.path))
-                    .cloned()
-                    .collect()
-            })
+            .map(|all| all.iter().filter(|tree| self.show_archived || !self.saved.archived.contains(&tree.path)).cloned().collect())
             .unwrap_or_default();
         trees.sort_by(|a, b| {
             let (pinned_a, pinned_b) = (self.saved.pinned.contains(&a.path), self.saved.pinned.contains(&b.path));
@@ -619,17 +561,12 @@ impl Workspace {
     /// The worktree after the selected one in sidebar order that needs attention (failed or awaiting input), wrapping.
     pub fn next_attention(&self, sample: &dyn Fn(Id) -> PaneSample) -> Option<Worktree> {
         let ordered: Vec<Worktree> = self.saved.roots.iter().flat_map(|root| self.visible_trees(root)).collect();
-        let attention: Vec<Worktree> = ordered
-            .into_iter()
-            .filter(|tree| matches!(self.status_for(&tree.path, sample), WorktreeStatus::Failed | WorktreeStatus::AwaitingInput))
-            .collect();
+        let attention: Vec<Worktree> =
+            ordered.into_iter().filter(|tree| matches!(self.status_for(&tree.path, sample), WorktreeStatus::Failed | WorktreeStatus::AwaitingInput)).collect();
         if attention.is_empty() {
             return None;
         }
-        let current = self
-            .selected
-            .as_ref()
-            .and_then(|selected| attention.iter().position(|tree| tree.path == selected.path));
+        let current = self.selected.as_ref().and_then(|selected| attention.iter().position(|tree| tree.path == selected.path));
         Some(attention[current.map(|index| index + 1).unwrap_or(0) % attention.len()].clone())
     }
 }
@@ -657,11 +594,7 @@ fn chunks(text: &str) -> impl Iterator<Item = &str> {
     let mut rest = text;
     std::iter::from_fn(move || {
         let digit = rest.chars().next()?.is_ascii_digit();
-        let end = rest
-            .char_indices()
-            .find(|(_, c)| c.is_ascii_digit() != digit)
-            .map(|(index, _)| index)
-            .unwrap_or(rest.len());
+        let end = rest.char_indices().find(|(_, c)| c.is_ascii_digit() != digit).map(|(index, _)| index).unwrap_or(rest.len());
         let (chunk, tail) = rest.split_at(end);
         rest = tail;
         Some(chunk)
@@ -683,10 +616,7 @@ pub fn sample_for(state: Option<TerminalState>, prompt_on_screen: bool) -> PaneS
 }
 
 fn basename(path: &str) -> String {
-    Path::new(path)
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.to_string())
+    Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string())
 }
 
 /// What a failure means and what to do next (ErrorExplainer, for Linux). Unknown messages are returned unchanged.
