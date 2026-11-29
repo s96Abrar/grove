@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["crates/grove-core", "crates/grove-gtk"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# Exact pins: the versions below compiled and ran in the Linux preview check (docs/LINUX.md).
+gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_14"] }
+vte = { package = "vte4", version = "=0.10.0", features = ["v0_76"] }
+glib-unix = "=0.22.8"
+libc = "=0.2.191"
+regex = "=1.13.2"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+uuid = { version = "=1.29.3", features = ["v4", "serde"] }
+grove-core = { path = "crates/grove-core" }

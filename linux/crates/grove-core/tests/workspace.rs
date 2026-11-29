@@ -1,0 +1,377 @@
+//! Workspace behaviour against real Git repositories (no tmux: the backend is
+//! Disabled, so nothing outside the temporary directories is touched).
+use grove_core::git::{self, Worktree};
+use grove_core::paths;
+use grove_core::rows::rewrap;
+use grove_core::settings::{self, Settings};
+use grove_core::state::{Id, Store};
+use grove_core::status::{PaneSample, TerminalState};
+use grove_core::tmux::{self, Backend};
+use grove_core::window_state::{plan_pages, PageOp, SidebarRow, WindowState};
+use grove_core::workspace::{RemoveOutcome, Workspace};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+struct Sandbox(PathBuf);
+
+impl Sandbox {
+    fn new(tag: &str) -> Sandbox {
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("grove-core-{tag}-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("sandbox directory");
+        Sandbox(dir)
+    }
+
+    fn store(&self) -> Store {
+        Store::new(self.0.join("state").join("workspace.json"))
+    }
+
+    fn join(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn git_in(at: &str, args: &[&str]) -> String {
+    let output = Command::new("git").arg("-C").arg(at).args(args).output().expect("git runs");
+    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn make_repo(sandbox: &Sandbox, name: &str) -> String {
+    let dir = sandbox.join(name);
+    std::fs::create_dir_all(&dir).expect("repo directory");
+    let path = dir.to_string_lossy().into_owned();
+    git_in(&path, &["init", "-q", "-b", "main"]);
+    git_in(
+        &path,
+        &[
+            "-c",
+            "user.name=Check",
+            "-c",
+            "user.email=check@example.test",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "initial",
+        ],
+    );
+    git::toplevel(&path).expect("repository top level")
+}
+
+fn open(sandbox: &Sandbox) -> Workspace {
+    Workspace::open(sandbox.store(), Backend::Disabled)
+}
+
+fn refresh(workspace: &mut Workspace) {
+    let roots = workspace.roots().to_vec();
+    workspace.apply_listing(Workspace::list_roots(&roots));
+}
+
+fn selected_path(workspace: &Workspace) -> Option<String> {
+    workspace.selected.as_ref().map(|tree| tree.path.clone())
+}
+
+/// Adds the repository, lists it and selects its main checkout.
+fn repository(workspace: &mut Workspace, root: &str) {
+    assert_eq!(workspace.add_root(root).expect("add"), root);
+    refresh(workspace);
+    assert!(workspace.select_path(root));
+}
+
+/// Creates a branch checkout in `root` through the job API and lists it.
+fn checkout(workspace: &mut Workspace, branch: &str) -> String {
+    let job = workspace.prepare_create(branch).expect("create job");
+    let path = workspace.finish_create(job.run()).expect("created checkout");
+    refresh(workspace);
+    path
+}
+
+#[test]
+fn add_and_select_a_repository_and_a_plain_folder() {
+    let sandbox = Sandbox::new("add");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    assert_eq!(selected_path(&workspace), Some(root.clone()));
+    let missing = workspace.add_root("/definitely/missing/grove-folder").unwrap_err();
+    assert!(missing.starts_with("Choose an existing directory"), "{missing}");
+    let plain = sandbox.join("plain folder").to_string_lossy().into_owned();
+    std::fs::create_dir_all(&plain).expect("plain folder");
+    let plain_root = workspace.add_root(&plain).expect("plain folder added");
+    refresh(&mut workspace);
+    assert_eq!(workspace.trees[&plain_root].len(), 1, "a plain folder lists itself");
+    assert!(workspace.select_path(&plain_root));
+    let reopened = open(&sandbox);
+    assert_eq!(reopened.roots(), workspace.roots());
+}
+
+#[test]
+fn create_then_remove_keeps_the_branch() {
+    let sandbox = Sandbox::new("create");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let path = checkout(&mut workspace, "feature/one");
+    assert!(Path::new(&path).exists());
+    assert!(workspace.select_path(&path));
+    let tree = workspace.selected.clone().expect("selected");
+    let job = workspace.prepare_remove(&tree).expect("remove job");
+    let outcome = job.run();
+    assert_eq!(outcome, RemoveOutcome::Removed);
+    workspace.finish_remove(&job, outcome);
+    assert!(!Path::new(&path).exists(), "the checkout is gone");
+    assert!(
+        git_in(&root, &["branch", "--list", "feature/one"]).contains("feature/one"),
+        "the branch is kept"
+    );
+}
+
+#[test]
+fn no_new_tabs_while_a_worktree_is_being_removed() {
+    let sandbox = Sandbox::new("removing");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let path = checkout(&mut workspace, "busy");
+    assert!(workspace.select_path(&path));
+    let tree = workspace.selected.clone().expect("selected");
+    let job = workspace.prepare_remove(&tree).expect("remove job");
+    assert!(workspace.add_tab(&path).is_none(), "no tab is added while the checkout is being removed");
+    let outcome = job.run();
+    workspace.finish_remove(&job, outcome);
+}
+
+#[test]
+fn refused_removals_end_nothing() {
+    let sandbox = Sandbox::new("refuse");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let dirty = checkout(&mut workspace, "dirty");
+    std::fs::write(Path::new(&dirty).join("untracked.txt"), "keep me").expect("write");
+    let locked = checkout(&mut workspace, "locked");
+    git_in(&root, &["worktree", "lock", "--", &locked]);
+    refresh(&mut workspace);
+
+    let dirty_tree = workspace.trees[&root].iter().find(|tree| tree.path == dirty).cloned().expect("dirty listed");
+    let job = workspace.prepare_remove(&dirty_tree).expect("job");
+    let outcome = job.run();
+    assert!(
+        matches!(&outcome, RemoveOutcome::Refused(message) if message.contains("uncommitted")),
+        "{outcome:?}"
+    );
+    assert!(workspace.finish_remove(&job, outcome).is_empty(), "a refusal ends no session");
+    assert!(Path::new(&dirty).join("untracked.txt").exists());
+    assert!(workspace.error.as_deref().is_some_and(|message| message.contains("uncommitted")));
+    workspace.error = None;
+
+    let main = Worktree {
+        path: root.clone(),
+        branch: "main".into(),
+    };
+    let job = workspace.prepare_remove(&main).expect("job for the main checkout");
+    let outcome = job.run();
+    assert_eq!(outcome, RemoveOutcome::Refused("The main checkout cannot be removed.".into()));
+    workspace.finish_remove(&job, outcome);
+
+    let locked_tree = workspace.trees[&root].iter().find(|tree| tree.path == locked).cloned().expect("locked listed");
+    let job = workspace.prepare_remove(&locked_tree).expect("job");
+    let outcome = job.run();
+    assert!(matches!(&outcome, RemoveOutcome::Refused(message) if message.contains("locked")), "{outcome:?}");
+    workspace.finish_remove(&job, outcome);
+    assert!(Path::new(&locked).exists(), "a locked checkout is kept");
+}
+
+#[test]
+fn closing_a_tab_leaves_a_default_tab_and_a_second_close_is_blocked() {
+    let sandbox = Sandbox::new("tabs");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let first = workspace.tabs(&root)[0].id;
+    let second = workspace.add_tab(&root).expect("tab added");
+    assert_eq!(workspace.tabs(&root).len(), 2);
+    let job = workspace.prepare_close_tab(&root, first).expect("first close");
+    assert!(
+        workspace.prepare_close_tab(&root, first).is_none(),
+        "a second close is blocked while the first runs"
+    );
+    let ended = workspace.finish_close_tab(&root, first, job.run());
+    assert_eq!(ended.len(), 1);
+    assert_eq!(workspace.tabs(&root).iter().map(|tab| tab.id).collect::<Vec<_>>(), vec![second]);
+    let last = workspace.tabs(&root)[0].id;
+    let job = workspace.prepare_close_tab(&root, last).expect("last close");
+    workspace.finish_close_tab(&root, last, job.run());
+    assert_eq!(workspace.tabs(&root).len(), 1, "closing the last tab leaves one default tab");
+    assert_ne!(workspace.tabs(&root)[0].id, last);
+}
+
+#[test]
+fn removing_a_repository_from_grove_keeps_its_files() {
+    let sandbox = Sandbox::new("forget");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let removal = workspace.prepare_remove_root(&root).expect("removal");
+    let ended = workspace.finish_remove_root(&removal, removal.end.run());
+    assert!(!ended.is_empty());
+    assert!(workspace.roots().is_empty());
+    assert!(!workspace.trees.contains_key(&root));
+    assert!(Path::new(&root).join(".git").exists(), "files stay on disk");
+    assert!(open(&sandbox).roots().is_empty(), "the removal is saved");
+}
+
+#[test]
+fn commands_and_environment_are_never_persisted() {
+    let sandbox = Sandbox::new("roundtrip");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let pane_id = workspace.tabs(&root)[0].panes[0].id;
+    {
+        let pane = &mut workspace.saved.tabs.get_mut(&root).expect("tabs")[0].panes[0];
+        pane.command = Some("echo SECRET_COMMAND".into());
+        pane.environment.insert("SECRET_ENVIRONMENT".into(), "1".into());
+    }
+    workspace.save();
+    let text = std::fs::read_to_string(sandbox.store().path).expect("saved file");
+    assert!(!text.contains("SECRET_COMMAND") && !text.contains("SECRET_ENVIRONMENT"), "{text}");
+    let reopened = open(&sandbox);
+    let pane = &reopened.tabs(&root)[0].panes[0];
+    assert_eq!(pane.id, pane_id);
+    assert_eq!(pane.command, None);
+    assert!(pane.environment.is_empty());
+    workspace.clear_command(pane_id);
+    assert!(workspace.all_panes().iter().all(|(_, pane)| pane.command.is_none()));
+}
+
+#[test]
+fn a_corrupt_file_restores_the_backup_and_keeps_the_unreadable_copy() {
+    let sandbox = Sandbox::new("corrupt");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    workspace.add_tab(&root).expect("second save makes the first one the backup");
+    let store = sandbox.store();
+    std::fs::write(&store.path, "{ not json").expect("corrupt the file");
+    let reopened = open(&sandbox);
+    assert_eq!(reopened.tabs(&root).len(), 1, "the backup, saved before the tab was added, is restored");
+    assert!(reopened.notice.is_some());
+    assert!(reopened.error.is_none());
+    assert_eq!(std::fs::read_to_string(store.unreadable_path()).expect("unreadable copy"), "{ not json");
+}
+
+#[test]
+fn blocked_storage_is_never_overwritten() {
+    let sandbox = Sandbox::new("blocked");
+    let store = sandbox.store();
+    std::fs::create_dir_all(store.path.parent().expect("parent")).expect("state dir");
+    std::fs::write(&store.path, "garbage that is not a workspace").expect("write garbage");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    assert!(workspace.error.as_deref().is_some_and(|message| message.contains("Move that file aside")));
+    workspace.add_root(&root).expect("the root is added in memory");
+    assert_eq!(std::fs::read_to_string(&store.path).expect("file"), "garbage that is not a workspace");
+}
+
+#[test]
+fn a_save_failure_is_reported() {
+    let sandbox = Sandbox::new("savefail");
+    let root = make_repo(&sandbox, "repo");
+    let store = sandbox.store();
+    let mut workspace = open(&sandbox);
+    // The state directory is a file, so the save cannot create it.
+    std::fs::write(store.path.parent().expect("parent"), "not a directory").expect("blocker");
+    workspace.add_root(&root).expect("root added in memory");
+    let message = workspace.error.clone().expect("failure reported");
+    assert!(message.contains("Could not create"), "{message}");
+}
+
+#[test]
+fn window_state_shows_the_title_rows_notice_and_waiting_worktree() {
+    let sandbox = Sandbox::new("window");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let pane = workspace.tabs(&root)[0].panes[0].id;
+    let waiting = |id: Id| {
+        if id == pane {
+            PaneSample {
+                state: Some(TerminalState::from_mac_state("Awaiting input")),
+                prompt_on_screen: false,
+            }
+        } else {
+            PaneSample {
+                state: None,
+                prompt_on_screen: false,
+            }
+        }
+    };
+    workspace.record_status_snapshot(&waiting);
+    assert_eq!(workspace.title(), "Grove", "one sample is not enough");
+    workspace.record_status_snapshot(&waiting);
+    let state = WindowState::from(&workspace);
+    assert_eq!(state.title, "Grove (1 waiting)");
+    assert!(matches!(state.sidebar.first(), Some(SidebarRow::Heading { .. })));
+    let row = state
+        .sidebar
+        .iter()
+        .find(|row| matches!(row, SidebarRow::Worktree { selected: true, .. }))
+        .expect("selected row");
+    assert_eq!(row.accessible_label(), "main, Awaiting input");
+    assert_eq!(state.header.as_ref().map(|(branch, _)| branch.as_str()), Some("main"));
+    assert!(state
+        .notebooks
+        .iter()
+        .any(|(path, tabs, active)| path == &root && tabs.len() == 1 && *active == Some(0)));
+    workspace.notice = Some("Restored 1 saved terminal".into());
+    assert_eq!(WindowState::from(&workspace).notice.as_deref(), Some("Restored 1 saved terminal"));
+}
+
+#[test]
+fn page_plan_and_rewrap_follow_the_spec() {
+    let (a, b, c, d) = (Id::new(), Id::new(), Id::new(), Id::new());
+    assert_eq!(plan_pages(&[a, b, c], &[a, c, d]), vec![PageOp::Remove(1), PageOp::Append(d)]);
+    assert_eq!(rewrap("abcdef\nxy", 4, 3), vec!["abcd", "ef", "xy"]);
+    assert_eq!(rewrap("漢字", 3, 2), vec!["漢", "字"]);
+}
+
+#[test]
+fn zoom_clamps_and_persists_in_settings() {
+    let sandbox = Sandbox::new("settings");
+    let file = sandbox.join("config").join("settings.json");
+    let mut current = settings::load(&file);
+    assert_eq!(current, Settings::default());
+    current.zoom(1);
+    assert_eq!(current.font_scale, 1.1);
+    settings::save(&file, &current).expect("save");
+    assert_eq!(settings::load(&file).font_scale, 1.1);
+    current.zoom(0);
+    assert_eq!(current.font_scale, 1.0);
+    let mode = std::fs::metadata(&file).expect("settings file").permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+}
+
+#[test]
+fn paths_shell_and_the_embedded_tmux_config_are_private() {
+    let sandbox = Sandbox::new("paths");
+    assert_eq!(paths::login_shell_from(Some("/bin/zsh"), Some("/bin/bash")), "/bin/zsh");
+    assert_eq!(paths::login_shell_from(None, Some("/bin/bash")), "/bin/bash");
+    assert_eq!(paths::login_shell_from(Some(""), None), "/bin/sh");
+
+    let config = tmux::materialize_config(&sandbox.join("runtime")).expect("config written");
+    assert_eq!(std::fs::read_to_string(&config).expect("config"), tmux::embedded_config());
+    assert_eq!(std::fs::metadata(&config).expect("config file").permissions().mode() & 0o777, 0o600);
+}

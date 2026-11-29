@@ -1,0 +1,19 @@
+[package]
+name = "grove-gtk"
+description = "GTK 4 + VTE front end of the Grove Linux preview"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "grove"
+path = "src/main.rs"
+
+[dependencies]
+grove-core.workspace = true
+gtk.workspace = true
+vte.workspace = true
+glib-unix.workspace = true
+libc.workspace = true
