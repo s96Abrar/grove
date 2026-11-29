@@ -29,6 +29,24 @@ Headless app check (`Checks/linux_app_check.py`, under `xvfb-run`): all 16 steps
 
 Not run: a Wayland session, HiDPI, a screen reader, a real coding-agent permission prompt, the GitHub-hosted `linux.yml` jobs, `swift test` and `make check` on macOS, Fedora, and an Intel Mac.
 
+## Linux preview fix round 1 — 2026-11-29
+
+Fixes for the findings in `docs/linux/TEST-REPORT.md`. Only the commands below were run, with the results shown.
+
+| Command | Result |
+|---|---|
+| `cd linux && cargo fmt --all` then `cargo fmt --all --check` | Pass |
+| `cargo clippy --locked --all-targets -- -D warnings` | Pass (run after each change; the last run is clean) |
+| `cargo test --locked` | Pass: 20 grove-core unit tests, 9 fixture tests, 1 notices test, 19 workspace tests (grove-core), 5 grove-gtk unit tests. 54 in total, up from 39. |
+| `timeout 600 xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/grove` | Pass, 21 of 21 steps. One earlier run failed at step 16 because the step-13 instance was still running and held the new session lock; the check now quits it first, and the next run passed. |
+| `bash scripts/check-linux.sh` (three runs) | Each run: `PASS: Linux preview checks`, 21 of 21 app steps `ok`, about 45 s |
+| `bash scripts/linux-precheck.sh` | Exit 0 |
+| `bash scripts/lint-workflows.sh` | Exit 0 |
+| `cmp` of `linux/crates/grove-gtk/src/terminal.rs` against the plan's Appendix A | Identical |
+| `tmux -L grove kill-server` after the GUI runs | Run |
+
+Still not run: macOS CI and any macOS check (no Mac), a Wayland session, HiDPI and screen readers, and a real agent prompt. The Mac row rule (bottom 12 screen rows) is unchanged and is recorded as a difference in `docs/LINUX.md`.
+
 ## Repository add picker — 2026-11-04
 
 The user reported both the repository plus button and Command-O failing. The running process (PID 10903) was launched November 2 and remained alive after subsequent bundle replacements. Its November 4 log recorded `OpenSavePanels: Unable to display open panel`, with an interrupted Open/Save panel service XPC connection. Normal termination requested through `NSRunningApplication` did not complete within ten seconds; no forced termination was attempted. The user then manually quit and reopened the rebuilt bundle and confirmed the folder dialog opens. That establishes restart recovery for this instance; the precise OS service failure mechanism remains unproven.

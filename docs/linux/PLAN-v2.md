@@ -1,7 +1,7 @@
 # PLAN-v2: Grove Linux preview in Rust (gtk4-rs + vte4-rs)
 
 **Status: the plan is built and tested.** A complete prototype was built and passes every check in this container (Ubuntu 24.04, GTK 4.14.5, VTE 0.76.0, Rust 1.97.0, Swift 6.2). The prototype was then applied to a fresh clone of the repository:
-- `scripts/check-linux.sh` passed: fmt, clippy `-D warnings`, 27 Rust tests, and a 16-step Xvfb + xdotool run of the real binary. It took 1 min 56 s including a clean build.
+- `scripts/check-linux.sh` passed: fmt, clippy `-D warnings`, 39 Rust tests at the first build (54 after fix round 1), and a 16-step (21-step after fix round 1) Xvfb + xdotool run of the real binary. It took 1 min 56 s including a clean build.
 - `scripts/linux-precheck.sh` passed, including the new shared-fixture check.
 - `scripts/lint-workflows.sh` and `Checks/release_policy_check.py` passed.
 - The Xvfb run passed three times in a row.
@@ -231,7 +231,7 @@ mkdir -p /tmp/bundle && tar -xzf <tarball> -C /tmp/bundle     # extract to the s
 
 ## 8. Testing
 
-**`cargo test --locked` (27 tests):**
+**`cargo test --locked` (54 tests after fix round 1; 39 at the first build: 27 fixture, workspace, notices and CLI tests plus 12 unit tests):**
 - `fixtures.rs` (9 tests): agent prompt (20 cases); branch names (15); attention; workspace state (16 cases, with round trip); tmux environment and wrapper; status parse, rank and typed states; rollup (8, including prompt-on-screen cases); triage (two-sample rule, most urgent pane, numeric and case-insensitive branch order); jump (wrap, none).
 - `workspace.rs` (14 tests, real Git):
   - Add and select; a missing folder and a plain folder.
@@ -304,7 +304,7 @@ mkdir -p /tmp/bundle && tar -xzf <tarball> -C /tmp/bundle     # extract to the s
 ## 10. Acceptance checklist (all must hold before merge)
 
 - [ ] `git diff main -- Sources Package.swift Package.resolved Tests/GroveTests/RegressionTests.swift` is empty.
-- [ ] `bash scripts/check-linux.sh` prints `PASS: Linux preview checks` (fmt, clippy, 27 tests, 16 Xvfb steps).
+- [ ] `bash scripts/check-linux.sh` prints `PASS: Linux preview checks` (fmt, clippy, 54 tests, 21 Xvfb steps).
 - [ ] `bash scripts/linux-precheck.sh` passes on Linux with Swift 6.2 and zsh, including `shared-fixture-check` and `workflow_policy_check`.
 - [ ] `bash scripts/lint-workflows.sh` passes on Linux. The Darwin block is byte-identical (`git diff` shows it only moved inside `else`).
 - [ ] `python3 Checks/release_policy_check.py` passes on Linux.

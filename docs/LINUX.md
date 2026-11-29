@@ -19,13 +19,22 @@ It is a preview, not a port. It provides worktrees, tmux-backed tabs that surviv
 - Copy and paste, and font zoom (Ctrl+= and Ctrl+-, Ctrl+0 to reset), saved in `settings.json`.
 - Keyboard shortcut list (Ctrl+?, the menu, and `--help`).
 - `grove --help` and `grove --version` work without a display. An unknown argument exits 2.
+- One copy per session when no session bus forwards a second launch. A second copy prints a message to stderr and exits 1 before it touches tmux or the state file (see "Run").
+- The window stays usable at its minimum size and when enlarged again; the terminal keeps its width.
+- A tab that cannot be saved (a worktree already has 64 tabs) is refused before any terminal starts.
+- Tabs of worktrees that no longer exist are dropped when Grove lists them, and their sessions are ended. A moved or deleted repository stays in the sidebar with a notice, and Remove Repository from Grove forgets it.
+- Adding a linked worktree adds its main checkout, so the repository appears once.
+- The error dialogs have a title that names the problem, and Escape closes them.
 
-## Known gaps
+## Known gaps and differences
 
 - **OSC 7501 is not implemented.** Linux waiting detection reads the screen text only, the same rule the Mac uses when a program does not report its state. A program that reports "blocked" through OSC 7501 is not recognised on Linux.
 - No splits, scripts (run, stop, Setup on create), settings window, notifications, Changes or file views, PR badges, command palette, terminal search, clone or fetch, rename, pinning, or archive.
 - GTK 4 has no urgency hint, so the waiting count is only in the window title.
 - Wayland is covered by a manual checklist only (see "Manual checks"). The automated checks run under Xvfb (X11).
+- **Waiting detection reads a window of rows, not the bottom of the screen.** Linux reads the last 12 rows that contain text, ignoring blank rows below the cursor, so a prompt at the top of a fresh tab is found. **The Mac still reads the bottom 12 screen rows**, so the same prompt at the top of a fresh tab is not flagged there. Changing the Mac rule is a one-line follow-up that needs your approval and a macOS build; it is not made in this preview.
+- **With `GROVE_TMUX=none`, ending a tab or removing a worktree does not look for tmux sessions left by an earlier run.** The Mac has no such setting. If tmux is not installed at all, ending a pane fails when an old grove tmux socket exists, as on the Mac.
+- A failed tmux configuration write or a blocked saved workspace makes new terminals plain shells, with a notice (see "Storage" below).
 - Ubuntu 22.04 and Debian 12 are not supported: their GTK and VTE are older than the required GTK 4.14 and VTE 0.76.
 - Flatpak is not provided. The app needs the host's tmux.
 
@@ -61,6 +70,14 @@ GROVE_TMUX=/usr/local/bin/tmux grove        # use this tmux binary
 
 Quit with Ctrl+Shift+Q, or with SIGTERM or SIGHUP. Terminals in tmux keep running; plain shells end.
 
+**One copy per session.** Grove takes a lock in `$XDG_RUNTIME_DIR/grove/instance.lock`. When no session bus forwards a second launch to the running window, a second copy prints "Grove is already running in this session..." to stderr and exits 1, before it touches tmux or the saved workspace. Use the running window to add folders.
+
+**`GROVE_TMUX` must be absolute.** `GROVE_TMUX=/usr/local/bin/tmux` is used as given. A relative value such as `GROVE_TMUX=tmux` is ignored, and the window says so. `GROVE_TMUX=none` turns tmux off.
+
+**Storage.** If `workspace.json` cannot be read and no backup is usable, Grove shows the file path and does not write the file. While that is the case, new terminals are plain shells that end when Grove quits, and the window says that changes are not saved.
+
+**tmux configuration.** If the configuration file cannot be written at startup, terminals are plain shells, with a notice.
+
 ## Shortcuts
 
 | Keys | Action |
@@ -84,10 +101,11 @@ Quit with Ctrl+Shift+Q, or with SIGTERM or SIGHUP. Terminals in tmux keep runnin
 | Workspace (repositories, tabs, pins, selection) | `$XDG_STATE_HOME/grove/workspace.json` (default `~/.local/state/grove`) | directory 0700, file 0600 |
 | Previous good workspace | `workspace.json.backup`, used if the file is damaged | 0600 |
 | Damaged file, kept for recovery | `workspace.json.unreadable` | 0600 |
+| One-copy lock | `$XDG_RUNTIME_DIR/grove/instance.lock` (or a temporary directory) | 0600 |
 | Settings (font zoom only) | `$XDG_CONFIG_HOME/grove/settings.json` (default `~/.config/grove`) | 0600 |
 | tmux configuration written at start | `$XDG_RUNTIME_DIR/grove/tmux.conf` (or a temporary directory without `XDG_RUNTIME_DIR`) | 0600 |
 
-Saves are atomic (a temporary file, then a rename). Startup commands and environment variables are never saved. The Mac's preferences are not read. If `workspace.json` cannot be read and no backup is usable, Grove shows the file path, does not overwrite the file, and asks you to move it aside.
+Saves are atomic (a temporary file, then a rename). The tmux socket is always `/tmp/tmux-UID/grove`, as tmux itself uses, whatever `TMPDIR` says. Startup commands and environment variables are never saved. The Mac's preferences are not read. If `workspace.json` cannot be read and no backup is usable, Grove shows the file path, does not overwrite the file, and asks you to move it aside.
 
 The GTK folder picker may add the folders you open to `~/.local/share/recently-used.xbel`. Grove does not write that file itself.
 
@@ -100,7 +118,7 @@ cd linux && cargo test --locked      # unit and integration tests only
 bash scripts/linux-precheck.sh       # Swift shared checks: needs Swift 6.2 on PATH and zsh
 ```
 
-`check-linux.sh` also fails if `Sources/`, `Package.swift`, `Package.resolved` or `RegressionTests.swift` differ from `main`. The Xvfb run (`Checks/linux_app_check.py`) drives the real binary in 16 steps with temporary XDG directories. It takes about 40 seconds.
+`check-linux.sh` also fails if `Sources/`, `Package.swift`, `Package.resolved` or `RegressionTests.swift` differ from `main`. The Xvfb run (`Checks/linux_app_check.py`) drives the real binary in 21 steps with temporary XDG directories. They cover, among other things, the single-instance refusal, a prompt at the top of a fresh tab, the shrink-and-enlarge layout, the shortcut list and the error dialog. It takes about 40 to 60 seconds.
 
 ### Shared behaviour
 
