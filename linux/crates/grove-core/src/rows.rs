@@ -25,6 +25,16 @@ pub fn rewrap(text: &str, columns: usize, rows: usize) -> Vec<String> {
     bottom(out, rows)
 }
 
+/// The rows a prompt scan reads: up to `count` rows ending at the last row
+/// that has text, so blank rows below the cursor do not push a prompt out of
+/// the window. Only the Linux preview scans this way; the Mac scans the bottom
+/// 12 screen rows (see docs/LINUX.md, "Known gaps and differences").
+pub fn scan_window(rows: &[String], count: usize) -> Vec<String> {
+    let end = rows.iter().rposition(|row| !row.trim().is_empty()).map_or(0, |index| index + 1);
+    let start = end.saturating_sub(count);
+    rows[start..end].to_vec()
+}
+
 /// The last `rows` entries, padded with "" at the top to exactly `rows`.
 pub fn bottom(mut all: Vec<String>, rows: usize) -> Vec<String> {
     if all.len() > rows {
@@ -57,6 +67,37 @@ mod tests {
     fn rewrap_splits_soft_wrapped_lines_by_width() {
         assert_eq!(rewrap("abcdef\nxy", 4, 3), vec!["abcd", "ef", "xy"]);
         assert_eq!(rewrap("漢字", 3, 2), vec!["漢", "字"]);
+    }
+
+    fn screen(rows: usize, at: &[(usize, &str)]) -> Vec<String> {
+        let mut screen = vec![String::new(); rows];
+        for (index, text) in at {
+            screen[*index] = text.to_string();
+        }
+        screen
+    }
+
+    #[test]
+    fn a_prompt_near_the_top_of_a_fresh_tab_is_detected() {
+        let rows = screen(40, &[(1, "Continue? [y/N] ")]);
+        let window = scan_window(&rows, crate::agent_prompt::ROWS_TO_SCAN);
+        assert!(crate::agent_prompt::awaits_input(&window));
+    }
+
+    #[test]
+    fn a_prompt_with_thirty_lines_of_output_after_it_is_not_detected() {
+        let mut lines: Vec<String> = vec!["Continue? [y/N] ".into()];
+        lines.extend((0..30).map(|n| format!("output line {n}")));
+        let rows = bottom(lines, 40);
+        let window = scan_window(&rows, crate::agent_prompt::ROWS_TO_SCAN);
+        assert!(!crate::agent_prompt::awaits_input(&window));
+    }
+
+    #[test]
+    fn a_shell_prompt_after_the_question_is_not_detected() {
+        let rows = screen(40, &[(1, "Continue? [y/N] "), (2, "user@host:~$ ")]);
+        let window = scan_window(&rows, crate::agent_prompt::ROWS_TO_SCAN);
+        assert!(!crate::agent_prompt::awaits_input(&window));
     }
 
     #[test]

@@ -4,11 +4,11 @@ use grove_core::git::{self, Worktree};
 use grove_core::paths;
 use grove_core::rows::rewrap;
 use grove_core::settings::{self, Settings};
-use grove_core::state::{Id, Store};
+use grove_core::state::{Id, Store, TabRecord};
 use grove_core::status::{PaneSample, TerminalState};
 use grove_core::tmux::{self, Backend};
 use grove_core::window_state::{plan_pages, PageOp, SidebarRow, WindowState};
-use grove_core::workspace::{RemoveOutcome, Workspace};
+use grove_core::workspace::{RemoveOutcome, Workspace, MAX_TABS_PER_WORKTREE};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -336,4 +336,76 @@ fn paths_shell_and_the_embedded_tmux_config_are_private() {
     let config = tmux::materialize_config(&sandbox.join("runtime")).expect("config written");
     assert_eq!(std::fs::read_to_string(&config).expect("config"), tmux::embedded_config());
     assert_eq!(std::fs::metadata(&config).expect("config file").permissions().mode() & 0o777, 0o600);
+}
+
+#[test]
+fn tabs_of_vanished_worktrees_are_dropped_and_never_started() {
+    let sandbox = Sandbox::new("prune");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let ghost = "/definitely/gone/grove-worktree".to_string();
+    workspace.saved.tabs.insert(ghost.clone(), vec![TabRecord::default_tab()]);
+    assert!(workspace.spawnable_panes().iter().all(|(path, _)| path != &ghost), "a ghost is never started");
+    let dropped = workspace.apply_listing(Workspace::list_roots(std::slice::from_ref(&root)));
+    assert_eq!(dropped.len(), 1, "the ghost's pane is reported so its session can end");
+    assert!(!workspace.saved.tabs.contains_key(&ghost));
+    assert!(open(&sandbox).tabs(&ghost).is_empty(), "the drop is saved");
+    assert!(open(&sandbox).tabs(&root).len() == 1, "the real worktree keeps its tab");
+}
+
+#[test]
+fn a_moved_repository_is_reported_and_can_be_removed() {
+    let sandbox = Sandbox::new("moved");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    std::fs::rename(&root, sandbox.join("repo-moved")).expect("move the repository");
+    refresh(&mut workspace);
+    assert!(workspace.failed_roots.contains(&root));
+    let notice = workspace.background_error.clone().expect("the failure is reported");
+    assert!(notice.contains(&root) && notice.contains("Remove Repository from Grove"), "{notice}");
+    assert_eq!(WindowState::from(&workspace).notice.as_deref(), Some(notice.as_str()));
+    assert_eq!(workspace.root_to_remove(), Some(root.clone()));
+    let removal = workspace.prepare_remove_root(&root).expect("removal of the unreadable repository");
+    workspace.finish_remove_root(&removal, removal.end.run());
+    assert!(workspace.roots().is_empty());
+}
+
+#[test]
+fn a_65th_tab_is_refused_before_anything_is_started() {
+    let sandbox = Sandbox::new("tabcap");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    for _ in 1..MAX_TABS_PER_WORKTREE {
+        workspace.add_tab(&root).expect("tab within the limit");
+    }
+    assert_eq!(workspace.tabs(&root).len(), MAX_TABS_PER_WORKTREE);
+    assert!(workspace.add_tab(&root).is_none(), "the 65th tab is refused");
+    assert_eq!(workspace.tabs(&root).len(), MAX_TABS_PER_WORKTREE);
+    assert!(workspace.error.as_deref().is_some_and(|message| message.contains("64 tabs")));
+    assert_eq!(open(&sandbox).tabs(&root).len(), MAX_TABS_PER_WORKTREE, "every tab that was refused is absent from the save");
+}
+
+#[test]
+fn a_linked_worktree_adds_its_main_checkout_not_a_second_root() {
+    let sandbox = Sandbox::new("linked");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let linked = checkout(&mut workspace, "linked");
+    assert_eq!(workspace.add_root(&linked).expect("added"), root);
+    assert_eq!(workspace.roots().len(), 1);
+}
+
+#[test]
+fn an_unreadable_workspace_blocks_saving_and_is_flagged() {
+    let sandbox = Sandbox::new("flag");
+    let store = sandbox.store();
+    std::fs::create_dir_all(store.path.parent().expect("parent")).expect("state dir");
+    std::fs::write(&store.path, "not a workspace").expect("garbage");
+    let workspace = open(&sandbox);
+    assert!(workspace.storage_blocked());
+    assert!(workspace.error.is_some());
 }

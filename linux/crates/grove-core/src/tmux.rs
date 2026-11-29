@@ -130,8 +130,71 @@ pub fn end(name: &str, tmux: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn socket_path() -> PathBuf {
-    env::temp_dir().join(format!("tmux-{}", crate::paths::uid())).join(SERVER)
+/// The socket tmux uses by default: /tmp/tmux-UID/grove (tmux ignores TMPDIR for this).
+pub fn socket_path() -> PathBuf {
+    PathBuf::from(format!("/tmp/tmux-{}", crate::paths::uid())).join(SERVER)
+}
+
+/// Ending a pane when tmux is off or missing: an existing grove socket means
+/// persistent sessions may still be running, so it is an error (the Mac does the same).
+pub fn end_without_tmux_at(socket: &Path) -> Result<(), String> {
+    if socket.exists() {
+        Err("tmux is unavailable; restore it before ending persistent sessions.".into())
+    } else {
+        Ok(())
+    }
+}
+
+pub fn end_without_tmux() -> Result<(), String> {
+    end_without_tmux_at(&socket_path())
+}
+
+/// The backend panes actually use: tmux is dropped (plain shells) when the
+/// tmux configuration could not be written, or when the saved workspace is
+/// not being saved, so nothing is left running that Grove cannot track.
+pub fn effective_backend(requested: Backend, config_written: bool, storage_blocked: bool) -> Backend {
+    match requested {
+        Backend::Tmux(_) if !config_written || storage_blocked => Backend::Disabled,
+        other => other,
+    }
+}
+
+/// GROVE_TMUX that is neither "none" nor an absolute path is ignored; say so.
+pub fn setting_problem(setting: Option<&str>) -> Option<String> {
+    match setting {
+        Some(value) if value != "none" && !value.starts_with('/') => {
+            Some(format!("GROVE_TMUX={value} is not an absolute path, so it was ignored. Use GROVE_TMUX=/absolute/path/to/tmux or GROVE_TMUX=none."))
+        }
+        _ => None,
+    }
+}
+
+/// The notice shown in the window for how terminals run, or None when they
+/// are persistent and nothing is wrong. Parts are joined with spaces.
+pub fn persistence_notice(
+    requested: &Backend,
+    effective: &Backend,
+    config_error: Option<&str>,
+    storage_blocked: bool,
+    setting: Option<&str>,
+) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(problem) = setting_problem(setting) {
+        parts.push(problem);
+    }
+    if storage_blocked {
+        parts.push("The saved workspace could not be read, so Grove is not saving changes. New terminals are plain shells that end when Grove quits.".into());
+    }
+    if let (Backend::Tmux(_), Some(error)) = (requested, config_error) {
+        parts.push(format!("Could not write the tmux configuration ({error}), so terminals are plain shells that end when Grove quits."));
+    }
+    if matches!(requested, Backend::Disabled) {
+        parts.push("Terminals are not persistent (GROVE_TMUX=none). Quitting Grove ends them.".into());
+    }
+    if matches!(effective, Backend::Missing) {
+        parts.push("tmux was not found, so terminals are not persistent. Install it, for example: sudo apt install tmux".into());
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
 }
 
 /// Writes the embedded tmux config to `dir/tmux.conf` (mode 0600) and returns its path.
@@ -159,6 +222,45 @@ mod tests {
         assert!(!result.contains_key("TMUX"));
         assert_eq!(result.get("TERM").map(String::as_str), Some("xterm-256color"));
         assert_eq!(result.get("HOME").map(String::as_str), Some("/home/u"));
+    }
+
+    #[test]
+    fn the_socket_is_tmux_default_under_tmp_whatever_tmpdir_says() {
+        assert!(socket_path().starts_with("/tmp"));
+        assert!(socket_path().ends_with(SERVER));
+    }
+
+    #[test]
+    fn ending_without_tmux_fails_when_a_socket_may_hold_sessions() {
+        let dir = env::temp_dir().join(format!("grove-socket-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let socket = dir.join("grove");
+        assert!(end_without_tmux_at(&socket).is_ok());
+        std::fs::write(&socket, "").expect("socket stand-in");
+        assert!(end_without_tmux_at(&socket).unwrap_err().contains("tmux is unavailable"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_config_or_blocked_storage_means_plain_shells() {
+        let tmux = Backend::Tmux("/usr/bin/tmux".into());
+        assert_eq!(effective_backend(tmux.clone(), true, false), tmux);
+        assert_eq!(effective_backend(tmux.clone(), false, false), Backend::Disabled);
+        assert_eq!(effective_backend(tmux.clone(), true, true), Backend::Disabled);
+        assert_eq!(effective_backend(Backend::Missing, true, true), Backend::Missing);
+        let notice = persistence_notice(&tmux, &Backend::Disabled, Some("disk full"), false, None).expect("notice");
+        assert!(notice.contains("disk full") && notice.contains("plain shells"));
+        let blocked = persistence_notice(&tmux, &Backend::Disabled, None, true, None).expect("notice");
+        assert!(blocked.contains("not saving changes"));
+        assert_eq!(persistence_notice(&tmux, &tmux, None, false, None), None);
+    }
+
+    #[test]
+    fn a_relative_grove_tmux_is_reported() {
+        assert!(setting_problem(Some("tmux")).is_some_and(|text| text.contains("not an absolute path")));
+        assert!(setting_problem(Some("/usr/bin/tmux")).is_none());
+        assert!(setting_problem(Some("none")).is_none());
+        assert!(setting_problem(None).is_none());
     }
 
     #[test]

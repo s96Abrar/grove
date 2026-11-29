@@ -38,6 +38,17 @@ pub fn toplevel(path: &str) -> Option<String> {
     run(&["rev-parse", "--show-toplevel"], path).ok().map(|out| out.trim().to_string()).filter(|out| !out.is_empty())
 }
 
+/// The main checkout of the repository that `path` belongs to, also when
+/// `path` is a linked worktree (its common Git directory is `<main>/.git`).
+pub fn main_checkout(path: &str) -> Option<String> {
+    let common = run(&["rev-parse", "--path-format=absolute", "--git-common-dir"], path).ok()?;
+    let common = Path::new(common.trim());
+    if common.file_name()? != ".git" {
+        return None;
+    }
+    Some(common.parent()?.to_string_lossy().into_owned())
+}
+
 pub fn list(at: &str) -> Result<Vec<Worktree>, String> {
     Ok(parse_porcelain(&run(&["worktree", "list", "--porcelain", "-z"], at)?))
 }

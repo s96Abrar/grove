@@ -22,6 +22,8 @@ pub struct Workspace {
     /// Shown in the window until resolved (for example, tmux is missing).
     pub persistent_notice: Option<String>,
     pub background_error: Option<String>,
+    /// Roots whose last listing failed (for example, the folder was moved).
+    pub failed_roots: BTreeSet<String>,
     pub show_archived: bool,
     pub triage_sort: bool,
     pub backend: Backend,
@@ -33,6 +35,9 @@ pub struct Workspace {
     previous: BTreeMap<String, WorktreeStatus>,
 }
 
+/// Most tabs one worktree may have: the saved format allows 64 (state::validate).
+pub const MAX_TABS_PER_WORKTREE: usize = 64;
+
 /// Work to end sessions (tmux) for some panes. Runs on a worker thread.
 #[derive(Clone, Debug)]
 pub struct EndJob {
@@ -42,7 +47,12 @@ pub struct EndJob {
 
 impl EndJob {
     pub fn run(&self) -> Result<(), String> {
-        let Backend::Tmux(tmux_path) = &self.backend else { return Ok(()) };
+        let tmux_path = match &self.backend {
+            Backend::Tmux(path) => path,
+            // Not installed: the Mac's "tmux is unavailable" error. Opted out (GROVE_TMUX=none): nothing to end.
+            Backend::Missing if !self.panes.is_empty() => return tmux::end_without_tmux(),
+            _ => return Ok(()),
+        };
         for id in &self.panes {
             tmux::end(&tmux::session_name(&id.upper()), tmux_path)?;
         }
@@ -76,6 +86,11 @@ impl RemoveJob {
             return RemoveOutcome::Refused(message);
         }
         let mut ended = false;
+        if matches!(self.backend, Backend::Missing) && !self.panes.is_empty() {
+            if let Err(message) = tmux::end_without_tmux() {
+                return RemoveOutcome::Failed { message, sessions_ended: false };
+            }
+        }
         if let Backend::Tmux(tmux_path) = &self.backend {
             for id in &self.panes {
                 if let Err(message) = tmux::end(&tmux::session_name(&id.upper()), tmux_path) {
@@ -129,6 +144,7 @@ impl Workspace {
             notice: None,
             persistent_notice: None,
             background_error: None,
+            failed_roots: BTreeSet::new(),
             show_archived: false,
             triage_sort: true,
             backend,
@@ -222,7 +238,8 @@ impl Workspace {
         if !Path::new(path).is_dir() {
             return Err(format!("Choose an existing directory: {path}"));
         }
-        let root = git::toplevel(path)
+        let root = git::main_checkout(path)
+            .or_else(|| git::toplevel(path))
             .unwrap_or_else(|| Path::new(path).canonicalize().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| path.to_string()));
         if !self.saved.roots.contains(&root) {
             self.saved.roots.push(root.clone());
@@ -251,8 +268,12 @@ impl Workspace {
     }
 
     /// Applies a listing and keeps the selection valid (the Mac's `reload`).
-    pub fn apply_listing(&mut self, listing: Listing) {
-        let mut failure = None;
+    /// When every root listed, tabs of worktrees that no longer exist are
+    /// dropped, so no session is started for them. Returns the panes dropped,
+    /// whose tmux sessions the caller should end.
+    pub fn apply_listing(&mut self, listing: Listing) -> Vec<Id> {
+        let mut failures = Vec::new();
+        self.failed_roots.clear();
         for (root, result) in listing.entries {
             if !self.saved.roots.contains(&root) {
                 continue;
@@ -263,10 +284,29 @@ impl Workspace {
                         self.trees.insert(root, trees);
                     }
                 }
-                Err(message) => failure = Some(format!("Background repository refresh failed: {message}")),
+                Err(message) => {
+                    failures.push(format!("Could not read {root} ({message}). Fix or move the folder, or use Remove Repository from Grove to forget it."));
+                    self.failed_roots.insert(root);
+                }
             }
         }
-        self.background_error = failure;
+        self.background_error = (!failures.is_empty()).then(|| failures.join(" "));
+        let mut dropped = Vec::new();
+        if self.failed_roots.is_empty() {
+            let listed: BTreeSet<String> = self.trees.values().flatten().map(|tree| tree.path.clone()).collect();
+            let stale: Vec<String> = self.saved.tabs.keys().filter(|path| !listed.contains(*path)).cloned().collect();
+            for path in stale {
+                if let Some(tabs) = self.saved.tabs.remove(&path) {
+                    dropped.extend(tabs.iter().flat_map(|tab| tab.panes.iter().map(|pane| pane.id)));
+                }
+                if let Some(active) = self.saved.active_tabs.as_mut() {
+                    active.remove(&path);
+                }
+            }
+            if !dropped.is_empty() {
+                self.save();
+            }
+        }
         let all: Vec<Worktree> = self.saved.roots.iter().flat_map(|root| self.trees.get(root).cloned().unwrap_or_default()).collect();
         let current_listed = self.selected.as_ref().is_some_and(|selected| all.iter().any(|tree| tree.path == selected.path));
         if !current_listed {
@@ -282,6 +322,24 @@ impl Workspace {
                 }
             }
         }
+        dropped
+    }
+
+    /// Panes to start: only those of worktrees that were listed.
+    pub fn spawnable_panes(&self) -> Vec<(String, PaneRecord)> {
+        let listed: BTreeSet<&String> = self.trees.values().flatten().map(|tree| &tree.path).collect();
+        self.all_panes().into_iter().filter(|(path, _)| listed.contains(path)).collect()
+    }
+
+    /// The repository "Remove Repository" acts on: the selected one, else the first unreadable one.
+    pub fn root_to_remove(&self) -> Option<String> {
+        let selected = self.selected.as_ref().and_then(|tree| self.root_for(tree));
+        selected.or_else(|| self.failed_roots.iter().next().cloned())
+    }
+
+    /// Whether saving is blocked because the saved workspace could not be read.
+    pub fn storage_blocked(&self) -> bool {
+        self.storage_blocked
     }
 
     pub fn select(&mut self, tree: Worktree) {
@@ -325,6 +383,10 @@ impl Workspace {
     /// Adds a terminal tab to a worktree and makes it active. Refused while the worktree is being removed.
     pub fn add_tab(&mut self, path: &str) -> Option<Id> {
         if self.removing.contains(path) {
+            return None;
+        }
+        if self.tabs(path).len() >= MAX_TABS_PER_WORKTREE {
+            self.error = Some(format!("This worktree already has {MAX_TABS_PER_WORKTREE} tabs, the most Grove can save. Close a tab first."));
             return None;
         }
         let tab = TabRecord::default_tab();
@@ -619,6 +681,28 @@ fn basename(path: &str) -> String {
     Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string())
 }
 
+/// A short, specific title for the error dialog, from the message.
+pub fn dialog_title(message: &str) -> &'static str {
+    let lower = message.to_lowercase();
+    if message.starts_with("Choose an existing directory") {
+        "Folder not found"
+    } else if message.contains("Select a Git repository") || message.contains("Select a worktree") || message.contains("Select the repository") {
+        "Nothing selected"
+    } else if lower.contains("uncommitted") || lower.contains("locked") || lower.contains("main checkout") || lower.contains("no longer registered") {
+        "Worktree not removed"
+    } else if lower.contains("tab") {
+        "Tab not changed"
+    } else if lower.contains("saved workspace") || message.contains("Could not write") || message.contains("Could not create") {
+        "Changes not saved"
+    } else if lower.contains("tmux") {
+        "tmux problem"
+    } else if message.starts_with("Could not read") || message.starts_with("Background repository refresh") {
+        "Repository not readable"
+    } else {
+        "Action not completed"
+    }
+}
+
 /// What a failure means and what to do next (ErrorExplainer, for Linux). Unknown messages are returned unchanged.
 pub fn explain(raw: &str) -> String {
     const RULES: &[(&[&str], &str)] = &[
@@ -662,6 +746,15 @@ mod tests {
         assert_eq!(standard_compare("feature-2", "feature-10"), Ordering::Less);
         assert_eq!(standard_compare("Alpha", "beta"), Ordering::Less);
         assert_eq!(standard_compare("a01", "a1"), "a01".cmp("a1"));
+    }
+
+    #[test]
+    fn dialog_titles_name_the_problem() {
+        assert_eq!(dialog_title("Choose an existing directory: /nope"), "Folder not found");
+        assert_eq!(dialog_title("This worktree has uncommitted files."), "Worktree not removed");
+        assert_eq!(dialog_title("Could not end this tab's sessions: x"), "Tab not changed");
+        assert_eq!(dialog_title("Could not create /x: denied"), "Changes not saved");
+        assert_eq!(dialog_title("Something else"), "Action not completed");
     }
 
     #[test]

@@ -115,7 +115,7 @@ impl From<&Workspace> for WindowState {
             notebooks,
             selected: workspace.selected.as_ref().map(|tree| tree.path.clone()),
             header: workspace.selected.as_ref().map(|tree| (tree.branch.clone(), tree.path.clone())),
-            notice: workspace.notice.clone(),
+            notice: workspace.notice.clone().or_else(|| workspace.background_error.clone()),
             persistent_notice: workspace.persistent_notice.clone(),
         }
     }
