@@ -3,7 +3,6 @@
 use grove_core::state::Id;
 use grove_core::window_state::{plan_pages, same_rows, PageOp, SidebarRow, WindowState};
 use gtk::gio;
-use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -118,6 +117,8 @@ impl Window {
             .end_child(&main)
             .position(260)
             .shrink_start_child(false)
+            .resize_start_child(false)
+            .shrink_end_child(false)
             .build();
         window.set_child(Some(&paned));
 
@@ -300,15 +301,14 @@ impl Window {
     }
 }
 
+/// The empty-state text. Tmux is promised only as far as it is on: the notice above a terminal says when it is off.
+const EMPTY_STATE_TEXT: &str = "Grove gives each coding task its own Git worktree and terminal.\nAdd a repository to start. Terminals keep running in tmux after you quit, unless the notice above a terminal says tmux is off.";
+
 fn empty_state() -> gtk::Box {
     let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
     let title = gtk::Label::builder().label("Room to branch out.").build();
     title.add_css_class("title-1");
-    let text = gtk::Label::builder()
-        .label("Grove gives each coding task its own Git worktree and terminal.\nAdd a repository to start. Terminals keep running in tmux after you quit.")
-        .justify(gtk::Justification::Center)
-        .wrap(true)
-        .build();
+    let text = gtk::Label::builder().label(EMPTY_STATE_TEXT).justify(gtk::Justification::Center).wrap(true).build();
     text.add_css_class("dim-label");
     let button = gtk::Button::with_label("Add a repository or folder…");
     button.set_action_name(Some("win.add-repository"));
@@ -329,13 +329,16 @@ fn empty_state() -> gtk::Box {
 
 /// A modal list of every shortcut (menu "Keyboard Shortcuts", Ctrl+?).
 pub fn show_shortcuts(parent: &gtk::Window) {
-    let text = crate::SHORTCUTS.iter().map(|(keys, what)| format!("{keys:<22} {what}")).collect::<Vec<_>>().join("\n");
-    let dialog = gtk::AlertDialog::builder().modal(true).message("Keyboard shortcuts").detail(text).buttons(["Close"]).build();
-    glib::spawn_future_local(glib::clone!(
-        #[weak]
-        parent,
-        async move {
-            let _ = dialog.choose_future(Some(&parent)).await;
-        }
-    ));
+    crate::dialogs::shortcuts(parent, crate::SHORTCUTS);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EMPTY_STATE_TEXT;
+
+    #[test]
+    fn the_empty_state_does_not_promise_tmux_unconditionally() {
+        assert!(!EMPTY_STATE_TEXT.contains("keep running in tmux after you quit."));
+        assert!(EMPTY_STATE_TEXT.contains("notice above a terminal"));
+    }
 }

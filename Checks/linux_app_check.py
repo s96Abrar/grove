@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 
-CHECKS = 16
+CHECKS = 21
 if len(sys.argv) != 2:
     sys.exit("usage: linux_app_check.py PATH_TO_GROVE_BINARY")
 GROVE = pathlib.Path(sys.argv[1]).resolve()
@@ -225,6 +225,18 @@ class Launch:
             for line in lines:
                 handle.write(line + "\n")
 
+    def named_windows(self, name):
+        result = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", f"^{name}$"], env=clean_env(), capture_output=True, text=True, timeout=20)
+        return sorted(int(token) for token in result.stdout.split())
+
+    def exit_status(self, timeout):
+        """Waits for the process to end on its own; returns (status, stderr)."""
+        try:
+            _, stderr = self.process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise Failure(f"process {self.pid} did not exit within {timeout} s") from None
+        return self.process.returncode, stderr or ""
+
     def stop(self, sig=signal.SIGTERM, timeout=15):
         if self.process.poll() is None:
             self.process.send_signal(sig)
@@ -384,6 +396,42 @@ def main():
         expect("linux-check" in git(scenario.repo, "branch", "--list", "linux-check"), "the branch is kept")
         step(12, "Ctrl+Shift+Delete with confirmation removes the checkout and keeps the branch")
 
+        # 17. A prompt at the top of a fresh tab counts: the scan window ends at the last row with text.
+        launch_b.keys("ctrl+shift+t")
+        time.sleep(1)
+        launch_b.type_line("read -r -p 'Continue? [y/N] ' answer")
+        launch_b.wait_runtime(lambda s: s["title"] == "Grove (1 waiting)", 25, "a [y/N] prompt at the top of a fresh tab is detected")
+        step(17, "a [y/N] prompt at the top of a fresh tab gives the '(1 waiting)' title")
+
+        # 19. Shrink the window and enlarge it again: the terminal keeps its width.
+        main_window = launch_b.windows()[0]
+        subprocess.run(["xdotool", "windowsize", str(main_window), "320", "200"], env=clean_env(), check=True, timeout=20)
+        time.sleep(2)
+        subprocess.run(["xdotool", "windowsize", str(main_window), "1100", "700"], env=clean_env(), check=True, timeout=20)
+        launch_b.wait_runtime(lambda s: (s.get("activeTerminalWidth") or 0) >= 400, 15, "the terminal keeps its width after a shrink")
+        step(19, "after shrinking the window to its minimum and enlarging it, the terminal is still wide")
+
+        # 20. Ctrl+? opens the shortcut list; Escape closes it.
+        launch_b.keys("ctrl+question")
+        wait_for(lambda: launch_b.named_windows("Keyboard shortcuts"), 10, "the shortcut list opens")
+        shortcut_window = launch_b.named_windows("Keyboard shortcuts")[-1]
+        subprocess.run(["xdotool", "windowfocus", "--sync", str(shortcut_window)], env=clean_env(), check=False, capture_output=True, timeout=20)
+        subprocess.run(["xdotool", "key", "Escape"], env=clean_env(), check=True, timeout=20)
+        wait_for(lambda: not launch_b.named_windows("Keyboard shortcuts"), 10, "Escape closes the shortcut list")
+        step(20, "Ctrl+? opens the shortcut list and Escape closes it")
+
+        # 18. A second copy in the same session stops at startup: exit 1, a message, nothing touched.
+        state_before = scenario.state_file().stat().st_mtime_ns
+        sessions_before = tmux("list-sessions", "-F", "#{session_name}", check=False).stdout
+        second = scenario.launch()
+        global_stops.append(second)
+        code, stderr = second.exit_status(20)
+        expect(code == 1, f"a second copy exits 1 (got {code})")
+        expect("already running" in stderr, f"a second copy explains itself on stderr: {stderr!r}")
+        expect(scenario.state_file().stat().st_mtime_ns == state_before, "a second copy does not touch the state file")
+        expect(tmux("list-sessions", "-F", "#{session_name}", check=False).stdout == sessions_before, "a second copy does not touch tmux")
+        step(18, "a second copy in the same session exits 1 with a message and touches neither tmux nor the state file")
+
         # 14. Quit with Ctrl+Shift+Q: status 0, the shell survives.
         launch_b.keys("ctrl+shift+q")
         code = launch_b.stop(signal.SIGTERM, timeout=15)
@@ -414,6 +462,7 @@ def main():
         launch_d.keys("Tab", "Return", newest=True)
         snapshot = launch_d.wait_runtime(lambda s: not any(row["key"].startswith("root:") for row in s["sidebar"]), 20, "the repository is forgotten")
         expect((scenario.repo / ".git").exists(), "the repository files stay on disk")
+        expect(launch_d.stop(signal.SIGTERM) == 0, "the session quits with status 0 before the next copy starts")
         step(13, "Remove Repository from Grove forgets the folder and keeps its files")
 
         # 16. Plain shells (GROVE_TMUX=none) with a leaked TMUX: no TMUX in the pane, a notice, a prompt detected from text.
@@ -440,6 +489,14 @@ def main():
         time.sleep(1)
         expect(all(not process_alive(int(pid)) for pid in children), "the plain shell ends when Grove quits")
         step(16, "GROVE_TMUX=none with a leaked TMUX: no leak, a notice, a [Y/n] prompt detected, the shell ends on quit")
+        # 21. A bad --add shows a titled error dialog that Escape closes.
+        bad = scenario.launch(["--add", str(scenario.root / "no such folder")])
+        global_stops.append(bad)
+        bad.wait_runtime(lambda s: s.get("error") and "Choose an existing directory" in s["error"], 20, "the bad --add reports the folder")
+        wait_for(lambda: len(bad.windows()) >= 2, 10, "the error dialog opens")
+        bad.keys("Escape", newest=True)
+        wait_for(lambda: len(bad.windows()) == 1, 10, "Escape closes the error dialog")
+        step(21, "a bad --add shows an error dialog that Escape closes")
     except Failure as failure:
         print(f"FAIL  {failure}", flush=True)
         for launch in global_stops:

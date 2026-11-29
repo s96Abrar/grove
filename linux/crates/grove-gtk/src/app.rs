@@ -7,6 +7,7 @@ use crate::window::Window;
 use grove_core::agent_prompt;
 use grove_core::git::Worktree;
 use grove_core::paths;
+use grove_core::rows::scan_window;
 use grove_core::settings::{self, Settings};
 use grove_core::state::{Id, Store};
 use grove_core::status::PaneSample;
@@ -18,6 +19,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
@@ -32,6 +34,8 @@ pub struct App {
     pub settings: RefCell<Settings>,
     settings_path: PathBuf,
     pub verification: Option<PathBuf>,
+    /// Held for the life of the process: a second copy in this session stops at startup.
+    _instance_lock: File,
     captured: RefCell<BTreeMap<Id, Vec<String>>>,
     refresh_pending: Cell<bool>,
     showing_error: Cell<bool>,
@@ -39,26 +43,17 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(application: &gtk::Application, verification: Option<PathBuf>) -> Rc<App> {
-        let backend = tmux::backend();
-        let mut startup_error = None;
-        let config = match tmux::materialize_config(&paths::runtime_dir()) {
-            Ok(path) => path,
-            Err(message) => {
-                startup_error = Some(message);
-                PathBuf::new()
-            }
-        };
-        let launch = Launch { backend: backend.clone(), config, shell: paths::login_shell() };
-        let mut workspace = Workspace::open(Store::new(paths::state_dir().join("workspace.json")), backend.clone());
-        if startup_error.is_some() {
-            workspace.error = startup_error;
-        }
-        workspace.persistent_notice = match backend {
-            Backend::Tmux(_) => None,
-            Backend::Disabled => Some("Terminals are not persistent (GROVE_TMUX=none). Quitting Grove ends them.".into()),
-            Backend::Missing => Some("tmux was not found, so terminals are not persistent. Install it, for example: sudo apt install tmux".into()),
-        };
+    pub fn new(application: &gtk::Application, verification: Option<PathBuf>, instance_lock: File) -> Rc<App> {
+        let requested = tmux::backend();
+        let config = tmux::materialize_config(&paths::runtime_dir());
+        let mut workspace = Workspace::open(Store::new(paths::state_dir().join("workspace.json")), requested.clone());
+        let effective = tmux::effective_backend(requested.clone(), config.is_ok(), workspace.storage_blocked());
+        workspace.backend = effective.clone();
+        let setting = std::env::var("GROVE_TMUX").ok();
+        workspace.persistent_notice =
+            tmux::persistence_notice(&requested, &effective, config.as_ref().err().map(String::as_str), workspace.storage_blocked(), setting.as_deref());
+        let config = config.unwrap_or_default();
+        let launch = Launch { backend: effective, config, shell: paths::login_shell() };
         let settings_path = paths::config_dir().join("settings.json");
         let settings = settings::load(&settings_path);
         Rc::new(App {
@@ -70,6 +65,7 @@ impl App {
             settings: RefCell::new(settings),
             settings_path,
             verification,
+            _instance_lock: instance_lock,
             captured: RefCell::new(BTreeMap::new()),
             refresh_pending: Cell::new(false),
             showing_error: Cell::new(false),
@@ -134,10 +130,23 @@ impl App {
         self.focus_terminal_soon();
     }
 
+    /// Applies a listing. Panes of worktrees that vanished are stopped: their tmux sessions end and their terminals are dropped.
+    fn apply_listing_and_prune(self: &Rc<Self>, listing: grove_core::workspace::Listing) {
+        let dropped = self.workspace.borrow_mut().apply_listing(listing);
+        if dropped.is_empty() {
+            return;
+        }
+        self.drop_panes(&dropped);
+        let job = grove_core::workspace::EndJob { backend: self.workspace.borrow().backend.clone(), panes: dropped };
+        glib::spawn_future_local(async move {
+            let _ = gio::spawn_blocking(move || job.run()).await;
+        });
+    }
+
     async fn list_and_apply(self: &Rc<Self>) {
         let roots = self.workspace.borrow().roots().to_vec();
         let listing = gio::spawn_blocking(move || Workspace::list_roots(&roots)).await.unwrap_or_default();
-        self.workspace.borrow_mut().apply_listing(listing);
+        self.apply_listing_and_prune(listing);
     }
 
     /// Adds a repository or folder, lists it and selects its first worktree.
@@ -271,12 +280,9 @@ impl App {
     }
 
     pub fn remove_repository(self: &Rc<Self>) {
-        let root = {
-            let workspace = self.workspace.borrow();
-            workspace.selected.as_ref().and_then(|tree| workspace.root_for(tree))
-        };
+        let root = self.workspace.borrow().root_to_remove();
         let Some(root) = root else {
-            self.workspace.borrow_mut().error = Some("Select a worktree in the repository you want to remove first.".into());
+            self.workspace.borrow_mut().error = Some("Select the repository you want to remove first.".into());
             self.changed();
             return;
         };
@@ -392,6 +398,7 @@ impl App {
         let sidebar: Vec<serde_json::Value> =
             state.sidebar.iter().map(|row| serde_json::json!({ "accessible": row.accessible_label(), "key": row.key() })).collect();
         let error = self.workspace.borrow().error.clone();
+        let terminal_width = self.active_terminal().map(|terminal| terminal.width());
         let document = serde_json::json!({
             "title": state.title,
             "selected": state.selected,
@@ -401,6 +408,7 @@ impl App {
             "notice": state.notice,
             "persistentNotice": state.persistent_notice,
             "error": error,
+            "activeTerminalWidth": terminal_width,
             "tabsPerWorktree": state.notebooks.iter().map(|(path, tabs, active)| serde_json::json!({"path": path, "tabs": tabs.len(), "active": active})).collect::<Vec<_>>(),
         });
         let _ = std::fs::write(directory.join("grove-runtime.json"), document.to_string());
@@ -425,7 +433,7 @@ impl App {
     pub fn refresh(self: &Rc<Self>) {
         let Some(window) = self.window.borrow().clone() else { return };
         // Collect first: the loop body borrows the workspace mutably.
-        let saved_panes = self.workspace.borrow().all_panes();
+        let saved_panes = self.workspace.borrow().spawnable_panes();
         for (path, record) in saved_panes {
             if !self.panes.borrow().contains_key(&record.id) {
                 let weak = Rc::downgrade(self);
@@ -458,7 +466,8 @@ impl App {
             #[weak(rename_to = app)]
             self,
             async move {
-                dialogs::error(&parent, &grove_core::workspace::explain(&message)).await;
+                let title = grove_core::workspace::dialog_title(&message);
+                dialogs::error(&parent, title, &grove_core::workspace::explain(&message)).await;
                 app.showing_error.set(false);
                 // A newer error that arrived while this one was shown is shown next.
                 let mut workspace = app.workspace.borrow_mut();
@@ -484,7 +493,7 @@ impl App {
                     Some(_) => self.captured.borrow().get(&id).cloned().unwrap_or_default(),
                     None => pane.vte_rows(),
                 };
-                let bottom = grove_core::rows::bottom(rows, agent_prompt::ROWS_TO_SCAN);
+                let bottom = scan_window(&rows, agent_prompt::ROWS_TO_SCAN);
                 agent_prompt::awaits_input(&bottom)
             };
             PaneSample { state: Some(state), prompt_on_screen: prompt }
@@ -523,7 +532,7 @@ impl App {
                 };
                 *app.captured.borrow_mut() = captured;
                 if let Some(listing) = listing {
-                    app.workspace.borrow_mut().apply_listing(listing);
+                    app.apply_listing_and_prune(listing);
                 }
                 let sample = app.sample();
                 app.workspace.borrow_mut().record_status_snapshot(&sample);
@@ -578,7 +587,7 @@ impl App {
         }
         let roots = self.workspace.borrow().roots().to_vec();
         let listing = gio::spawn_blocking(move || Workspace::list_roots(&roots)).await.unwrap_or_default();
-        self.workspace.borrow_mut().apply_listing(listing);
+        self.apply_listing_and_prune(listing);
         self.changed();
     }
 }

@@ -17,10 +17,46 @@ pub async fn confirm(parent: &gtk::Window, message: &str, detail: &str, confirm_
     matches!(dialog.choose_future(Some(parent)).await, Ok(1))
 }
 
-/// Shows a message with a next step (the text comes from grove-core's `explain`).
-pub async fn error(parent: &gtk::Window, detail: &str) {
-    let dialog = gtk::AlertDialog::builder().modal(true).message("Grove could not finish that").detail(detail).buttons(["Close"]).build();
+/// Shows a message with a next step. `title` names the problem (grove-core's `dialog_title`); Escape closes it.
+pub async fn error(parent: &gtk::Window, title: &str, detail: &str) {
+    let dialog = gtk::AlertDialog::builder().modal(true).message(title).detail(detail).buttons(["Close"]).cancel_button(0).default_button(0).build();
     let _ = dialog.choose_future(Some(parent)).await;
+}
+
+/// Markup for the branch-name problem: a light colour that reads on the dark theme.
+pub fn problem_markup(message: &str) -> String {
+    format!("<span foreground=\"#ffb4a2\">{}</span>", gtk::glib::markup_escape_text(message))
+}
+
+/// Every shortcut in two aligned columns (a grid, not padded text), in a modal window closed by Escape or Close.
+pub fn shortcuts(parent: &gtk::Window, rows: &[(&str, &str)]) {
+    let window = gtk::Window::builder().transient_for(parent).modal(true).title("Keyboard shortcuts").default_width(520).build();
+    let grid = gtk::Grid::builder().row_spacing(6).column_spacing(24).margin_start(16).margin_end(16).margin_top(16).margin_bottom(8).build();
+    for (index, (keys, what)) in rows.iter().enumerate() {
+        let key = gtk::Label::builder().label(*keys).xalign(0.0).build();
+        key.add_css_class("monospace");
+        let action = gtk::Label::builder().label(*what).xalign(0.0).wrap(true).build();
+        grid.attach(&key, 0, index as i32, 1, 1);
+        grid.attach(&action, 1, index as i32, 1, 1);
+    }
+    let close = gtk::Button::with_label("Close");
+    close.set_halign(gtk::Align::End);
+    close.set_margin_end(16);
+    close.set_margin_bottom(16);
+    {
+        let window = window.clone();
+        close.connect_clicked(move |_| window.close());
+    }
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&grid);
+    content.append(&close);
+    window.set_child(Some(&content));
+    let shortcuts = gtk::ShortcutController::new();
+    if let Some(trigger) = gtk::ShortcutTrigger::parse_string("Escape") {
+        shortcuts.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(gtk::NamedAction::new("window.close"))));
+    }
+    window.add_controller(shortcuts);
+    window.present();
 }
 
 /// A modal window that asks for a branch name. The name is validated while
@@ -36,7 +72,6 @@ pub fn branch_entry(parent: &gtk::Window, on_submit: impl Fn(String) + 'static) 
     let entry = gtk::Entry::builder().placeholder_text("branch-name").activates_default(true).build();
     entry.update_property(&[gtk::accessible::Property::Label("Branch name")]);
     let problem = gtk::Label::builder().xalign(0.0).wrap(true).visible(false).build();
-    problem.add_css_class("error");
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     buttons.set_halign(gtk::Align::End);
     let cancel = gtk::Button::with_label("Cancel");
@@ -59,7 +94,7 @@ pub fn branch_entry(parent: &gtk::Window, on_submit: impl Fn(String) + 'static) 
         move || {
             let text = entry.text().to_string();
             let message = branch_name_problem(&text);
-            problem.set_label(message.as_deref().unwrap_or(""));
+            problem.set_markup(&problem_markup(message.as_deref().unwrap_or("")));
             problem.set_visible(message.is_some());
             create.set_sensitive(!text.is_empty() && message.is_none());
         }
@@ -94,4 +129,16 @@ pub fn branch_entry(parent: &gtk::Window, on_submit: impl Fn(String) + 'static) 
     window.add_controller(shortcuts);
     window.present();
     entry.grab_focus();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn problem_text_is_light_and_escaped() {
+        let markup = problem_markup("Use <letters> only.");
+        assert!(markup.contains("#ffb4a2"));
+        assert!(markup.contains("&lt;letters&gt;"));
+    }
 }

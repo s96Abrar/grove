@@ -2,6 +2,7 @@
 //! grove-core (no GTK); this crate wires it to the screen. See docs/LINUX.md.
 mod app;
 mod dialogs;
+mod instance;
 mod terminal;
 mod window;
 
@@ -167,7 +168,15 @@ fn main() -> glib::ExitCode {
             if let Some(settings) = gtk::Settings::default() {
                 settings.set_gtk_application_prefer_dark_theme(true);
             }
-            let app = App::new(application, verification.clone());
+            // A second copy in this session stops here: no tmux, no state file.
+            let lock = match instance::acquire() {
+                Ok(lock) => lock,
+                Err(message) => {
+                    eprintln!("grove: {message}");
+                    std::process::exit(1);
+                }
+            };
+            let app = App::new(application, verification.clone(), lock);
             let quit = gio::SimpleAction::new("quit", None);
             quit.connect_activate(glib::clone!(
                 #[weak]
