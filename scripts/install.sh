@@ -1,6 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ "$(uname -s)" != Darwin ]; then
+  echo "scripts/install.sh installs the macOS app and needs macOS. For the Linux preview see docs/LINUX.md." >&2
+  exit 1
+fi
 
 bash scripts/build-app.sh
 python3 scripts/verify_app.py dist/Grove.app

@@ -6,6 +6,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+import sys
 import urllib.parse
 
 parser = argparse.ArgumentParser(description='Control the Grove macOS workspace')
@@ -19,6 +20,8 @@ sub.add_argument('direction', choices=['horizontal', 'vertical'])
 commands.add_parser('list')
 commands.add_parser('sessions')
 args = parser.parse_args()
+if sys.platform != 'darwin':
+    raise SystemExit('scripts/grove controls the macOS app. On Linux, run the Linux preview: linux/target/debug/grove --help (see docs/LINUX.md).')
 if args.action == 'list':
     result = subprocess.run(['/usr/bin/defaults', 'export', 'local.grove.workspace', '-'], capture_output=True)
     if result.returncode:
