@@ -109,3 +109,7 @@ release.json supplies package version/build/identity. The package builder stages
 ## UI/UX branch corrections
 
 [Branch review](UIUX-BRANCH-REVIEW.md) records the review of commits `73977e3` and `c72a4eb` against `main` (`5e88023`). `PerformanceProfile` schedules both Auto downgrade and recovery; the palette keeps identity separate from shortcut text and scopes navigation to its query window. Stable triage status requires two consecutive samples and is optional behind the existing preference; pins retain priority. ChangesDiffView handles unified/split tracked diffs, Git-quoted paths, binary and metadata-only entries, and side-specific line numbers. The restored-pane notice describes loaded metadata; it does not establish daemon continuity.
+
+## Linux preview
+
+`linux/crates/grove-core` has no GTK. It holds the logic: workspace jobs (`prepare_*`, the job's `run`, and `finish_*`), status and attention, Git, tmux, the saved-state format, and `WindowState`, which decides what the window shows. `linux/crates/grove-gtk` applies a `WindowState` to GTK widgets and runs the jobs on worker threads, with results returned on the GLib main loop. Behaviour shared with macOS is pinned by the JSON files in `Checks/fixtures`.

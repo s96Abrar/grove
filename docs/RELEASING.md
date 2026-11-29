@@ -83,3 +83,7 @@ Validation results are in [VALIDATION.md](VALIDATION.md). Minimum macOS 14 runti
 ### Cross-compilation toolchain note
 
 The build uses SwiftPM's native engine, separate architecture caches and explicit minimum-OS target triples so build-time helpers remain host-native. Swift 6.4 marks that engine deprecated; CI is pinned to Xcode 26.6. Revalidate this path before upgrading toolchains or removing the fallback. No Rosetta installation or sandbox disable is performed.
+
+## Linux preview
+
+Tagged releases remain macOS-only. `linux.yml` is not in the release gate: `release.yml` only reuses `ci.yml`, and `Checks/workflow_policy_check.py` enforces that. When you release, set the `version` in `[workspace.package]` of `linux/Cargo.toml` to the same value as `release.json`; the `version_matches_the_release_file` test in `grove-gtk` fails otherwise.

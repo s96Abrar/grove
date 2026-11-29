@@ -101,3 +101,12 @@ The opt-in native UI regression `GROVE_RUN_FOLDER_PICKER_CHECK=1 swift test --bu
 `swift test --build-system native --scratch-path .build/review-tests --jobs 2 --force-resolved-versions` runs `Tests/GroveTests/RegressionTests.swift` against the actual executable module. Fixtures use temporary repositories and uniquely named owned tmux sessions. They cover rejected main/dirty removal, failure after teardown without session recreation, exact-session removal with a surviving sibling, post-checkout-hook failure with exact registration cleanup, preserved commits/locked checkouts and unrelated missing registrations, triage sampling/toggle/pins, real Git quoted/binary/empty/mode diffs, split line numbering, and accessibility theme policy. A controlled fsmonitor barrier holds final Git validation while pane-mutating actions are attempted during removal. Test-only startup state is written under the supplied temporary verification path.
 
 `Checks/PerformanceProfileCheck.swift` compiles the real profile manager with isolated preferences, clock and power triggers. It verifies downgrade/recovery deadlines, actual scheduled callback delivery, interrupted dwell and manual cancellation. Both checks run in `scripts/check.sh`. No automatic retry is used to turn a failing assertion green. New UI interaction smoke still requires palette focus/IME/other-window checks, light/dark viewing and real Settings/menu interaction; passing model tests alone does not establish those results.
+
+## Linux preview
+
+On Ubuntu 24.04 (see [Linux preview](LINUX.md)):
+
+- `bash scripts/check-linux.sh` runs the workflow and release policy checks, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `cargo build --locked`, the 16-step app check under Xvfb (`Checks/linux_app_check.py`), and the check that the macOS sources are unchanged.
+- `bash scripts/linux-precheck.sh` runs the Swift shared checks, including `shared-fixture-check`, and the workflow policy check. It needs Swift 6.2 and zsh.
+- `bash scripts/lint-workflows.sh` runs actionlint on the workflow files on Linux or macOS.
+- On macOS, `swift test` runs `SharedFixtureTests` against the real `Workspace`, and `scripts/check.sh` runs `shared-fixture-check`.

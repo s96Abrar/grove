@@ -1,6 +1,6 @@
 # Grove documentation
 
-Grove is a native macOS coding workspace being expanded toward Supacode-like workflows. The reference source is pinned to commit `1ffcc2e93c3f74fe3d52183176542fa8852ad2ba`; feature coverage and evidence must distinguish inspected source, packaged-app observations, implemented behavior and verified behavior.
+Grove is a native macOS coding workspace, with a source-only Linux preview, being expanded toward Supacode-like workflows. The reference source is pinned to commit `1ffcc2e93c3f74fe3d52183176542fa8852ad2ba`; feature coverage and evidence must distinguish inspected source, packaged-app observations, implemented behavior and verified behavior.
 
 | Document | Purpose |
 |---|---|
@@ -9,6 +9,7 @@ Grove is a native macOS coding workspace being expanded toward Supacode-like wor
 | [User guide](USER-GUIDE.md) | Use the current independent app and understand its limits. |
 | [Feature coverage](FEATURE-PARITY.md) | Upstream behavior inventory, current Grove implementation and acceptance targets. |
 | [Architecture](ARCHITECTURE.md) | Existing implementation and target design responsibilities. |
+| [Linux preview](LINUX.md) | Build, run and check the source-only GTK 4 + VTE preview. |
 | [Testing](TESTING.md) | Reproducible checks and feature acceptance scenarios. |
 | [Validation](VALIDATION.md) | Checks actually executed and their observed outcome. |
 | [REA findings](REA-FINDINGS.md) | Retained packaged-app metadata/architecture Evidence and its limits. |

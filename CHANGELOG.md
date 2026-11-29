@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux preview: a GTK 4 + VTE front end in Rust (`linux/`, build from source): worktrees, tmux-backed tabs that survive quitting, and waiting-for-input detection. See docs/LINUX.md.
+- Development: shared JSON fixtures in `Checks/fixtures` are checked by both the Swift and the Rust code; a Linux preview CI workflow that is not a release gate.
 - Efficient profile and Reduce Motion: terminal cursors no longer blink. Programs still choose the cursor shape (block, bar, underline); only the blinking is dropped, and their requested style is kept for when blinking is allowed again.
 - Dependencies: SwiftTerm is pinned to its `1.99.2` release tag instead of a bare revision, so Dependabot can offer updates. 1.99.2 is the first tag after the old pin (17 upstream commits: terminal conformance and selection fixes); no Grove code changes.
 - Development: `scripts/linux-precheck.sh` syntax-checks every Swift file and runs the Foundation-only checks on a machine without macOS, as a quick pre-check before CI.
