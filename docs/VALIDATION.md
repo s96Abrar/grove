@@ -2,6 +2,33 @@
 
 Local host: Apple Silicon, macOS 27, Swift 6.4 / Xcode 27.1. This records bounded observations, not a claim that every supported system or Supacode feature has been verified.
 
+## Linux preview — 2026-11-29
+
+Host: Ubuntu 24.04.5 LTS (kernel 6.18.44, container), GTK 4.14.5, VTE 0.76.0, tmux 3.4, Xvfb 21.1.12, xdotool 3.20160805, Rust 1.97.0, Swift 6.2 (swift-6.2-RELEASE), git 2.43.0, Python 3.13. No macOS. Only the commands below were run; their results are as printed.
+
+| Command | Result |
+|---|---|
+| `cd linux && cargo fmt --all --check` | Pass (after one `cargo fmt --all` that reflowed grove-core) |
+| `cd linux && cargo clippy --locked --all-targets -- -D warnings` | Pass |
+| `cd linux && cargo test --locked` | Pass: 12 unit tests, 9 shared-fixture tests, 14 real-Git workspace tests, 1 notices test, 3 CLI tests |
+| `env -u DISPLAY ./target/debug/grove --help` / `--version` / `--bogus` | Exit 0, exit 0, exit 2 |
+| `GROVE_VERIFY_PATH=<repo> timeout 8 xvfb-run -a ./target/debug/grove` | Runs under Xvfb, writes `grove-runtime.json` (one shell pane, title `Grove`) |
+| `bash scripts/check-linux.sh` (run three times: once during development, then twice more) | `PASS: Linux preview checks` each time; 16 of 16 app steps `ok` in each run; about 37 s per run |
+| `bash scripts/linux-precheck.sh` | Exit 0; all lines `ok`, including `shared-fixture-check` and `workflow_policy_check` |
+| `swiftc` build of `Checks/SharedFixtureCheck.swift` with the Foundation-only sources, then run | `PASS` (109 expectations). The tmux part was also run once against a scratch copy of `PersistentTerminal.swift` built with Glibc, outside the repository: `PASS` (113 expectations). The repository copy skips the tmux part on Linux, as designed. |
+| The same check with two fixture expectations made wrong (scratch copy) | Two `FAIL` lines and exit 1 |
+| `swiftc -parse Tests/GroveTests/SharedFixtureTests.swift` | Parses. It is not compiled: it imports the SwiftUI app module. |
+| `bash scripts/lint-workflows.sh` | Exit 0 on Linux (actionlint 1.7.12 linux_amd64, checksum verified). With a `uname` shim reporting Darwin/arm64 it fetched `actionlint_1.7.12_darwin_arm64.tar.gz` and verified the existing pinned checksum (run up to the checksum, not the tool). |
+| `python3 Checks/workflow_policy_check.py`, `python3 Checks/release_policy_check.py` | Pass |
+| `bash scripts/build-app.sh`, `bash scripts/install.sh`, `python3 scripts/release.py`, `python3 scripts/grove list` on Linux | Each exits 1 and points to docs/LINUX.md. `python3 scripts/grove --help` exits 0. `python3 scripts/release.py --preflight-only` passes. |
+| `git diff --check` | Pass |
+
+Headless app check (`Checks/linux_app_check.py`, under `xvfb-run`): all 16 steps passed in each of the three `check-linux.sh` runs, covering CLI behaviour, `--add` with é and an apostrophe, tmux attach, idle CPU (1.4% and 0.0% of one core in the two reruns; limit 15%), relaunch with the same shell PID, marker not rewritten, one tmux session, `(y/n)` and `[Y/n]` prompts detected and cleared, Ctrl+Shift+A, zoom persistence, tab close, worktree create and remove, quit with status 0, state-file modes 0600 and 0700, and `GROVE_TMUX=none` with a leaked `TMUX`.
+
+**macOS CI: not yet run.** `Tests/GroveTests/SharedFixtureTests.swift`, the `shared-fixture-check` line in `scripts/check.sh`, and `swift test` on macOS are pending. The Mac app sources, `Package.swift` and `Package.resolved` are unchanged, and `check-linux.sh` verifies that against `main`.
+
+Not run: a Wayland session, HiDPI, a screen reader, a real coding-agent permission prompt, the GitHub-hosted `linux.yml` jobs, `swift test` and `make check` on macOS, Fedora, and an Intel Mac.
+
 ## Repository add picker — 2026-11-04
 
 The user reported both the repository plus button and Command-O failing. The running process (PID 10903) was launched November 2 and remained alive after subsequent bundle replacements. Its November 4 log recorded `OpenSavePanels: Unable to display open panel`, with an interrupted Open/Save panel service XPC connection. Normal termination requested through `NSRunningApplication` did not complete within ten seconds; no forced termination was attempted. The user then manually quit and reopened the rebuilt bundle and confirmed the folder dialog opens. That establishes restart recovery for this instance; the precise OS service failure mechanism remains unproven.
