@@ -1,0 +1,565 @@
+{
+  "parse": [
+    {
+      "state": "Starting",
+      "status": "starting",
+      "rank": 4
+    },
+    {
+      "state": "Shell",
+      "status": "idle",
+      "rank": 4
+    },
+    {
+      "state": "Ended",
+      "status": "ended",
+      "rank": 4
+    },
+    {
+      "state": "Program active",
+      "status": "running",
+      "rank": 3
+    },
+    {
+      "state": "Awaiting input",
+      "status": "awaitingInput",
+      "rank": 1
+    },
+    {
+      "state": "Launch failed: no such file",
+      "status": "failed",
+      "rank": 0
+    },
+    {
+      "state": "Exited",
+      "status": "idle",
+      "rank": 4
+    },
+    {
+      "state": "Exited 0",
+      "status": "completed",
+      "rank": 2
+    },
+    {
+      "state": "Exited 1",
+      "status": "failed",
+      "rank": 0
+    },
+    {
+      "state": "Exited 130",
+      "status": "failed",
+      "rank": 0
+    },
+    {
+      "state": "Exited signal",
+      "status": "failed",
+      "rank": 0
+    },
+    {
+      "state": "Exited -1",
+      "status": "failed",
+      "rank": 0
+    },
+    {
+      "state": "Exited 00",
+      "status": "completed",
+      "rank": 2
+    },
+    {
+      "state": "Exited x",
+      "status": "failed",
+      "rank": 0
+    },
+    {
+      "state": "",
+      "status": "idle",
+      "rank": 4
+    },
+    {
+      "state": "something else",
+      "status": "idle",
+      "rank": 4
+    }
+  ],
+  "rollup": [
+    {
+      "name": "no tabs is idle",
+      "panes": [],
+      "expect": "idle"
+    },
+    {
+      "name": "pane without a session is starting",
+      "panes": [
+        null
+      ],
+      "expect": "starting"
+    },
+    {
+      "name": "failed beats everything",
+      "panes": [
+        {
+          "state": "Shell"
+        },
+        {
+          "state": "Exited 2"
+        },
+        {
+          "state": "Program active"
+        }
+      ],
+      "expect": "failed"
+    },
+    {
+      "name": "awaiting input beats completed and running",
+      "panes": [
+        {
+          "state": "Exited 0"
+        },
+        {
+          "state": "Awaiting input"
+        },
+        {
+          "state": "Program active"
+        }
+      ],
+      "expect": "awaitingInput"
+    },
+    {
+      "name": "completed beats running and idle",
+      "panes": [
+        {
+          "state": "Shell"
+        },
+        {
+          "state": "Exited 0"
+        },
+        {
+          "state": "Program active"
+        }
+      ],
+      "expect": "completed"
+    },
+    {
+      "name": "running beats idle",
+      "panes": [
+        {
+          "state": "Shell"
+        },
+        {
+          "state": "Program active"
+        }
+      ],
+      "expect": "running"
+    },
+    {
+      "name": "ties keep the first pane's state",
+      "panes": [
+        {
+          "state": "Ended"
+        },
+        {
+          "state": "Shell"
+        }
+      ],
+      "expect": "ended"
+    },
+    {
+      "name": "ties keep the first pane's state, reversed",
+      "panes": [
+        {
+          "state": "Shell"
+        },
+        {
+          "state": "Ended"
+        }
+      ],
+      "expect": "idle"
+    },
+    {
+      "name": "prompt on a live shell is awaiting input",
+      "panes": [
+        {
+          "state": "Shell",
+          "prompt": true
+        }
+      ],
+      "expect": "awaitingInput",
+      "prompt": true
+    },
+    {
+      "name": "prompt on a running program is awaiting input",
+      "panes": [
+        {
+          "state": "Program active",
+          "prompt": true
+        }
+      ],
+      "expect": "awaitingInput",
+      "prompt": true
+    },
+    {
+      "name": "prompt does not count after the shell exited",
+      "panes": [
+        {
+          "state": "Exited 0",
+          "prompt": true
+        }
+      ],
+      "expect": "completed",
+      "prompt": true
+    },
+    {
+      "name": "prompt does not override a failure",
+      "panes": [
+        {
+          "state": "Exited 1",
+          "prompt": true
+        }
+      ],
+      "expect": "failed",
+      "prompt": true
+    }
+  ],
+  "triage": {
+    "cases": [
+      {
+        "name": "one sample does not commit",
+        "triageSort": true,
+        "trees": [
+          {
+            "path": "/repo/a",
+            "branch": "a"
+          }
+        ],
+        "snapshots": [
+          {
+            "/repo/a": "Awaiting input"
+          }
+        ],
+        "stable": {
+          "/repo/a": "idle"
+        },
+        "order": [
+          "/repo/a"
+        ]
+      },
+      {
+        "name": "two identical samples commit",
+        "triageSort": true,
+        "trees": [
+          {
+            "path": "/repo/a",
+            "branch": "a"
+          }
+        ],
+        "snapshots": [
+          {
+            "/repo/a": "Awaiting input"
+          },
+          {
+            "/repo/a": "Awaiting input"
+          }
+        ],
+        "stable": {
+          "/repo/a": "awaitingInput"
+        },
+        "order": [
+          "/repo/a"
+        ]
+      },
+      {
+        "name": "flip-flopping samples never commit",
+        "triageSort": true,
+        "trees": [
+          {
+            "path": "/repo/a",
+            "branch": "a"
+          }
+        ],
+        "snapshots": [
+          {
+            "/repo/a": "Awaiting input"
+          },
+          {
+            "/repo/a": "Exited 1"
+          },
+          {
+            "/repo/a": "Awaiting input"
+          }
+        ],
+        "stable": {
+          "/repo/a": "idle"
+        },
+        "order": [
+          "/repo/a"
+        ]
+      },
+      {
+        "name": "a change keeps the old stable status until repeated",
+        "triageSort": true,
+        "trees": [
+          {
+            "path": "/repo/a",
+            "branch": "a"
+          }
+        ],
+        "snapshots": [
+          {
+            "/repo/a": "Awaiting input"
+          },
+          {
+            "/repo/a": "Awaiting input"
+          },
+          {
+            "/repo/a": "Program active"
+          }
+        ],
+        "stable": {
+          "/repo/a": "awaitingInput"
+        },
+        "order": [
+          "/repo/a"
+        ]
+      },
+      {
+        "name": "order by urgency, then branch with numbers and case",
+        "triageSort": true,
+        "trees": [
+          {
+            "path": "/repo/a",
+            "branch": "feature-10"
+          },
+          {
+            "path": "/repo/b",
+            "branch": "feature-2"
+          },
+          {
+            "path": "/repo/c",
+            "branch": "Alpha"
+          },
+          {
+            "path": "/repo/d",
+            "branch": "beta"
+          }
+        ],
+        "snapshots": [
+          {
+            "/repo/a": "Exited 1",
+            "/repo/b": "Shell",
+            "/repo/c": "Shell",
+            "/repo/d": "Shell"
+          },
+          {
+            "/repo/a": "Exited 1",
+            "/repo/b": "Shell",
+            "/repo/c": "Shell",
+            "/repo/d": "Shell"
+          }
+        ],
+        "stable": {
+          "/repo/a": "failed",
+          "/repo/b": "idle"
+        },
+        "order": [
+          "/repo/a",
+          "/repo/c",
+          "/repo/d",
+          "/repo/b"
+        ]
+      },
+      {
+        "name": "branch order only when triage sort is off",
+        "triageSort": false,
+        "trees": [
+          {
+            "path": "/repo/a",
+            "branch": "feature-10"
+          },
+          {
+            "path": "/repo/b",
+            "branch": "feature-2"
+          },
+          {
+            "path": "/repo/c",
+            "branch": "Alpha"
+          },
+          {
+            "path": "/repo/d",
+            "branch": "beta"
+          }
+        ],
+        "snapshots": [
+          {
+            "/repo/a": "Exited 1",
+            "/repo/b": "Shell",
+            "/repo/c": "Shell",
+            "/repo/d": "Shell"
+          },
+          {
+            "/repo/a": "Exited 1",
+            "/repo/b": "Shell",
+            "/repo/c": "Shell",
+            "/repo/d": "Shell"
+          }
+        ],
+        "stable": {
+          "/repo/a": "failed"
+        },
+        "order": [
+          "/repo/c",
+          "/repo/d",
+          "/repo/b",
+          "/repo/a"
+        ]
+      },
+      {
+        "name": "pinned worktrees come first",
+        "triageSort": true,
+        "pinned": [
+          "/repo/b"
+        ],
+        "trees": [
+          {
+            "path": "/repo/a",
+            "branch": "a"
+          },
+          {
+            "path": "/repo/b",
+            "branch": "b"
+          }
+        ],
+        "snapshots": [
+          {
+            "/repo/a": "Exited 1",
+            "/repo/b": "Shell"
+          },
+          {
+            "/repo/a": "Exited 1",
+            "/repo/b": "Shell"
+          }
+        ],
+        "stable": {
+          "/repo/a": "failed"
+        },
+        "order": [
+          "/repo/b",
+          "/repo/a"
+        ]
+      }
+    ]
+  },
+  "jump": {
+    "cases": [
+      {
+        "name": "next attention after the selected worktree",
+        "triageSort": false,
+        "selected": "/repo/beta",
+        "trees": [
+          {
+            "path": "/repo/alpha",
+            "branch": "alpha",
+            "state": "Exited 1"
+          },
+          {
+            "path": "/repo/beta",
+            "branch": "beta",
+            "state": "Awaiting input"
+          },
+          {
+            "path": "/repo/gamma",
+            "branch": "gamma",
+            "state": "Shell"
+          },
+          {
+            "path": "/repo/omega",
+            "branch": "omega",
+            "state": "Awaiting input"
+          }
+        ],
+        "expect": "/repo/omega"
+      },
+      {
+        "name": "wraps from the last back to the first",
+        "triageSort": false,
+        "selected": "/repo/omega",
+        "trees": [
+          {
+            "path": "/repo/alpha",
+            "branch": "alpha",
+            "state": "Exited 1"
+          },
+          {
+            "path": "/repo/beta",
+            "branch": "beta",
+            "state": "Awaiting input"
+          },
+          {
+            "path": "/repo/gamma",
+            "branch": "gamma",
+            "state": "Shell"
+          },
+          {
+            "path": "/repo/omega",
+            "branch": "omega",
+            "state": "Awaiting input"
+          }
+        ],
+        "expect": "/repo/alpha"
+      },
+      {
+        "name": "a selected worktree that is not waiting starts at the first",
+        "triageSort": false,
+        "selected": "/repo/gamma",
+        "trees": [
+          {
+            "path": "/repo/alpha",
+            "branch": "alpha",
+            "state": "Exited 1"
+          },
+          {
+            "path": "/repo/gamma",
+            "branch": "gamma",
+            "state": "Shell"
+          }
+        ],
+        "expect": "/repo/alpha"
+      },
+      {
+        "name": "no selection starts at the first",
+        "triageSort": false,
+        "selected": null,
+        "trees": [
+          {
+            "path": "/repo/alpha",
+            "branch": "alpha",
+            "state": "Awaiting input"
+          },
+          {
+            "path": "/repo/beta",
+            "branch": "beta",
+            "state": "Shell"
+          }
+        ],
+        "expect": "/repo/alpha"
+      },
+      {
+        "name": "nothing waiting does nothing",
+        "triageSort": false,
+        "selected": "/repo/beta",
+        "trees": [
+          {
+            "path": "/repo/alpha",
+            "branch": "alpha",
+            "state": "Shell"
+          },
+          {
+            "path": "/repo/beta",
+            "branch": "beta",
+            "state": "Exited 0"
+          }
+        ],
+        "expect": null
+      }
+    ]
+  }
+}

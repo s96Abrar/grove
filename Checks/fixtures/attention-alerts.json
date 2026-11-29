@@ -1,0 +1,151 @@
+{
+  "newlyWaiting": [
+    {
+      "name": "first sample announces every waiting worktree, sorted",
+      "previous": [],
+      "current": [
+        "/b",
+        "/a"
+      ],
+      "muted": [],
+      "focused": null,
+      "expect": [
+        "/a",
+        "/b"
+      ]
+    },
+    {
+      "name": "already waiting is not announced again",
+      "previous": [
+        "/a"
+      ],
+      "current": [
+        "/a",
+        "/b"
+      ],
+      "muted": [],
+      "focused": null,
+      "expect": [
+        "/b"
+      ]
+    },
+    {
+      "name": "muted worktree is silent",
+      "previous": [],
+      "current": [
+        "/a"
+      ],
+      "muted": [
+        "/a"
+      ],
+      "focused": null,
+      "expect": []
+    },
+    {
+      "name": "focused worktree is silent",
+      "previous": [],
+      "current": [
+        "/a",
+        "/b"
+      ],
+      "muted": [],
+      "focused": "/a",
+      "expect": [
+        "/b"
+      ]
+    },
+    {
+      "name": "muted and focused together",
+      "previous": [],
+      "current": [
+        "/a",
+        "/b",
+        "/c"
+      ],
+      "muted": [
+        "/b"
+      ],
+      "focused": "/c",
+      "expect": [
+        "/a"
+      ]
+    },
+    {
+      "name": "answered worktree announces again when it waits again",
+      "previous": [],
+      "current": [
+        "/a"
+      ],
+      "muted": [],
+      "focused": null,
+      "expect": [
+        "/a"
+      ]
+    },
+    {
+      "name": "nothing waiting",
+      "previous": [
+        "/a"
+      ],
+      "current": [],
+      "muted": [],
+      "focused": null,
+      "expect": []
+    },
+    {
+      "name": "non-ascii path sorts after ASCII",
+      "previous": [],
+      "current": [
+        "/z",
+        "/é",
+        "/a"
+      ],
+      "muted": [],
+      "focused": null,
+      "expect": [
+        "/a",
+        "/z",
+        "/é"
+      ]
+    }
+  ],
+  "badge": [
+    {
+      "name": "muted waiting worktrees are not counted",
+      "waiting": [
+        "/a",
+        "/b"
+      ],
+      "muted": [
+        "/b"
+      ],
+      "expect": "1"
+    },
+    {
+      "name": "nothing waiting gives no badge",
+      "waiting": [],
+      "muted": [],
+      "expect": null
+    },
+    {
+      "name": "all waiting muted gives no badge",
+      "waiting": [
+        "/a"
+      ],
+      "muted": [
+        "/a"
+      ],
+      "expect": null
+    },
+    {
+      "name": "three waiting",
+      "waiting": [
+        "/a",
+        "/b",
+        "/c"
+      ],
+      "muted": [],
+      "expect": "3"
+    }
+  ]
+}

@@ -14,6 +14,8 @@ swiftc Sources/Grove/PullRequestSummary.swift Checks/PullRequestSummaryCheck.swi
 build/checks/pr-summary-check
 build/checks/attention-alerts-check
 build/checks/agent-prompt-check
+swiftc Sources/Grove/AgentPrompt.swift Sources/Grove/AttentionAlerts.swift Sources/Grove/Git.swift Sources/Grove/WorkspaceState.swift Sources/Grove/PersistentTerminal.swift Checks/SharedFixtureCheck.swift -o build/checks/shared-fixture-check
+build/checks/shared-fixture-check
 swiftc Sources/Grove/OpenTarget.swift Checks/OpenTargetCheck.swift -o build/checks/open-target-check
 build/checks/open-target-check
 swiftc Sources/Grove/PerformanceProfile.swift Checks/PerformanceProfileCheck.swift -o build/checks/profile-check

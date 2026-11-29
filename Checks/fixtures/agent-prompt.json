@@ -1,0 +1,246 @@
+{
+  "rowsToScan": 12,
+  "cases": [
+    {
+      "name": "coding-agent permission dialog",
+      "expect": true,
+      "rows": [
+        "╭──────────────────────────────╮",
+        "│ Bash command                  │",
+        "│   rm -rf build                │",
+        "│ Do you want to proceed?       │",
+        "│ ❯ 1. Yes                      │",
+        "│   2. No, and tell me what to do differently (esc) │",
+        "╰──────────────────────────────╯",
+        "",
+        ""
+      ]
+    },
+    {
+      "name": "allow question",
+      "expect": true,
+      "rows": [
+        "▌ Allow command?",
+        "▌ Yes (y)   No (n)"
+      ]
+    },
+    {
+      "name": "would you like to",
+      "expect": true,
+      "rows": [
+        "Would you like to run the following command?",
+        "  npm test",
+        "› 1. Yes, proceed",
+        "  2. No"
+      ]
+    },
+    {
+      "name": "y/N confirmation",
+      "expect": true,
+      "rows": [
+        "Overwrite file.txt? [y/N]"
+      ]
+    },
+    {
+      "name": "Y/n with colon",
+      "expect": true,
+      "rows": [
+        "Continue (Y/n):"
+      ]
+    },
+    {
+      "name": "yes/no question",
+      "expect": true,
+      "rows": [
+        "Are you sure you want to continue connecting (yes/no)?"
+      ]
+    },
+    {
+      "name": "press enter pause",
+      "expect": true,
+      "rows": [
+        "Setup complete.",
+        "Press Enter to continue..."
+      ]
+    },
+    {
+      "name": "press return pause",
+      "expect": true,
+      "rows": [
+        "Done",
+        "Press Return to continue"
+      ]
+    },
+    {
+      "name": "waiting for approval text",
+      "expect": true,
+      "rows": [
+        "Waiting for your approval"
+      ]
+    },
+    {
+      "name": "continue question",
+      "expect": true,
+      "rows": [
+        "Continue?"
+      ]
+    },
+    {
+      "name": "highlighted numbered choice alone",
+      "expect": true,
+      "rows": [
+        "Pick one",
+        "❯ 1. Yes"
+      ]
+    },
+    {
+      "name": "tab-indented numbered choice",
+      "expect": true,
+      "rows": [
+        "\t❯ 1. Yes"
+      ]
+    },
+    {
+      "name": "non-breaking space after question",
+      "expect": true,
+      "rows": [
+        "Do you want to proceed? "
+      ]
+    },
+    {
+      "name": "question then long line that is not a shell prompt",
+      "expect": true,
+      "rows": [
+        "Do you want to proceed?",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$"
+      ]
+    },
+    {
+      "name": "empty screen",
+      "expect": false,
+      "rows": [
+        "",
+        "   ",
+        ""
+      ]
+    },
+    {
+      "name": "plain zsh-style shell",
+      "expect": false,
+      "rows": [
+        "user@mac grove % ls",
+        "README.md Sources",
+        "user@mac grove %"
+      ]
+    },
+    {
+      "name": "starship prompt glyph",
+      "expect": false,
+      "rows": [
+        "~/grove on main",
+        "❯"
+      ]
+    },
+    {
+      "name": "agent still working",
+      "expect": false,
+      "rows": [
+        "│ Do you want to proceed? │",
+        "✻ Thinking… (esc to interrupt)"
+      ]
+    },
+    {
+      "name": "ctrl-c interrupt hint",
+      "expect": false,
+      "rows": [
+        "Do you want to proceed?",
+        "✻ Working (ctrl+c to interrupt)"
+      ]
+    },
+    {
+      "name": "answered and exited",
+      "expect": false,
+      "rows": [
+        "Overwrite file.txt? [y/N] y",
+        "done",
+        "user@mac grove %"
+      ]
+    },
+    {
+      "name": "ordinary question in output",
+      "expect": false,
+      "rows": [
+        "What is 2+2?",
+        "4"
+      ]
+    },
+    {
+      "name": "question then shell prompt",
+      "expect": false,
+      "rows": [
+        "Do you want to proceed?",
+        "❯ 1. Yes",
+        "$"
+      ]
+    },
+    {
+      "name": "question then percent prompt",
+      "expect": false,
+      "rows": [
+        "Do you want to proceed?",
+        "user %"
+      ]
+    },
+    {
+      "name": "prompt more than eight rows up",
+      "expect": false,
+      "rows": [
+        "Overwrite? [y/N]",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8"
+      ]
+    },
+    {
+      "name": "proceed without question mark",
+      "expect": false,
+      "rows": [
+        "Proceed"
+      ]
+    },
+    {
+      "name": "arrow choice without number",
+      "expect": false,
+      "rows": [
+        "❯ Yes"
+      ]
+    },
+    {
+      "name": "only box borders",
+      "expect": false,
+      "rows": [
+        "│   │",
+        "╰───╯"
+      ]
+    }
+  ],
+  "normalize": [
+    {
+      "input": "│  Do you want to proceed?  │",
+      "output": "Do you want to proceed?"
+    },
+    {
+      "input": "\t❯ 1. Yes\t",
+      "output": "❯ 1. Yes"
+    },
+    {
+      "input": "  ▌ Allow command? ┃",
+      "output": "Allow command?"
+    }
+  ]
+}
