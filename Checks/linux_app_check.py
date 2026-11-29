@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""Drives the real Linux preview under Xvfb (run by scripts/check-linux.sh).
+
+  xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/grove
+
+Each step prints one "ok" line. The first failing step prints FAIL and exits 1.
+Everything runs with temporary XDG directories, a fixture repository whose
+name has an accented letter and an apostrophe, LANG=C.UTF-8 and GTK_A11Y=none.
+Pointer-only actions (selecting a worktree, menu actions) go through the
+verification-only control file; keyboard flows use xdotool. The app's own
+verification snapshot is <verify>/grove-runtime.json.
+"""
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+CHECKS = 16
+if len(sys.argv) != 2:
+    sys.exit("usage: linux_app_check.py PATH_TO_GROVE_BINARY")
+GROVE = pathlib.Path(sys.argv[1]).resolve()
+if not GROVE.is_file():
+    sys.exit(f"missing binary: {GROVE}")
+CLOCK_TICKS = os.sysconf("SC_CLK_TCK")
+PASSED = 0
+tmux_sessions_seen = set()
+
+
+class Failure(Exception):
+    pass
+
+
+def expect(condition, message):
+    if not condition:
+        raise Failure(message)
+
+
+def step(number, text):
+    global PASSED
+    PASSED += 1
+    print(f"ok    {number:2d} {text}", flush=True)
+
+
+def wait_for(predicate, timeout, message, interval=0.25):
+    deadline = time.monotonic() + timeout
+    value = None
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(interval)
+    raise Failure(f"{message} (last value: {value!r})")
+
+
+def clean_env(extra=None):
+    """The environment the check and its own tmux calls use: no multiplexer leak."""
+    env = {key: value for key, value in os.environ.items() if key not in ("TMUX", "TMUX_PANE", "TMUX_TMPDIR", "STY")}
+    env.update(extra or {})
+    return env
+
+
+def tmux(*args, check=True):
+    result = subprocess.run(["tmux", "-L", "grove", *args], env=clean_env(), capture_output=True, text=True, timeout=20)
+    if check and result.returncode != 0:
+        raise Failure(f"tmux {' '.join(args)}: {result.stderr.strip()}")
+    return result
+
+
+def session_name(pane_id):
+    return f"grove-{pane_id}"
+
+
+def has_session(name):
+    return tmux("has-session", "-t", f"={name}", check=False).returncode == 0
+
+
+def pane_pid(name):
+    return int(tmux("display-message", "-p", "-t", f"={name}:", "#{pane_pid}").stdout.strip())
+
+
+def process_alive(pid):
+    """True for a running process. A zombie counts as ended: the container's PID 1 may not reap children."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
+            state = handle.read().rsplit(")", 1)[1].split()[0]
+    except OSError:
+        return False
+    return state != "Z"
+
+
+def cpu_seconds(pid):
+    with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
+        fields = handle.read().rsplit(")", 1)[1].split()
+    return (int(fields[11]) + int(fields[12])) / CLOCK_TICKS
+
+
+def git(path, *args):
+    result = subprocess.run(["git", "-C", str(path), "-c", "user.name=Check", "-c", "user.email=check@example.test", *args], env=clean_env(), capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise Failure(f"git {' '.join(args)} in {path}: {result.stderr.strip()}")
+    return result.stdout
+
+
+class Scenario:
+    """One temporary directory tree: repository, XDG directories, verification directory."""
+
+    def __init__(self):
+        self.root = pathlib.Path(tempfile.mkdtemp(prefix="grove-linux-check-"))
+        self.home = self.root / "home"
+        self.state = self.root / "xdg-state"
+        self.config = self.root / "xdg-config"
+        self.runtime = self.root / "xdg-runtime"
+        self.verify = self.root / "verify"
+        for directory in (self.home, self.state, self.config, self.runtime, self.verify):
+            directory.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.runtime, 0o700)
+        self.repo = self.root / "repo é 'quoted'"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "initial")
+        self.marker = self.root / "marker"
+        self.launches = []
+
+    def env(self, verify=True, extra=None):
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "DISPLAY": os.environ["DISPLAY"],
+            "XAUTHORITY": os.environ.get("XAUTHORITY", ""),
+            "HOME": str(self.home),
+            "LANG": "C.UTF-8",
+            "GTK_A11Y": "none",
+            "SHELL": "/bin/bash",
+            "XDG_STATE_HOME": str(self.state),
+            "XDG_CONFIG_HOME": str(self.config),
+            "XDG_RUNTIME_DIR": str(self.runtime),
+            # The parent's multiplexer context must not leak into panes.
+            "TMUX": "/tmp/leaked",
+        }
+        if verify:
+            env["GROVE_VERIFY_PATH"] = str(self.verify)
+        env.update(extra or {})
+        return env
+
+    def launch(self, args=(), verify=True, extra=None):
+        launch = Launch(self, list(args), self.env(verify, extra), verify)
+        self.launches.append(launch)
+        return launch
+
+    def state_file(self):
+        return self.state / "grove" / "workspace.json"
+
+    def saved(self):
+        return json.loads(self.state_file().read_text(encoding="utf-8"))
+
+    def close(self):
+        for launch in self.launches:
+            launch.kill()
+        for name in tmux_sessions_seen:
+            tmux("kill-session", "-t", f"={name}", check=False)
+        tmux_sessions_seen.clear()
+        subprocess.run(["rm", "-rf", str(self.root)], check=False)
+
+
+class Launch:
+    def __init__(self, scenario, args, env, verify):
+        self.scenario = scenario
+        self.verify = verify
+        self.process = subprocess.Popen([str(GROVE), *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    @property
+    def pid(self):
+        return self.process.pid
+
+    def runtime(self):
+        if not self.verify:
+            return None
+        try:
+            return json.loads((self.scenario.verify / "grove-runtime.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def wait_runtime(self, predicate, timeout, message):
+        last = {}
+
+        def check():
+            snapshot = self.runtime()
+            if snapshot is not None:
+                last["snapshot"] = snapshot
+            return snapshot if snapshot and predicate(snapshot) else None
+
+        try:
+            return wait_for(check, timeout, message)
+        except Failure:
+            snapshot = last.get("snapshot") or {}
+            summary = {key: snapshot.get(key) for key in ("title", "selected", "panes", "sidebar")}
+            raise Failure(f"{message}; last snapshot: {json.dumps(summary)}") from None
+
+    def windows(self):
+        result = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(self.pid)], env=clean_env(), capture_output=True, text=True, timeout=20)
+        return sorted(int(token) for token in result.stdout.split())
+
+    def focus(self, newest=False):
+        ids = wait_for(lambda: self.windows(), 10, "a Grove window is visible")
+        window = ids[-1] if newest else ids[0]
+        subprocess.run(["xdotool", "windowfocus", "--sync", str(window)], env=clean_env(), check=False, capture_output=True, timeout=20)
+        time.sleep(0.2)
+
+    def keys(self, *combos, newest=False):
+        self.focus(newest=newest)
+        for combo in combos:
+            subprocess.run(["xdotool", "key", "--delay", "60", combo], env=clean_env(), check=True, timeout=20)
+            time.sleep(0.15)
+
+    def type_line(self, text, newest=False):
+        self.focus(newest=newest)
+        subprocess.run(["xdotool", "type", "--delay", "12", "--", text], env=clean_env(), check=True, timeout=60)
+        subprocess.run(["xdotool", "key", "Return"], env=clean_env(), check=True, timeout=20)
+
+    def control(self, *lines):
+        with open(self.scenario.verify / "grove-control", "a", encoding="utf-8") as handle:
+            for line in lines:
+                handle.write(line + "\n")
+
+    def stop(self, sig=signal.SIGTERM, timeout=15):
+        if self.process.poll() is None:
+            self.process.send_signal(sig)
+        try:
+            return self.process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            return self.process.wait(timeout=5)
+
+    def kill(self):
+        if self.process.poll() is None:
+            self.process.kill()
+            self.process.wait(timeout=5)
+
+
+def pane_of(snapshot, path):
+    """The first pane of the selected worktree's active tab, from the runtime snapshot."""
+    return next((pane for pane in snapshot["panes"] if pane["id"] == path), None)
+
+
+def selected_row(snapshot):
+    return next((row for row in snapshot["sidebar"] if row.get("key", "").startswith("tree:") and row.get("selected")), None)
+
+
+def row_for(snapshot, branch):
+    return next((row for row in snapshot["sidebar"] if row["accessible"].startswith(branch + ", ")), None)
+
+
+def title_of(snapshot):
+    return snapshot["title"]
+
+
+def tab_count(snapshot, path):
+    for entry in snapshot["tabsPerWorktree"]:
+        if entry["path"] == path:
+            return entry["tabs"]
+    return 0
+
+
+def main():
+    scenario = Scenario()
+    global_stops = []
+    try:
+        # 1. Help, version and a bad argument work with no display.
+        no_display = {key: value for key, value in os.environ.items() if key != "DISPLAY"}
+        no_display.update({"LANG": "C.UTF-8", "GTK_A11Y": "none", "HOME": str(scenario.home), "XDG_RUNTIME_DIR": str(scenario.runtime)})
+        help_result = subprocess.run([str(GROVE), "--help"], env=no_display, capture_output=True, text=True, timeout=20)
+        version_result = subprocess.run([str(GROVE), "--version"], env=no_display, capture_output=True, text=True, timeout=20)
+        bogus = subprocess.run([str(GROVE), "--bogus"], env=no_display, capture_output=True, text=True, timeout=20)
+        expect(help_result.returncode == 0 and "Shortcuts:" in help_result.stdout, f"--help exits 0 with shortcuts (got {help_result.returncode})")
+        expect(version_result.returncode == 0 and version_result.stdout.startswith("Grove "), "--version exits 0")
+        expect(bogus.returncode == 2 and "unknown argument" in bogus.stderr, f"an unknown argument exits 2 (got {bogus.returncode})")
+        step(1, "--help and --version exit 0, --bogus exits 2, all without a display")
+
+        # Set up: a second worktree to select while the first one waits for input.
+        other = scenario.root / "other-worktree"
+        git(scenario.repo, "worktree", "add", "-q", "-b", "other", str(other))
+
+        # Launch A: add the fixture repository by command line.
+        launch_a = scenario.launch(["--add", str(scenario.repo)])
+        global_stops.append(launch_a)
+        snapshot = launch_a.wait_runtime(lambda s: s.get("selected") == str(scenario.repo) and s["panes"], 30, "the repository is added and selected")
+        pane = snapshot["panes"][0]
+        name = pane["session"]
+        tmux_sessions_seen.add(name)
+        expect(name and has_session(name), "the pane runs inside a tmux session")
+        expect(pane["state"] == "Shell", f"the pane is a live shell (state {pane['state']!r})")
+        step(5, "--add with a folder that has é and an apostrophe adds it and selects it")
+        step(2, "the window opens and the pane runs inside tmux")
+
+        # 3. Idle CPU.
+        before = cpu_seconds(launch_a.pid)
+        time.sleep(5)
+        used = (cpu_seconds(launch_a.pid) - before) / 5
+        expect(used < 0.15, f"idle CPU {used:.1%} is at or above 15% of one core")
+        step(3, f"idle CPU is {used:.1%} of one core (limit 15%)")
+
+        # 4. SIGTERM and relaunch: the same shell, the marker is not rewritten, one session, saved tabs unchanged.
+        launch_a.type_line(f"echo first > '{scenario.marker}'")
+        wait_for(lambda: scenario.marker.exists(), 10, "the marker command ran in the shell")
+        shell_before = pane_pid(name)
+        marker_before = scenario.marker.stat().st_mtime_ns
+        tabs_before = scenario.saved()["tabs"]
+        code = launch_a.stop(signal.SIGTERM)
+        expect(code == 0, f"SIGTERM quits Grove with status 0 (got {code})")
+        expect(process_alive(shell_before), "the shell survives Grove quitting")
+        launch_b = scenario.launch()
+        global_stops.append(launch_b)
+        snapshot = launch_b.wait_runtime(lambda s: s["panes"] and s["panes"][0]["session"] == name, 30, "the relaunch restores the pane")
+        time.sleep(1.5)
+        expect(pane_pid(name) == shell_before, "the relaunched pane is the same shell process")
+        expect(scenario.marker.stat().st_mtime_ns == marker_before, "the marker was not rewritten (no command replay)")
+        expect(scenario.saved()["tabs"] == tabs_before, "the saved tabs are unchanged by the relaunch")
+        sessions = [line for line in tmux("list-sessions", "-F", "#{session_name}").stdout.splitlines() if line == name]
+        expect(len(sessions) == 1, f"exactly one tmux session for the pane (found {len(sessions)})")
+        step(4, "relaunch reattaches to the same shell, with no replay and one tmux session")
+
+        # 6. A new tab with a permission prompt at the bottom waits for input; the title counts it.
+        launch_b.keys("ctrl+shift+t")
+        time.sleep(1)
+        # A program that waits for an answer: `read` blocks, so no shell prompt follows the question.
+        prompt = "for i in $(seq 80); do echo; done; read -r -p 'Overwrite? (y/n) ' answer"
+        launch_b.type_line(prompt)
+        second_tab_pane = wait_for(lambda: (lambda s: s and len(s["panes"]) == 2 and s)(launch_b.runtime()), 15, "the new tab has a pane")
+        second_name = [p["session"] for p in second_tab_pane["panes"] if p["session"] != name][0]
+        tmux_sessions_seen.add(second_name)
+        snapshot = launch_b.wait_runtime(lambda s: s["title"] == "Grove (1 waiting)", 25, "the title shows one waiting worktree")
+        row = row_for(snapshot, "main")
+        expect(row is not None and row["accessible"] == "main, Awaiting input", f"the sidebar says Awaiting input (got {row!r})")
+        step(6, "a (y/n) prompt at the bottom of a new tab is detected: title '(1 waiting)'")
+
+        # 7. Another worktree is selected: the first one keeps waiting; Ctrl+Shift+A returns to it.
+        launch_b.control(f"select {other}")
+        time.sleep(3)
+        snapshot = launch_b.runtime()
+        expect(snapshot["title"] == "Grove (1 waiting)", "the worktree keeps waiting while another one is selected")
+        expect(snapshot["selected"] == str(other), "the other worktree is selected")
+        launch_b.keys("ctrl+shift+a")
+        snapshot = launch_b.wait_runtime(lambda s: s["selected"] == str(scenario.repo), 10, "Ctrl+Shift+A jumps to the waiting worktree")
+        step(7, "a waiting worktree stays waiting when another is selected; Ctrl+Shift+A jumps back")
+
+        # 8. Answering the prompt clears the waiting state.
+        launch_b.type_line("y")
+        snapshot = launch_b.wait_runtime(lambda s: s["title"] == "Grove", 25, "answering the prompt clears the waiting state")
+        step(8, "answering the prompt clears the waiting state")
+
+        # 9. Zoom in and reset, persisted in settings.json.
+        launch_b.keys("ctrl+equal")
+        settings_file = scenario.config / "grove" / "settings.json"
+        wait_for(lambda: settings_file.exists() and json.loads(settings_file.read_text())["fontScale"] == 1.1, 10, "Ctrl+= writes fontScale 1.1")
+        launch_b.keys("ctrl+0")
+        wait_for(lambda: json.loads(settings_file.read_text())["fontScale"] == 1.0, 10, "Ctrl+0 resets the zoom")
+        step(9, "Ctrl+= writes 1.1 to settings.json and Ctrl+0 resets it")
+
+        # 10. Close the active (second) tab: confirm with Tab and Return; its tmux session ends.
+        launch_b.keys("ctrl+shift+w")
+        time.sleep(1)
+        launch_b.keys("Tab", "Return", newest=True)
+        snapshot = launch_b.wait_runtime(lambda s: tab_count(s, str(scenario.repo)) == 1, 15, "the second tab is closed")
+        wait_for(lambda: not has_session(second_name), 10, "closing the tab ends its tmux session")
+        step(10, "Ctrl+Shift+W, then Tab and Return, closes the tab and ends its tmux session")
+
+        # 11. New worktree from the keyboard.
+        launch_b.keys("ctrl+shift+n")
+        time.sleep(1)
+        launch_b.type_line("linux-check", newest=True)
+        snapshot = launch_b.wait_runtime(lambda s: s["header"] and s["header"][0] == "linux-check", 30, "the new worktree is created and selected")
+        new_checkout = snapshot["selected"]
+        expect(new_checkout.endswith("-linux-check") and pathlib.Path(new_checkout, ".git").exists(), "the new checkout exists")
+        step(11, "Ctrl+Shift+N and 'linux-check' create and select a worktree")
+
+        # 12. Remove it: the checkout goes, the branch stays.
+        launch_b.keys("ctrl+shift+Delete")
+        time.sleep(1)
+        launch_b.keys("Tab", "Return", newest=True)
+        wait_for(lambda: not pathlib.Path(new_checkout).exists(), 20, "the worktree checkout is removed")
+        expect("linux-check" in git(scenario.repo, "branch", "--list", "linux-check"), "the branch is kept")
+        step(12, "Ctrl+Shift+Delete with confirmation removes the checkout and keeps the branch")
+
+        # 14. Quit with Ctrl+Shift+Q: status 0, the shell survives.
+        launch_b.keys("ctrl+shift+q")
+        code = launch_b.stop(signal.SIGTERM, timeout=15)
+        expect(code == 0, f"Ctrl+Shift+Q exits with status 0 (got {code})")
+        expect(has_session(name) and process_alive(pane_pid(name)), "the shell in its tmux session survives Ctrl+Shift+Q")
+        step(14, "Ctrl+Shift+Q exits with status 0 and the shell survives")
+
+        # 15. Without verification mode, the workspace file is in XDG_STATE_HOME with restrictive modes.
+        launch_c = scenario.launch(verify=False)
+        global_stops.append(launch_c)
+        wait_for(lambda: scenario.state_file().exists(), 15, "the workspace file is written under XDG_STATE_HOME")
+        time.sleep(1)
+        state_dir_mode = (scenario.state / "grove").stat().st_mode & 0o777
+        file_mode = scenario.state_file().stat().st_mode & 0o777
+        expect(state_dir_mode == 0o700, f"the state directory is 0700 (got {oct(state_dir_mode)})")
+        expect(file_mode == 0o600, f"workspace.json is 0600 (got {oct(file_mode)})")
+        expect(launch_c.stop(signal.SIGTERM) == 0, "the non-verification run quits with status 0")
+        step(15, "workspace.json is in $XDG_STATE_HOME/grove, mode 0600 in a 0700 directory")
+
+        # 13. Remove the repository from Grove: the folder and its files stay.
+        launch_d = scenario.launch()
+        global_stops.append(launch_d)
+        launch_d.wait_runtime(lambda s: s["panes"], 30, "the relaunch shows the repository")
+        launch_d.control(f"select {scenario.repo}")
+        time.sleep(1.5)
+        launch_d.control("action win.remove-repository")
+        time.sleep(1.5)
+        launch_d.keys("Tab", "Return", newest=True)
+        snapshot = launch_d.wait_runtime(lambda s: not any(row["key"].startswith("root:") for row in s["sidebar"]), 20, "the repository is forgotten")
+        expect((scenario.repo / ".git").exists(), "the repository files stay on disk")
+        step(13, "Remove Repository from Grove forgets the folder and keeps its files")
+
+        # 16. Plain shells (GROVE_TMUX=none) with a leaked TMUX: no TMUX in the pane, a notice, a prompt detected from text.
+        plain_repo = scenario.root / "plain-repo"
+        plain_repo.mkdir()
+        git(plain_repo, "init", "-q", "-b", "main")
+        git(plain_repo, "commit", "-q", "--allow-empty", "-m", "initial")
+        plain = scenario.launch(["--add", str(plain_repo)], extra={"GROVE_TMUX": "none"})
+        global_stops.append(plain)
+        snapshot = plain.wait_runtime(lambda s: s["selected"] == str(plain_repo) and s["panes"], 30, "the plain-mode repository is selected")
+        expect(snapshot["persistentNotice"] and "not persistent" in snapshot["persistentNotice"], "the plain-mode notice is shown")
+        expect(snapshot["panes"][0]["session"] is None, "a plain pane has no tmux session")
+        probe = scenario.root / "tmux-probe"
+        plain.type_line(f"printf '%s' \"$TMUX\" > '{probe}'")
+        wait_for(lambda: probe.exists(), 10, "the pane ran the TMUX probe")
+        expect(probe.read_text() == "", "TMUX from the parent does not leak into the pane")
+        children = subprocess.run(["pgrep", "-P", str(plain.pid)], capture_output=True, text=True).stdout.split()
+        expect(children, "the plain shell is a child of Grove")
+        prompt = "for i in $(seq 80); do echo; done; read -r -p 'Continue? [Y/n] ' answer"
+        plain.type_line(prompt)
+        snapshot = plain.wait_runtime(lambda s: s["title"] == "Grove (1 waiting)", 25, "a [Y/n] prompt is detected from VTE text")
+        code = plain.stop(signal.SIGTERM)
+        expect(code == 0, f"the plain-mode run quits with status 0 (got {code})")
+        time.sleep(1)
+        expect(all(not process_alive(int(pid)) for pid in children), "the plain shell ends when Grove quits")
+        step(16, "GROVE_TMUX=none with a leaked TMUX: no leak, a notice, a [Y/n] prompt detected, the shell ends on quit")
+    except Failure as failure:
+        print(f"FAIL  {failure}", flush=True)
+        for launch in global_stops:
+            if launch.process.poll() is None:
+                launch.kill()
+        return 1
+    finally:
+        scenario.close()
+    print(f"PASS: linux app check ({PASSED} of {CHECKS} steps)", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

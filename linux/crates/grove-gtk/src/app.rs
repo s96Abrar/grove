@@ -59,9 +59,6 @@ impl App {
             Backend::Disabled => Some("Terminals are not persistent (GROVE_TMUX=none). Quitting Grove ends them.".into()),
             Backend::Missing => Some("tmux was not found, so terminals are not persistent. Install it, for example: sudo apt install tmux".into()),
         };
-        if let Some(path) = &verification {
-            let _ = workspace.add_root(&path.to_string_lossy());
-        }
         let settings_path = paths::config_dir().join("settings.json");
         let settings = settings::load(&settings_path);
         Rc::new(App {

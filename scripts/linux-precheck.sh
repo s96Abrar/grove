@@ -40,6 +40,7 @@ attention-alerts-check Sources/Grove/AttentionAlerts.swift Checks/AttentionAlert
 pr-summary-check Sources/Grove/PullRequestSummary.swift Checks/PullRequestSummaryCheck.swift
 shared-fixture-check Sources/Grove/AgentPrompt.swift Sources/Grove/AttentionAlerts.swift Sources/Grove/Git.swift Sources/Grove/WorkspaceState.swift Checks/SharedFixtureCheck.swift
 CHECKS
+if python3 Checks/workflow_policy_check.py >/dev/null 2>&1; then echo "ok         workflow_policy_check"; else echo "FAIL       workflow_policy_check"; python3 Checks/workflow_policy_check.py; status=1; fi
 if python3 Checks/release_policy_check.py >/dev/null 2>&1; then echo "ok         release_policy_check"; else echo "FAIL       release_policy_check"; status=1; fi
 if git diff --check HEAD >/dev/null; then echo "ok         git diff --check"; else git diff --check HEAD; status=1; fi
 exit $status

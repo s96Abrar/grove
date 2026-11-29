@@ -1,0 +1,71 @@
+# Linux preview (docs/LINUX.md). Not part of the release gate: release.yml only
+# reuses ci.yml. Make "linux-preview" a required pull-request check in branch
+# protection so the shared fixtures cannot drift (docs/LINUX.md, "CI").
+name: Linux preview
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LANG: C.UTF-8
+      GTK_A11Y: none
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install GTK 4, VTE, tmux and a headless X server
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgtk-4-dev libvte-2.91-gtk4-dev tmux xvfb xauth xdotool fonts-dejavu-core
+      - name: Install the pinned Rust toolchain
+        working-directory: linux
+        run: rustup toolchain install 1.97.0 --profile minimal --component clippy,rustfmt
+      - name: Record versions
+        run: |
+          dpkg-query -W -f '${Package} ${Version}\n' libgtk-4-dev libvte-2.91-gtk4-dev tmux xvfb xdotool
+          pkg-config --modversion gtk4 vte-2.91-gtk4
+          (cd linux && cargo --version && rustc --version)
+          git --version
+      - name: Restore Cargo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            linux/target
+          key: cargo-ubuntu-24.04-${{ hashFiles('linux/rust-toolchain.toml', 'linux/Cargo.lock') }}-${{ hashFiles('linux/crates/**') }}
+          restore-keys: |
+            cargo-ubuntu-24.04-${{ hashFiles('linux/rust-toolchain.toml', 'linux/Cargo.lock') }}-
+      - name: Format, lint, test, build and drive the app under Xvfb
+        run: bash scripts/check-linux.sh
+  swift-shared-checks:
+    # The Foundation-only Swift sources against the same fixtures (Swift is not in Ubuntu's apt).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: swift:6.2.4-noble@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
+    env:
+      LANG: C.UTF-8
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install Git, zsh and Python
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git zsh python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trust the checkout inside the container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Shared Swift checks and fixtures
+        run: bash scripts/linux-precheck.sh
