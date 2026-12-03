@@ -26,7 +26,8 @@ enum PersistentTerminal {
         // Retain live legacy shells. Never replace or replay a user's running work.
         let legacy = "if /usr/bin/screen -list " + session + " 2>/dev/null | /usr/bin/grep -Fq " + quote("." + name) + "; then exec /usr/bin/screen -U -D -r " + session + "; fi; "
         guard let tmux else { return legacy + "printf '\\r\\nGrove persistent terminals require tmux. Install it with: brew install tmux\\r\\n'; exit 127" }
-        let client = quote(tmux) + " -L " + quote(server) + " -f " + quote(configuration)
+        // -u: apps launched from Finder have no UTF-8 LANG/LC_*, so tmux would draw "_" for every non-ASCII cell.
+        let client = quote(tmux) + " -u -L " + quote(server) + " -f " + quote(configuration)
         // Set per-session environment explicitly: the shared server may predate this pane.
         let context = ["GROVE_PANE_ID", "GROVE_WORKTREE_PATH", "GROVE_ROOT_PATH", "GROVE_BRANCH", "GROVE_TAB_ID", "GROVE_SCRIPT_ID"]
             .map { " -e " + quote($0) + "=\"${" + $0 + "-}\"" }.joined()

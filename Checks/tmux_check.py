@@ -22,7 +22,8 @@ sibling = 'grove-check-' + str(uuid.uuid4())
 legacy = 'grove-check-' + str(uuid.uuid4())
 master = process = None
 # This is a fresh PTY, not the parent agent terminal's multiplexer context.
-env = {k: v for k, v in os.environ.items() if k not in ['STY', 'TMUX', 'TMUX_PANE', 'TMUX_TMPDIR']}
+# No LANG/LC_*: matches Grove launched from Finder, which tmux must still treat as UTF-8.
+env = {k: v for k, v in os.environ.items() if k not in ['STY', 'TMUX', 'TMUX_PANE', 'TMUX_TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE']}
 env.update(TERM='xterm-256color', GROVE_PANE_ID=session, GROVE_WORKTREE_PATH=str(root))
 
 def tmux_run(*args):
@@ -78,6 +79,8 @@ try:
     # GNU screen warning's exact installed Gemini predicate is Boolean(STY).
     assert not context[0], 'Gemini GNU screen detector would still trigger'
     assert tmux_run('show-options', '-gv', 'status').stdout.strip() == 'off'
+    os.write(master, b"printf '\\356\\202\\240\\342\\224\\200\\n'\n")
+    assert '─'.encode() in pump(1), 'tmux replaced Nerd Font/box-drawing output with ASCII'
     send("stty -echo -icanon; touch key-ready; dd bs=1 count=1 of=control-byte 2>/dev/null; stty sane")
     wait_file('key-ready')
     os.write(master, b'\x02')

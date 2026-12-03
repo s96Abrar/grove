@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Terminal: prompt-theme icons (Nerd Font, Powerline) and box-drawing lines in persistent terminals no longer show as `_` or ASCII when Grove is opened from Finder. Grove now starts tmux in UTF-8 mode (`-u`), because apps launched from Finder have no UTF-8 locale. Sessions that are already running pick this up the next time they reattach.
+- Layout: the main area now fills the window, so the welcome screen is no longer centered in a narrow column (windowed and full screen), and the Changes view starts at the top instead of the middle. The "Diff layout" label no longer wraps; VoiceOver still reads it.
 - Efficient profile and Reduce Motion: terminal cursors no longer blink. Programs still choose the cursor shape (block, bar, underline); only the blinking is dropped, and their requested style is kept for when blinking is allowed again.
 - Dependencies: SwiftTerm is pinned to its `1.99.2` release tag instead of a bare revision, so Dependabot can offer updates. 1.99.2 is the first tag after the old pin (17 upstream commits: terminal conformance and selection fixes); no Grove code changes.
 - Development: `scripts/linux-precheck.sh` syntax-checks every Swift file and runs the Foundation-only checks on a machine without macOS, as a quick pre-check before CI.

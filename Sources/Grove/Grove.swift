@@ -247,7 +247,8 @@ struct ContentView: View {
                     Spacer()
                     Text("GROVE  /  A LOCAL CODING WORKSPACE").font(.system(size: 10)).tracking(2).foregroundStyle(.secondary).padding(30)
                 }
-            }.background(theme.material.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.mainBackground))
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(theme.material.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.mainBackground))
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
