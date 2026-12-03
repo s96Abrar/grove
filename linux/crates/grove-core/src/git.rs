@@ -192,9 +192,109 @@ fn cleanup_failed_checkout(failure: &str, root: &str, destination: &Path, destin
     }
 }
 
+/// Renames the branch checked out at `path` (Git.rename): Git checks the name first.
+pub fn rename(branch: &str, path: &str) -> Result<(), String> {
+    if let Some(problem) = branch_name_problem(branch) {
+        return Err(problem);
+    }
+    if branch.is_empty() {
+        return Err("Enter a branch name.".into());
+    }
+    run(&["check-ref-format", "--branch", branch], path)?;
+    run(&["branch", "-m", "--", branch], path).map(|_| ())
+}
+
+/// Why a clone URL is not accepted, or None when it is (or is still empty) (Git.cloneURLProblem).
+pub fn clone_url_problem(url: &str) -> Option<String> {
+    if url.is_empty() {
+        return None;
+    }
+    if !(url.starts_with("https://") || url.starts_with("git@") || url.starts_with("ssh://")) {
+        return Some("Use an HTTPS or SSH Git URL (https://…, git@…, ssh://…).".into());
+    }
+    if url.chars().any(char::is_whitespace) {
+        return Some("Remove spaces from the URL.".into());
+    }
+    None
+}
+
+/// A new, unique folder for a clone under `parent`.
+pub fn clone_destination(parent: &str) -> String {
+    let prefix: String = Uuid::new_v4().simple().to_string().to_uppercase().chars().take(8).collect();
+    Path::new(parent).join(format!("grove-clone-{prefix}")).to_string_lossy().into_owned()
+}
+
+/// `git clone` arguments: the transfer stops if it stays below 1 KB/s for a minute.
+pub fn clone_args<'a>(url: &'a str, destination: &'a str) -> Vec<&'a str> {
+    vec!["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60", "clone", "--", url, destination]
+}
+
+/// `git fetch --prune` arguments for `root`, with the same stall limit as clone.
+pub fn fetch_args(root: &str) -> Vec<&str> {
+    vec!["-C", root, "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60", "fetch", "--prune"]
+}
+
+/// Commits on HEAD that its upstream does not have, or None without an upstream.
+pub fn unpushed_count(path: &str) -> Option<usize> {
+    run(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], path).ok()?;
+    run(&["rev-list", "--count", "@{u}..HEAD"], path).ok()?.trim().parse().ok()
+}
+
+/// Uncommitted work in a worktree, for the sidebar (DiffSummary).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DiffSummary {
+    pub dirty: bool,
+    pub additions: usize,
+    pub deletions: usize,
+    pub has_line_counts: bool,
+}
+
+/// The summary of `path`, or None when it is clean or unreadable. `line_counts` adds `git diff --numstat`.
+pub fn diff_summary(path: &str, line_counts: bool) -> Option<DiffSummary> {
+    let status = run(&["status", "--porcelain", "-z"], path).ok()?;
+    if status.is_empty() {
+        return None;
+    }
+    let mut summary = DiffSummary { dirty: true, ..DiffSummary::default() };
+    if line_counts {
+        if let Ok(numstat) = run(&["diff", "--numstat", "--no-color", "HEAD", "--"], path) {
+            let (additions, deletions) = crate::diff::numstat_totals(&numstat);
+            summary = DiffSummary { dirty: true, additions, deletions, has_line_counts: true };
+        }
+    }
+    Some(summary)
+}
+
+/// The Changes view's text: `git status --short` and, when asked, the full diff against HEAD.
+pub fn changes(path: &str, include_diff: bool) -> Result<(String, Option<String>), String> {
+    let status = run(&["status", "--short"], path)?;
+    if !include_diff {
+        return Ok((status, None));
+    }
+    let diff = run(&["diff", "--no-ext-diff", "--no-color", "HEAD", "--"], path).unwrap_or_else(|_| "No commits yet.".into());
+    Ok((status, Some(diff)))
+}
+
+/// The file browser's status index for `root` (empty outside a repository).
+pub fn status_index(root: &str) -> crate::files::StatusIndex {
+    let (Some(top), Ok(output)) = (toplevel(root), run(&["status", "--porcelain=v1", "-z", "--untracked-files=all"], root)) else {
+        return crate::files::StatusIndex::default();
+    };
+    crate::files::StatusIndex::new(&top, &crate::files::parse_status(&output))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clone_urls_must_be_https_or_ssh_without_spaces() {
+        assert_eq!(clone_url_problem(""), None);
+        assert_eq!(clone_url_problem("git@github.com:o/r.git"), None);
+        assert!(clone_url_problem("http://example.test/r").is_some_and(|p| p.starts_with("Use an HTTPS")));
+        assert_eq!(clone_url_problem("https://x/ y").as_deref(), Some("Remove spaces from the URL."));
+        assert!(clone_destination("/tmp").starts_with("/tmp/grove-clone-"));
+    }
 
     #[test]
     fn porcelain_output_gives_paths_and_branches() {

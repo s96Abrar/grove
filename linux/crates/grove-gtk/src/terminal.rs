@@ -20,11 +20,31 @@ pub struct Launch {
     pub shell: String,
 }
 
+/// Where a pane lives, and the context variables it exports.
+#[derive(Clone, Debug)]
+pub struct Context {
+    pub path: String,
+    pub tab: Id,
+    pub environment: Vec<(String, String)>,
+}
+
+/// How a pane looks: font, zoom and light or dark colours.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    pub font: String,
+    pub scale: f64,
+    pub light: bool,
+}
+
 pub struct Pane {
     pub id: Id,
+    pub context: Context,
     pub terminal: vte::Terminal,
-    /// The notebook page: hint bar above the scrolling terminal.
+    /// The page: split header and hint bar above the scrolling terminal.
     pub page: gtk::Box,
+    header: gtk::Box,
+    title: gtk::Label,
+    state_label: gtk::Label,
     hint: gtk::Label,
     state: RefCell<TerminalState>,
     pid: Cell<i32>,
@@ -32,22 +52,46 @@ pub struct Pane {
     pub session: Option<String>,
 }
 
+/// PCRE2 flags for terminal search: UTF, caseless, multiline.
+const SEARCH_FLAGS: u32 = 0x0008_0000 | 0x0000_0008 | 0x0000_0400;
+
 impl Pane {
-    /// Builds the terminal and starts its process. `on_change` runs (on the main
-    /// thread) when the state changes; the pane holds no strong reference to itself.
-    pub fn spawn(record: &PaneRecord, path: &str, launch: &Launch, font_scale: f64, on_change: Rc<dyn Fn()>) -> Rc<Pane> {
+    /// Builds the terminal and starts its process. `on_change` runs (on the main thread) when the
+    /// state changes and `on_focus` when the terminal gets keyboard focus; the pane holds no strong
+    /// reference to itself.
+    pub fn spawn(record: &PaneRecord, context: Context, launch: &Launch, look: &Look, on_change: Rc<dyn Fn()>, on_focus: Rc<dyn Fn(Id)>) -> Rc<Pane> {
         let terminal = vte::Terminal::new();
         terminal.set_hexpand(true);
         terminal.set_vexpand(true);
         terminal.set_scrollback_lines(10_000);
-        terminal.set_font_scale(font_scale);
-        let background = gtk::gdk::RGBA::new(0.055, 0.065, 0.06, 1.0);
-        let foreground = gtk::gdk::RGBA::new(0.85, 0.87, 0.85, 1.0);
-        terminal.set_colors(Some(&foreground), Some(&background), &[]);
-        let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&terminal).build();
+        terminal.update_property(&[gtk::accessible::Property::Label(&format!("Terminal: {}", record.title))]);
+        let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&terminal).vexpand(true).build();
+
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        header.add_css_class("grove-pane-header");
+        header.set_visible(false);
+        let title = gtk::Label::builder().label(&record.title).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        let state_label = gtk::Label::builder().xalign(1.0).build();
+        state_label.add_css_class("dim-label");
+        let interrupt = gtk::Button::with_label("Ctrl+C");
+        interrupt.set_has_frame(false);
+        interrupt.set_tooltip_text(Some("Send an interrupt (Ctrl+C) to this terminal"));
+        let close = gtk::Button::from_icon_name("window-close-symbolic");
+        close.set_has_frame(false);
+        close.set_tooltip_text(Some("Close this split"));
+        close.update_property(&[gtk::accessible::Property::Label("Close split")]);
+        close.set_action_name(Some("win.close-pane"));
+        close.set_action_target_value(Some(&(context.path.clone(), context.tab.upper(), record.id.upper()).to_variant()));
+        header.append(&title);
+        header.append(&state_label);
+        header.append(&interrupt);
+        header.append(&close);
+
         let hint = gtk::Label::builder().visible(false).xalign(0.0).wrap(true).margin_start(8).margin_end(8).margin_top(4).margin_bottom(4).build();
         hint.add_css_class("dim-label");
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        page.add_css_class("grove-pane");
+        page.append(&header);
         page.append(&hint);
         page.append(&scroller);
 
@@ -55,7 +99,38 @@ impl Pane {
             Backend::Tmux(_) => Some(tmux::session_name(&record.id.upper())),
             _ => None,
         };
-        let pane = Rc::new(Pane { id: record.id, terminal, page, hint, state: RefCell::new(TerminalState::Starting), pid: Cell::new(0), session });
+        let pane = Rc::new(Pane {
+            id: record.id,
+            context: context.clone(),
+            terminal,
+            page,
+            header,
+            title,
+            state_label,
+            hint,
+            state: RefCell::new(TerminalState::Starting),
+            pid: Cell::new(0),
+            session,
+        });
+        pane.apply_look(look);
+
+        {
+            let terminal = pane.terminal.clone();
+            interrupt.connect_clicked(move |_| terminal.feed_child(b"\x03"));
+        }
+        let focus = gtk::EventControllerFocus::new();
+        let id = record.id;
+        focus.connect_enter(move |_| on_focus(id));
+        pane.terminal.add_controller(focus);
+
+        let weak = Rc::downgrade(&pane);
+        pane.terminal.connect_window_title_changed(move |terminal| {
+            if let (Some(pane), Some(title)) = (weak.upgrade(), terminal.window_title()) {
+                if !title.is_empty() {
+                    pane.title.set_label(&title);
+                }
+            }
+        });
 
         let weak = Rc::downgrade(&pane);
         let changed = on_change.clone();
@@ -69,6 +144,7 @@ impl Pane {
             pane.hint.set_label(&format!("Session ended ({detail}). Close this tab with Ctrl+Shift+W or open a new one with Ctrl+Shift+T."));
             pane.hint.set_visible(true);
             *pane.state.borrow_mut() = state;
+            pane.update_state_label();
             changed();
         });
 
@@ -76,23 +152,18 @@ impl Pane {
         // stops VTE from merging the parent environment back in (it would restore TMUX).
         let mut environment = tmux::environment(&grove_core::paths::current_environment());
         environment.extend(record.environment.clone());
+        environment.extend(context.environment.iter().cloned());
         environment.insert("GROVE_PANE_ID".into(), record.id.upper());
-        environment.insert("GROVE_WORKTREE_PATH".into(), path.into());
+        environment.insert("GROVE_WORKTREE_PATH".into(), context.path.clone());
         let envv: Vec<String> = environment.iter().map(|(k, v)| format!("{k}={v}")).collect();
 
         let mut argv = vec![launch.shell.clone(), "-l".to_string()];
         if let Some(command) = &record.command {
-            // Same shape as ScriptLaunch.command, with this shell: run once, report the exit, stay interactive.
-            let wrapped = format!(
-                "{} -l -c {}; grove_status=$?; printf '\\n[Grove script exited: %s]\\n' \"$grove_status\"; exec {} -l",
-                launch.shell,
-                tmux::quote(command),
-                launch.shell
-            );
-            argv = vec!["/bin/sh".into(), "-c".into(), wrapped];
+            // ScriptLaunch.command with this shell: run once, report the exit, stay interactive.
+            argv = vec!["/bin/sh".into(), "-c".into(), grove_core::scripts::launch_command(&launch.shell, command)];
         }
         if let (Backend::Tmux(tmux_path), Some(name)) = (&launch.backend, &pane.session) {
-            let wrapper = tmux::wrapper(name, path, &argv, Some(tmux_path), &launch.config.to_string_lossy());
+            let wrapper = tmux::wrapper(name, &context.path, &argv, Some(tmux_path), &launch.config.to_string_lossy());
             argv = vec!["/bin/sh".into(), "-c".into(), wrapper];
         }
         let argv_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
@@ -101,7 +172,7 @@ impl Pane {
         let weak = Rc::downgrade(&pane);
         pane.terminal.spawn_async(
             vte::PtyFlags::DEFAULT,
-            Some(path),
+            Some(&context.path),
             &argv_refs,
             &envv_refs,
             flags,
@@ -119,6 +190,7 @@ impl Pane {
                     }
                     Err(error) => *pane.state.borrow_mut() = TerminalState::LaunchFailed(error.message().to_string()),
                 }
+                pane.update_state_label();
                 on_change();
             },
         );
@@ -129,16 +201,84 @@ impl Pane {
         self.state.borrow().clone()
     }
 
+    fn update_state_label(&self) {
+        self.state_label.set_label(&self.state.borrow().as_mac_state());
+    }
+
+    /// Shows the per-pane header (title, state, Ctrl+C, close) only when the tab is split.
+    pub fn set_split(&self, split: bool) {
+        if self.header.is_visible() != split {
+            self.header.set_visible(split);
+        }
+    }
+
+    /// Marks the pane that holds keyboard focus when its tab is split.
+    pub fn set_focused(&self, focused: bool) {
+        if focused {
+            self.page.add_css_class("grove-pane-focused");
+        } else {
+            self.page.remove_css_class("grove-pane-focused");
+        }
+    }
+
+    /// Font, zoom and colours.
+    pub fn apply_look(&self, look: &Look) {
+        self.terminal.set_font(Some(&gtk::pango::FontDescription::from_string(&look.font)));
+        self.terminal.set_font_scale(look.scale);
+        let (background, foreground) = if look.light {
+            (gtk::gdk::RGBA::new(0.98, 0.98, 0.97, 1.0), gtk::gdk::RGBA::new(0.12, 0.13, 0.12, 1.0))
+        } else {
+            (gtk::gdk::RGBA::new(0.055, 0.065, 0.06, 1.0), gtk::gdk::RGBA::new(0.85, 0.87, 0.85, 1.0))
+        };
+        self.terminal.set_colors(Some(&foreground), Some(&background), &[]);
+    }
+
     /// Bottom screen rows without tmux: VTE's visible text re-wrapped to the column count.
     pub fn vte_rows(&self) -> Vec<String> {
         let text = self.terminal.text_format(vte::Format::Text).map(|t| t.to_string()).unwrap_or_default();
         rows::rewrap(&text, self.terminal.column_count().max(1) as usize, self.terminal.row_count().max(1) as usize)
     }
 
+    /// Searches the terminal's text for `query` (literal, ignoring case). Returns whether it was found.
+    pub fn search(&self, query: &str, backwards: bool) -> bool {
+        if query.is_empty() {
+            self.terminal.search_set_regex(None, 0);
+            self.terminal.unselect_all();
+            return false;
+        }
+        match vte::Regex::for_search(&regex::escape(query), SEARCH_FLAGS) {
+            Ok(regex) => {
+                self.terminal.search_set_regex(Some(&regex), 0);
+                self.terminal.search_set_wrap_around(true);
+                if backwards {
+                    self.terminal.search_find_previous()
+                } else {
+                    self.terminal.search_find_next()
+                }
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Whether a program other than the shell is in the foreground (plain shells only; tmux panes ask tmux).
+    pub fn runs_program(&self) -> bool {
+        if !matches!(*self.state.borrow(), TerminalState::Shell) || self.pid.get() <= 0 {
+            return false;
+        }
+        let Some(pty) = self.terminal.pty() else { return false };
+        let fd = std::os::fd::AsRawFd::as_raw_fd(&pty.fd());
+        // SAFETY: the PTY descriptor is owned by VTE and valid while the terminal exists. The shell
+        // leads its own process group, so a different foreground group is a program it started.
+        let group = unsafe { libc::tcgetpgrp(fd) };
+        group > 0 && group != self.pid.get()
+    }
+
     /// Stops the pane's foreground program group, then hangs up its client/shell.
     pub fn end(&self) {
         if let Some(pty) = self.terminal.pty() {
             let fd = std::os::fd::AsRawFd::as_raw_fd(&pty.fd());
+            // SAFETY: the PTY descriptor is owned by VTE and valid while the terminal exists; only
+            // the foreground group of our own PTY (never Grove's own group) is signalled.
             unsafe {
                 let group = libc::tcgetpgrp(fd);
                 if group > 0 && group != libc::getpgrp() {
@@ -147,8 +287,10 @@ impl Pane {
             }
         }
         if self.pid.get() > 0 {
+            // SAFETY: our own child process.
             unsafe { libc::kill(self.pid.get(), libc::SIGHUP) };
         }
         *self.state.borrow_mut() = TerminalState::Ended;
+        self.update_state_label();
     }
 }

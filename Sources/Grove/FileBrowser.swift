@@ -99,25 +99,17 @@ struct FileBrowser: View {
     }
     /// Porcelain v1 `-z` output to relative path → two-letter status code.
     /// Renames and copies carry the original path as an extra field.
-    nonisolated static func parseStatus(_ output: String) -> [String: String] {
-        var result: [String: String] = [:]
-        var fields = output.split(separator: "\0", omittingEmptySubsequences: true).makeIterator()
-        while let field = fields.next() {
-            guard field.count > 3 else { continue }
-            let code = String(field.prefix(2)), path = String(field.dropFirst(3))
-            result[path] = code
-            if code.contains("R") || code.contains("C") { _ = fields.next() }
-        }
-        return result
-    }
+    nonisolated static func parseStatus(_ output: String) -> [String: String] { GitStatus.parse(output) }
     nonisolated static func marker(code: String) -> Marker {
-        let conflicts: Set<String> = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"]
-        if conflicts.contains(code) { return Marker(symbol: "!", description: "Merge conflict", color: .red) }
-        if code == "??" { return Marker(symbol: "U", description: "Untracked", color: .green) }
-        if code.contains("R") { return Marker(symbol: "R", description: "Renamed", color: .blue) }
-        if code.contains("A") || code.contains("C") { return Marker(symbol: "A", description: "Added", color: .green) }
-        if code.contains("D") { return Marker(symbol: "D", description: "Deleted", color: .red) }
-        return Marker(symbol: "M", description: "Modified", color: .orange)
+        let (symbol, description) = GitStatus.marker(code: code)
+        let color: Color
+        switch symbol {
+        case "!", "D": color = .red
+        case "U", "A": color = .green
+        case "R": color = .blue
+        default: color = .orange
+        }
+        return Marker(symbol: symbol, description: description, color: color)
     }
     /// A file shows its own status; a folder shows a dot when anything inside it changed.
     func marker(for file: URL) -> Marker? {

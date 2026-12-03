@@ -24,6 +24,19 @@ struct ScriptPreset {
     ]
 }
 
+extension ScriptRecord {
+    /// Scripts offered for a worktree of `root`: its repository's scripts first, then the global ones.
+    static func available(_ scripts: [ScriptRecord], root: String?) -> [ScriptRecord] {
+        scripts.filter { $0.root != nil && $0.applies(to: root) } + scripts.filter { $0.root == nil }
+    }
+    /// Setup scripts that apply to `root`, in Settings order. These run on
+    /// their own when Grove creates a worktree, so empty commands are skipped.
+    static func setup(_ scripts: [ScriptRecord], root: String) -> [ScriptRecord] {
+        let scoped = scripts.filter { $0.root == root }, global = scripts.filter { $0.root == nil }
+        return (scoped + global).filter { $0.kind == "setup" && !$0.command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+}
+
 /// A repository file is imported by explicit review; merely opening a repo never runs it.
 struct ScriptConfiguration: Codable {
     var version: Int = 1

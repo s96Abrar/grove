@@ -38,7 +38,7 @@ script-check Sources/Grove/WorkspaceState.swift Sources/Grove/ScriptPreset.swift
 agent-prompt-check Sources/Grove/AgentPrompt.swift Checks/AgentPromptCheck.swift
 attention-alerts-check Sources/Grove/AttentionAlerts.swift Checks/AttentionAlertsCheck.swift
 pr-summary-check Sources/Grove/PullRequestSummary.swift Checks/PullRequestSummaryCheck.swift
-shared-fixture-check Sources/Grove/AgentPrompt.swift Sources/Grove/AttentionAlerts.swift Sources/Grove/Git.swift Sources/Grove/WorkspaceState.swift Checks/SharedFixtureCheck.swift
+shared-fixture-check Sources/Grove/AgentPrompt.swift Sources/Grove/AttentionAlerts.swift Sources/Grove/Git.swift Sources/Grove/WorkspaceState.swift Sources/Grove/ScriptPreset.swift Sources/Grove/GitDiffParser.swift Sources/Grove/GitStatus.swift Sources/Grove/PullRequestSummary.swift Sources/Grove/PaletteSearch.swift Checks/SharedFixtureCheck.swift
 CHECKS
 if python3 Checks/workflow_policy_check.py >/dev/null 2>&1; then echo "ok         workflow_policy_check"; else echo "FAIL       workflow_policy_check"; python3 Checks/workflow_policy_check.py; status=1; fi
 if python3 Checks/release_policy_check.py >/dev/null 2>&1; then echo "ok         release_policy_check"; else echo "FAIL       release_policy_check"; status=1; fi

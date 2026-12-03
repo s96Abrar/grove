@@ -112,6 +112,18 @@ pub fn capture_rows(name: &str, tmux: &str) -> Option<Vec<String>> {
     (status == 0).then(|| output.lines().map(str::to_string).collect())
 }
 
+/// The program in the foreground of a pane's tmux session (for example "bash" or "vim").
+pub fn pane_command(name: &str, tmux: &str) -> Option<String> {
+    let (status, output) = run(tmux, &["-L", SERVER, "display-message", "-p", "-t", &format!("={name}:"), "#{pane_current_command}"]).ok()?;
+    (status == 0).then(|| output.trim().to_string()).filter(|command| !command.is_empty())
+}
+
+/// Whether a pane's foreground program is something other than its shell.
+pub fn runs_program(foreground: &str, shell: &str) -> bool {
+    let shell = Path::new(shell).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    !foreground.is_empty() && foreground != shell && foreground != "tmux"
+}
+
 /// Ends a pane's tmux session (PersistentTerminal.end). A missing session is
 /// fine; a server or protocol failure is an error.
 pub fn end(name: &str, tmux: &str) -> Result<(), String> {

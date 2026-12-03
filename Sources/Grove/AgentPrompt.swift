@@ -8,6 +8,14 @@ enum AgentPrompt {
     /// How many bottom rows of the screen callers should pass in.
     static let rowsToScan = 12
 
+    /// The rows a prompt scan reads: up to `count` rows ending at the last row
+    /// that has text, so blank rows below the cursor (a fresh tab with a
+    /// prompt at its top) do not push the prompt out of the window.
+    static func scanWindow(_ rows: [String], count: Int = rowsToScan) -> [String] {
+        guard let last = rows.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return [] }
+        return Array(rows[max(0, last + 1 - count)...last])
+    }
+
     /// `rows` are visible screen rows, top to bottom.
     static func awaitsInput(_ rows: [String]) -> Bool {
         let lines = rows.map(normalize).filter { !$0.isEmpty }

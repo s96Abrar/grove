@@ -15,6 +15,12 @@ struct TabRecord: Codable, Identifiable {
     var panes = [PaneRecord()]
     var layout: SplitNode? = nil
     var scriptID: UUID? = nil
+    /// The saved layout, or the panes chained along `vertical` when none is saved.
+    var effectiveLayout: SplitNode? {
+        if let layout { return layout }
+        guard let first = panes.first else { return nil }
+        return panes.dropFirst().reduce(SplitNode.pane(first.id)) { .split(vertical: vertical, first: $0, second: .pane($1.id)) }
+    }
     func removingPane(_ id: UUID) -> TabRecord? {
         guard panes.count > 1, panes.contains(where: { $0.id == id }) else { return nil }
         var result = self

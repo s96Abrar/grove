@@ -1,0 +1,181 @@
+{
+  "_comment": "Scripts (ScriptLaunch.command, ScriptRecord.available/setup and ScriptConfiguration.load in Sources/Grove/ScriptPreset.swift; linux/crates/grove-core/src/scripts.rs). The launch cases use /bin/zsh, the Mac's shell; Linux passes the login shell.",
+  "launch": [
+    {
+      "command": "npm test",
+      "expect": "/bin/zsh -l -c 'npm test'; grove_status=$?; printf '\\n[Grove script exited: %s]\\n' \"$grove_status\"; exec /bin/zsh -l"
+    },
+    {
+      "command": "echo 'quoted' && exit 3",
+      "expect": "/bin/zsh -l -c 'echo '\\''quoted'\\'' && exit 3'; grove_status=$?; printf '\\n[Grove script exited: %s]\\n' \"$grove_status\"; exec /bin/zsh -l"
+    },
+    {
+      "command": "line one\nline two",
+      "expect": "/bin/zsh -l -c 'line one\nline two'; grove_status=$?; printf '\\n[Grove script exited: %s]\\n' \"$grove_status\"; exec /bin/zsh -l"
+    }
+  ],
+  "scripts": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "name": "global run",
+      "command": "make run",
+      "kind": "run"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "name": "repo test",
+      "command": "make test",
+      "kind": "test",
+      "root": "/r"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000003",
+      "name": "other run",
+      "command": "other",
+      "kind": "run",
+      "root": "/o"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "name": "empty setup",
+      "command": "  \n",
+      "kind": "setup",
+      "root": "/r"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000005",
+      "name": "global setup",
+      "command": "npm ci",
+      "kind": "setup"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000006",
+      "name": "repo setup",
+      "command": "make deps",
+      "kind": "setup",
+      "root": "/r"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000007",
+      "name": "repo run",
+      "command": "make dev",
+      "kind": "run",
+      "root": "/r"
+    }
+  ],
+  "selection": [
+    {
+      "name": "a repository's scripts come first",
+      "root": "/r",
+      "available": [
+        "repo test",
+        "empty setup",
+        "repo setup",
+        "repo run",
+        "global run",
+        "global setup"
+      ],
+      "primary": "repo run",
+      "setup": [
+        "repo setup",
+        "global setup"
+      ]
+    },
+    {
+      "name": "another repository",
+      "root": "/o",
+      "available": [
+        "other run",
+        "global run",
+        "global setup"
+      ],
+      "primary": "other run",
+      "setup": [
+        "global setup"
+      ]
+    },
+    {
+      "name": "no repository selected",
+      "root": null,
+      "available": [
+        "global run",
+        "global setup"
+      ],
+      "primary": "global run",
+      "setup": null
+    }
+  ],
+  "configuration": [
+    {
+      "name": "a valid file",
+      "content": "{\"version\": 1, \"scripts\": [{\"id\": \"10000000-0000-4000-8000-000000000001\", \"name\": \"Dev\", \"command\": \"npm run dev\", \"kind\": \"run\"}, {\"id\": \"10000000-0000-4000-8000-000000000002\", \"name\": \"Install\", \"command\": \"npm ci\", \"icon\": \"hammer\", \"tint\": \"orange\", \"kind\": \"setup\", \"root\": \"/elsewhere\"}]}",
+      "expect": "ok",
+      "scripts": [
+        {
+          "name": "Dev",
+          "kind": "run",
+          "icon": "play.fill",
+          "tint": "green"
+        },
+        {
+          "name": "Install",
+          "kind": "setup",
+          "icon": "hammer",
+          "tint": "orange"
+        }
+      ]
+    },
+    {
+      "name": "version 2",
+      "content": "{\"version\": 2, \"scripts\": []}",
+      "expect": "error",
+      "message": "Unsupported grove.json version or more than 64 scripts."
+    },
+    {
+      "name": "duplicate ids",
+      "content": "{\"version\": 1, \"scripts\": [{\"id\": \"10000000-0000-4000-8000-000000000001\", \"name\": \"A\", \"command\": \"a\"}, {\"id\": \"10000000-0000-4000-8000-000000000001\", \"name\": \"B\", \"command\": \"b\"}]}",
+      "expect": "error",
+      "message": "grove.json contains duplicate identities or invalid scripts."
+    },
+    {
+      "name": "a blank name",
+      "content": "{\"version\": 1, \"scripts\": [{\"id\": \"10000000-0000-4000-8000-000000000001\", \"name\": \" \\n\", \"command\": \"a\"}]}",
+      "expect": "error",
+      "message": "grove.json contains duplicate identities or invalid scripts."
+    },
+    {
+      "name": "a NUL in a command",
+      "content": "{\"version\": 1, \"scripts\": [{\"id\": \"10000000-0000-4000-8000-000000000001\", \"name\": \"A\", \"command\": \"a\\u0000b\"}]}",
+      "expect": "error",
+      "message": "grove.json contains duplicate identities or invalid scripts."
+    },
+    {
+      "name": "65 scripts",
+      "content": "{\"version\": 1, \"scripts\": [{\"id\": \"20000000-0000-4000-8000-000000000000\", \"name\": \"S0\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000001\", \"name\": \"S1\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000002\", \"name\": \"S2\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000003\", \"name\": \"S3\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000004\", \"name\": \"S4\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000005\", \"name\": \"S5\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000006\", \"name\": \"S6\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000007\", \"name\": \"S7\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000008\", \"name\": \"S8\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000009\", \"name\": \"S9\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000010\", \"name\": \"S10\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000011\", \"name\": \"S11\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000012\", \"name\": \"S12\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000013\", \"name\": \"S13\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000014\", \"name\": \"S14\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000015\", \"name\": \"S15\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000016\", \"name\": \"S16\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000017\", \"name\": \"S17\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000018\", \"name\": \"S18\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000019\", \"name\": \"S19\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000020\", \"name\": \"S20\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000021\", \"name\": \"S21\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000022\", \"name\": \"S22\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000023\", \"name\": \"S23\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000024\", \"name\": \"S24\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000025\", \"name\": \"S25\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000026\", \"name\": \"S26\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000027\", \"name\": \"S27\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000028\", \"name\": \"S28\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000029\", \"name\": \"S29\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000030\", \"name\": \"S30\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000031\", \"name\": \"S31\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000032\", \"name\": \"S32\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000033\", \"name\": \"S33\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000034\", \"name\": \"S34\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000035\", \"name\": \"S35\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000036\", \"name\": \"S36\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000037\", \"name\": \"S37\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000038\", \"name\": \"S38\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000039\", \"name\": \"S39\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000040\", \"name\": \"S40\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000041\", \"name\": \"S41\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000042\", \"name\": \"S42\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000043\", \"name\": \"S43\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000044\", \"name\": \"S44\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000045\", \"name\": \"S45\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000046\", \"name\": \"S46\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000047\", \"name\": \"S47\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000048\", \"name\": \"S48\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000049\", \"name\": \"S49\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000050\", \"name\": \"S50\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000051\", \"name\": \"S51\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000052\", \"name\": \"S52\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000053\", \"name\": \"S53\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000054\", \"name\": \"S54\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000055\", \"name\": \"S55\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000056\", \"name\": \"S56\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000057\", \"name\": \"S57\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000058\", \"name\": \"S58\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000059\", \"name\": \"S59\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000060\", \"name\": \"S60\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000061\", \"name\": \"S61\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000062\", \"name\": \"S62\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000063\", \"name\": \"S63\", \"command\": \"x\"}, {\"id\": \"20000000-0000-4000-8000-000000000064\", \"name\": \"S64\", \"command\": \"x\"}]}",
+      "expect": "error",
+      "message": "Unsupported grove.json version or more than 64 scripts."
+    },
+    {
+      "name": "not JSON",
+      "content": "{",
+      "expect": "decodeError"
+    },
+    {
+      "name": "a missing version",
+      "content": "{\"scripts\": []}",
+      "expect": "decodeError"
+    },
+    {
+      "name": "a symbolic link",
+      "symlink": true,
+      "expect": "error",
+      "message": "grove.json must be a regular file, not a symlink or special file."
+    },
+    {
+      "name": "larger than 1 MB",
+      "oversize": true,
+      "expect": "error",
+      "message": "grove.json must be smaller than 1 MB."
+    }
+  ]
+}

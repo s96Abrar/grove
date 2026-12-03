@@ -1,15 +1,45 @@
-//! What the window shows, decided without GTK: sidebar rows, notebook pages,
-//! the title and the notices. grove-gtk only applies a `WindowState`.
-use crate::state::Id;
+//! What the window shows, decided without GTK: sidebar rows, notebook pages
+//! and their split layouts, the toolbar, the title and the notices. grove-gtk
+//! only applies a `WindowState`.
+use crate::git::DiffSummary;
+use crate::state::{Id, SplitNode};
 use crate::status::WorktreeStatus;
 use crate::workspace::Workspace;
 use std::path::Path;
 
+/// A pull request badge: symbol, colour, number and the sentence for tooltips.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Badge {
+    pub symbol: &'static str,
+    pub colour: &'static str,
+    pub number: i64,
+    pub summary: String,
+}
+
 /// One sidebar row. Structure (keys) decides rebuilds; labels update in place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SidebarRow {
-    Heading { root: String, name: String },
-    Worktree { path: String, branch: String, status: WorktreeStatus, selected: bool },
+    Heading {
+        root: String,
+        name: String,
+        collapsed: bool,
+    },
+    Worktree {
+        path: String,
+        branch: String,
+        status: WorktreeStatus,
+        selected: bool,
+        pinned: bool,
+        archived: bool,
+        muted: bool,
+        changes: Option<DiffSummary>,
+        badge: Option<Badge>,
+        compact: bool,
+    },
+    /// "No worktrees match …" while searching.
+    Empty {
+        text: String,
+    },
 }
 
 impl SidebarRow {
@@ -18,32 +48,98 @@ impl SidebarRow {
         match self {
             SidebarRow::Heading { root, .. } => format!("root:{root}"),
             SidebarRow::Worktree { path, .. } => format!("tree:{path}"),
+            SidebarRow::Empty { .. } => "empty:".into(),
         }
     }
 
     /// Pango markup: a coloured status mark, then the branch (or the repository name).
     pub fn markup(&self) -> String {
         match self {
-            SidebarRow::Heading { name, .. } => format!("<b>{}</b>", escape(name)),
-            SidebarRow::Worktree { branch, status, .. } => {
+            SidebarRow::Heading { name, collapsed, .. } => format!("{} <b>{}</b>", if *collapsed { "▸" } else { "▾" }, escape(name)),
+            SidebarRow::Worktree { branch, status, archived, compact, .. } => {
                 let (mark, colour) = status_mark(*status);
-                format!("<span foreground=\"{colour}\">{mark}</span> {}", escape(branch))
+                let name = if *archived { format!("<i>{}</i>", escape(branch)) } else { escape(branch) };
+                let size = if *compact { "small" } else { "medium" };
+                format!("<span size=\"{size}\"><span foreground=\"{colour}\">{mark}</span> {name}</span>")
             }
+            SidebarRow::Empty { text } => format!("<i>{}</i>", escape(text)),
+        }
+    }
+
+    /// The dim text after the branch: "+3 −1" (or "•" when compact or without line counts).
+    pub fn detail(&self) -> String {
+        match self {
+            SidebarRow::Worktree { changes: Some(summary), compact, .. } if summary.dirty => {
+                if *compact || !summary.has_line_counts {
+                    "•".into()
+                } else {
+                    format!("+{} −{}", summary.additions, summary.deletions)
+                }
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// Markup for the pull request badge, or "" without one.
+    pub fn badge_markup(&self) -> String {
+        match self {
+            SidebarRow::Worktree { badge: Some(badge), .. } => {
+                format!("<span foreground=\"{}\" size=\"small\">{} #{}</span>", badge.colour, badge.symbol, badge.number)
+            }
+            _ => String::new(),
         }
     }
 
     pub fn tooltip(&self) -> String {
         match self {
-            SidebarRow::Heading { root, .. } => root.clone(),
-            SidebarRow::Worktree { path, status, .. } => format!("{path}\n{}", status.label()),
+            SidebarRow::Heading { root, .. } => format!("{root}\nClick to show or hide its worktrees. Right-click for more."),
+            SidebarRow::Worktree { path, status, badge, .. } => {
+                let mut text = format!("{path}\n{}", status.label());
+                if let Some(badge) = badge {
+                    text.push('\n');
+                    text.push_str(&badge.summary);
+                }
+                text
+            }
+            SidebarRow::Empty { text } => text.clone(),
         }
     }
 
     pub fn accessible_label(&self) -> String {
         match self {
-            SidebarRow::Heading { name, .. } => name.clone(),
-            SidebarRow::Worktree { branch, status, .. } => format!("{branch}, {}", status.label()),
+            SidebarRow::Heading { name, collapsed, .. } => {
+                if *collapsed {
+                    format!("{name}, collapsed")
+                } else {
+                    name.clone()
+                }
+            }
+            SidebarRow::Worktree { branch, status, pinned, archived, muted, changes, badge, .. } => {
+                let mut label = format!("{branch}, {}", status.label());
+                if changes.is_some_and(|summary| summary.dirty) {
+                    label.push_str(", uncommitted changes");
+                }
+                if let Some(badge) = badge {
+                    label.push_str(", ");
+                    label.push_str(&badge.summary);
+                }
+                if *pinned {
+                    label.push_str(", pinned");
+                }
+                if *archived {
+                    label.push_str(", archived");
+                }
+                if *muted {
+                    label.push_str(", notifications muted");
+                }
+                label
+            }
+            SidebarRow::Empty { text } => text.clone(),
         }
+    }
+
+    pub fn pinned(&self) -> bool {
+        matches!(self, SidebarRow::Worktree { pinned: true, .. })
     }
 }
 
@@ -64,7 +160,7 @@ fn status_mark(status: WorktreeStatus) -> (&'static str, &'static str) {
     }
 }
 
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 
@@ -72,7 +168,22 @@ fn escape(text: &str) -> String {
 pub struct TabView {
     pub id: Id,
     pub name: String,
+    /// The first pane (what a one-pane tab shows).
     pub pane: Id,
+    pub panes: Vec<Id>,
+    pub layout: SplitNode,
+    pub script: Option<Id>,
+}
+
+/// The toolbar of the selected worktree.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Toolbar {
+    /// The active tab runs a script: show Stop and Restart.
+    pub script_tab: bool,
+    /// Scripts for the Scripts menu: id, name and icon symbol.
+    pub scripts: Vec<(Id, String, String)>,
+    /// Plain folders have no Git: no Changes view, no new worktree.
+    pub folder: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -84,40 +195,108 @@ pub struct WindowState {
     pub selected: Option<String>,
     /// Branch and full path of the selected worktree.
     pub header: Option<(String, String)>,
+    pub toolbar: Toolbar,
     pub notice: Option<String>,
     pub persistent_notice: Option<String>,
+    /// A running clone or fetch, shown with Cancel.
+    pub progress: Option<String>,
 }
 
-impl From<&Workspace> for WindowState {
-    fn from(workspace: &Workspace) -> WindowState {
+/// What the sidebar shows, from the workspace and two display settings.
+pub struct SidebarOptions {
+    pub compact: bool,
+    pub pull_requests: bool,
+}
+
+impl WindowState {
+    pub fn build(workspace: &Workspace, options: &SidebarOptions) -> WindowState {
+        let search = workspace.search.trim().to_lowercase();
         let mut sidebar = Vec::new();
+        let mut matched = false;
         for root in workspace.roots() {
             let name = Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.clone());
-            sidebar.push(SidebarRow::Heading { root: root.clone(), name });
+            // While searching, every repository is expanded so matches are visible.
+            let collapsed = search.is_empty() && workspace.is_collapsed(root);
+            sidebar.push(SidebarRow::Heading { root: root.clone(), name, collapsed });
             for tree in workspace.visible_trees(root) {
+                if !search.is_empty() && !tree.branch.to_lowercase().contains(&search) {
+                    continue;
+                }
+                matched = true;
+                if collapsed {
+                    continue;
+                }
                 let selected = workspace.selected.as_ref().is_some_and(|current| current.path == tree.path);
-                sidebar.push(SidebarRow::Worktree { status: workspace.stable_status(&tree.path), path: tree.path, branch: tree.branch, selected });
+                let badge = options.pull_requests.then(|| workspace.pull_requests.get(&tree.path)).flatten().map(|summary| Badge {
+                    symbol: summary.symbol(),
+                    colour: summary.colour(),
+                    number: summary.number,
+                    summary: summary.summary(),
+                });
+                sidebar.push(SidebarRow::Worktree {
+                    status: workspace.stable_status(&tree.path),
+                    selected,
+                    pinned: workspace.saved.pinned.contains(&tree.path),
+                    archived: workspace.saved.archived.contains(&tree.path),
+                    muted: workspace.is_muted(&tree.path),
+                    changes: workspace.diff_stats.get(&tree.path).copied(),
+                    badge,
+                    compact: options.compact,
+                    path: tree.path,
+                    branch: tree.branch,
+                });
             }
+        }
+        if !search.is_empty() && !matched {
+            sidebar.push(SidebarRow::Empty { text: format!("No worktrees match “{}”.", workspace.search.trim()) });
         }
         let notebooks = workspace
             .saved
             .tabs
             .iter()
             .map(|(path, tabs)| {
-                let views = tabs.iter().filter_map(|tab| Some(TabView { id: tab.id, name: tab.name.clone(), pane: tab.panes.first()?.id })).collect();
+                let views = tabs
+                    .iter()
+                    .filter_map(|tab| {
+                        Some(TabView {
+                            id: tab.id,
+                            name: tab.name.clone(),
+                            pane: tab.panes.first()?.id,
+                            panes: tab.panes.iter().map(|pane| pane.id).collect(),
+                            layout: tab.effective_layout()?,
+                            script: tab.script_id,
+                        })
+                    })
+                    .collect();
                 let active = workspace.active_tab_id(path).and_then(|id| tabs.iter().position(|tab| tab.id == id));
                 (path.clone(), views, active)
             })
             .collect();
+        let toolbar = match &workspace.selected {
+            Some(tree) => Toolbar {
+                script_tab: workspace.active_tab(&tree.path).is_some_and(|tab| tab.script_id.is_some()),
+                scripts: workspace.available_scripts().into_iter().map(|script| (script.id, script.name, script.icon)).collect(),
+                folder: workspace.root_for(tree).is_some_and(|root| Workspace::is_folder(&root)),
+            },
+            None => Toolbar::default(),
+        };
         WindowState {
             title: workspace.title(),
             sidebar,
             notebooks,
             selected: workspace.selected.as_ref().map(|tree| tree.path.clone()),
             header: workspace.selected.as_ref().map(|tree| (tree.branch.clone(), tree.path.clone())),
+            toolbar,
             notice: workspace.notice.clone().or_else(|| workspace.background_error.clone()),
             persistent_notice: workspace.persistent_notice.clone(),
+            progress: workspace.progress.clone(),
         }
+    }
+}
+
+impl From<&Workspace> for WindowState {
+    fn from(workspace: &Workspace) -> WindowState {
+        WindowState::build(workspace, &SidebarOptions { compact: false, pull_requests: false })
     }
 }
 
@@ -138,24 +317,66 @@ pub fn plan_pages(current: &[Id], desired: &[Id]) -> Vec<PageOp> {
     ops
 }
 
+/// Where each existing page must move so the notebook follows `desired` (after `plan_pages`).
+pub fn reorder(current: &[Id], desired: &[Id]) -> Vec<(Id, usize)> {
+    desired.iter().enumerate().filter(|(index, id)| current.get(*index) != Some(id)).map(|(index, id)| (*id, index)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tree_row(branch: &str) -> SidebarRow {
+        SidebarRow::Worktree {
+            path: "/r/a".into(),
+            branch: branch.into(),
+            status: WorktreeStatus::AwaitingInput,
+            selected: false,
+            pinned: false,
+            archived: false,
+            muted: false,
+            changes: None,
+            badge: None,
+            compact: false,
+        }
+    }
 
     #[test]
     fn page_plan_removes_then_appends() {
         let (a, b, c, d) = (Id::new(), Id::new(), Id::new(), Id::new());
         assert_eq!(plan_pages(&[a, b, c], &[a, c, d]), vec![PageOp::Remove(1), PageOp::Append(d)]);
         assert_eq!(plan_pages(&[a], &[a]), Vec::<PageOp>::new());
+        assert_eq!(reorder(&[a, b], &[b, a]), vec![(b, 0), (a, 1)]);
     }
 
     #[test]
     fn rows_compare_by_key_and_escape_markup() {
-        let row = SidebarRow::Worktree { path: "/r/a".into(), branch: "a<b".into(), status: WorktreeStatus::AwaitingInput, selected: false };
+        let row = tree_row("a<b");
         assert!(row.markup().contains("a&lt;b"));
         assert_eq!(row.accessible_label(), "a<b, Awaiting input");
-        let changed = SidebarRow::Worktree { path: "/r/a".into(), branch: "other".into(), status: WorktreeStatus::Idle, selected: true };
+        let changed = tree_row("other");
         assert!(same_rows(std::slice::from_ref(&row), std::slice::from_ref(&changed)));
         assert!(!same_rows(std::slice::from_ref(&row), &[]));
+    }
+
+    #[test]
+    fn details_and_badges_describe_the_worktree() {
+        let summary = DiffSummary { dirty: true, additions: 3, deletions: 1, has_line_counts: true };
+        let badge = Badge { symbol: "✓", colour: "#7bd88f", number: 7, summary: "Pull request #7, checks passing.".into() };
+        let row = SidebarRow::Worktree {
+            path: "/r/a".into(),
+            branch: "a".into(),
+            status: WorktreeStatus::Idle,
+            selected: false,
+            pinned: true,
+            archived: false,
+            muted: false,
+            changes: Some(summary),
+            badge: Some(badge),
+            compact: false,
+        };
+        assert_eq!(row.detail(), "+3 −1");
+        assert!(row.badge_markup().contains("#7"));
+        assert_eq!(row.accessible_label(), "a, Idle, uncommitted changes, Pull request #7, checks passing., pinned");
     }
 }

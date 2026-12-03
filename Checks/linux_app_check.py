@@ -13,6 +13,7 @@ verification snapshot is <verify>/grove-runtime.json.
 import json
 import os
 import pathlib
+import re
 import signal
 import subprocess
 import sys
@@ -226,7 +227,7 @@ class Launch:
                 handle.write(line + "\n")
 
     def named_windows(self, name):
-        result = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", f"^{name}$"], env=clean_env(), capture_output=True, text=True, timeout=20)
+        result = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", f"^{re.escape(name)}$"], env=clean_env(), capture_output=True, text=True, timeout=20)
         return sorted(int(token) for token in result.stdout.split())
 
     def exit_status(self, timeout):
@@ -298,7 +299,7 @@ def main():
         # Launch A: add the fixture repository by command line.
         launch_a = scenario.launch(["--add", str(scenario.repo)])
         global_stops.append(launch_a)
-        snapshot = launch_a.wait_runtime(lambda s: s.get("selected") == str(scenario.repo) and s["panes"], 30, "the repository is added and selected")
+        snapshot = launch_a.wait_runtime(lambda s: s.get("selected") == str(scenario.repo) and s["panes"] and s["panes"][0]["state"] != "Starting", 30, "the repository is added and selected")
         pane = snapshot["panes"][0]
         name = pane["session"]
         tmux_sessions_seen.add(name)
@@ -388,10 +389,10 @@ def main():
         expect(new_checkout.endswith("-linux-check") and pathlib.Path(new_checkout, ".git").exists(), "the new checkout exists")
         step(11, "Ctrl+Shift+N and 'linux-check' create and select a worktree")
 
-        # 12. Remove it: the checkout goes, the branch stays.
+        # 12. Remove it: the checkout goes, the branch stays (the removal window confirms with Ctrl+Return).
         launch_b.keys("ctrl+shift+Delete")
-        time.sleep(1)
-        launch_b.keys("Tab", "Return", newest=True)
+        wait_for(lambda: launch_b.named_windows("Remove worktree?"), 10, "the removal window opens")
+        launch_b.keys("ctrl+Return", newest=True)
         wait_for(lambda: not pathlib.Path(new_checkout).exists(), 20, "the worktree checkout is removed")
         expect("linux-check" in git(scenario.repo, "branch", "--list", "linux-check"), "the branch is kept")
         step(12, "Ctrl+Shift+Delete with confirmation removes the checkout and keeps the branch")

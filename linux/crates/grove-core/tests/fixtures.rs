@@ -229,3 +229,269 @@ fn jump_wraps_through_attention_in_sidebar_order() {
         assert_eq!(next.as_deref(), case["expect"].as_str(), "{}", case["name"]);
     }
 }
+
+// ---- Phase 2 fixtures ----
+
+/// Parses the fixture notation for layouts: `lr(a,b)`, `tb(a,b)` or a pane name.
+fn layout(text: &str, ids: &BTreeMap<String, Id>) -> grove_core::state::SplitNode {
+    use grove_core::state::SplitNode;
+    fn node(text: &str, ids: &BTreeMap<String, Id>) -> (SplitNode, usize) {
+        if let Some(axis) = ["lr(", "tb("].iter().find(|prefix| text.starts_with(**prefix)) {
+            let (first, used) = node(&text[3..], ids);
+            let (second, used_second) = node(&text[3 + used + 1..], ids);
+            let consumed = 3 + used + 1 + used_second + 1;
+            return (SplitNode::Split { vertical: *axis == "lr(", first: Box::new(first), second: Box::new(second) }, consumed);
+        }
+        let end = text.find([',', ')']).unwrap_or(text.len());
+        (SplitNode::Pane { id: ids[&text[..end]] }, end)
+    }
+    node(text, ids).0
+}
+
+fn describe(node: &grove_core::state::SplitNode, ids: &BTreeMap<String, Id>) -> String {
+    use grove_core::state::SplitNode;
+    match node {
+        SplitNode::Pane { id } => ids.iter().find(|(_, value)| *value == id).map(|(name, _)| name.clone()).unwrap_or_else(|| id.upper()),
+        SplitNode::Split { vertical, first, second } => format!("{}({},{})", if *vertical { "lr" } else { "tb" }, describe(first, ids), describe(second, ids)),
+    }
+}
+
+fn pane_with(id: Id) -> PaneRecord {
+    let mut pane = PaneRecord::new();
+    pane.id = id;
+    pane
+}
+
+#[test]
+fn split_layouts_match_the_swift_layouts() {
+    let fixture = fixture("splits");
+    let ids: BTreeMap<String, Id> =
+        fixture["ids"].as_object().expect("ids").iter().map(|(name, id)| (name.clone(), serde_json::from_value(id.clone()).expect("uuid"))).collect();
+    let tab = |case: &Value| {
+        let panes = strings(&case["panes"]).iter().map(|name| pane_with(ids[name])).collect();
+        let mut tab = TabRecord::new(panes);
+        tab.vertical = case["vertical"].as_bool().unwrap_or(true);
+        tab.layout = case["layout"].as_str().map(|text| layout(text, &ids));
+        tab
+    };
+    for case in fixture["effective"].as_array().expect("effective") {
+        let actual = tab(case).effective_layout().map(|node| describe(&node, &ids));
+        assert_eq!(actual.as_deref(), case["expect"].as_str(), "{}", case["name"]);
+    }
+    for case in fixture["insert"].as_array().expect("insert") {
+        let node = layout(case["layout"].as_str().expect("layout"), &ids);
+        let inserted = node.inserting(
+            ids[case["new"].as_str().expect("new")],
+            ids[case["target"].as_str().expect("target")],
+            case["vertical"].as_bool().expect("vertical"),
+        );
+        assert_eq!(describe(&inserted, &ids), case["expect"].as_str().expect("expect"), "{}", case["name"]);
+    }
+    for case in fixture["remove"].as_array().expect("remove") {
+        let node = layout(case["layout"].as_str().expect("layout"), &ids);
+        let removed = node.removing(ids[case["target"].as_str().expect("target")]).map(|node| describe(&node, &ids));
+        assert_eq!(removed.as_deref(), case["expect"].as_str(), "{}", case["name"]);
+    }
+    for case in fixture["removingPane"].as_array().expect("removingPane") {
+        let target = ids.get(case["target"].as_str().expect("target")).copied().unwrap_or_default();
+        let result = tab(case).removing_pane(target);
+        match case["expect"].as_object() {
+            None => assert!(result.is_none(), "{}", case["name"]),
+            Some(expected) => {
+                let result = result.unwrap_or_else(|| panic!("{}: expected a tab", case["name"]));
+                let panes: Vec<String> = result.panes.iter().map(|pane| describe(&grove_core::state::SplitNode::Pane { id: pane.id }, &ids)).collect();
+                assert_eq!(panes, strings(&expected["panes"]), "{}", case["name"]);
+                assert_eq!(result.layout.map(|node| describe(&node, &ids)).as_deref(), expected["layout"].as_str(), "{}", case["name"]);
+            }
+        }
+    }
+}
+
+#[test]
+fn scripts_match_the_swift_selection_launch_and_import() {
+    use grove_core::scripts;
+    use grove_core::state::ScriptRecord;
+    let fixture = fixture("scripts");
+    for case in fixture["launch"].as_array().expect("launch") {
+        assert_eq!(scripts::launch_command("/bin/zsh", case["command"].as_str().expect("command")), case["expect"].as_str().expect("expect"));
+    }
+    let saved: Vec<ScriptRecord> = serde_json::from_value(fixture["scripts"].clone()).expect("scripts");
+    let names = |list: Vec<ScriptRecord>| list.into_iter().map(|script| script.name).collect::<Vec<_>>();
+    for case in fixture["selection"].as_array().expect("selection") {
+        let root = case["root"].as_str();
+        let name = case["name"].as_str().expect("name");
+        assert_eq!(names(scripts::available(&saved, root)), strings(&case["available"]), "{name}");
+        assert_eq!(scripts::primary(&saved, root).map(|script| script.name).as_deref(), case["primary"].as_str(), "{name}");
+        if let (Some(root), false) = (root, case["setup"].is_null()) {
+            assert_eq!(names(scripts::setup(&saved, root)), strings(&case["setup"]), "{name}");
+        }
+    }
+    let base = std::env::temp_dir().join(format!("grove-fixture-scripts-{}", std::process::id()));
+    for (index, case) in fixture["configuration"].as_array().expect("configuration").iter().enumerate() {
+        let name = case["name"].as_str().expect("name");
+        let root = base.join(index.to_string());
+        std::fs::create_dir_all(&root).expect("root");
+        let file = root.join("grove.json");
+        if case["symlink"].as_bool() == Some(true) {
+            std::fs::write(root.join("real.json"), "{\"version\":1,\"scripts\":[]}").expect("target");
+            std::os::unix::fs::symlink(root.join("real.json"), &file).expect("symlink");
+        } else if case["oversize"].as_bool() == Some(true) {
+            std::fs::write(&file, vec![b' '; 1_048_577]).expect("big file");
+        } else {
+            std::fs::write(&file, case["content"].as_str().expect("content")).expect("write");
+        }
+        let root_text = root.to_string_lossy().into_owned();
+        let result = scripts::load_configuration(&root_text);
+        match case["expect"].as_str().expect("expect") {
+            "ok" => {
+                let loaded = result.unwrap_or_else(|error| panic!("{name}: {error}"));
+                assert!(loaded.iter().all(|script| script.root.as_deref() == Some(root_text.as_str())), "{name}: root is the repository");
+                for (script, expected) in loaded.iter().zip(case["scripts"].as_array().expect("scripts")) {
+                    assert_eq!(script.name, expected["name"].as_str().expect("name"), "{name}");
+                    assert_eq!(script.kind, expected["kind"].as_str().expect("kind"), "{name}");
+                    assert_eq!(script.icon, expected["icon"].as_str().expect("icon"), "{name}");
+                    assert_eq!(script.tint, expected["tint"].as_str().expect("tint"), "{name}");
+                }
+            }
+            "error" => assert_eq!(result.err().as_deref(), case["message"].as_str(), "{name}"),
+            _ => assert!(result.is_err_and(|message| message.starts_with("grove.json is not valid")), "{name}: a decode error"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn diffs_parse_like_the_swift_parser() {
+    use grove_core::diff::{parse, split_rows, DiffLine, LineKind};
+    let fixture = fixture("diff");
+    let line_json = |line: &DiffLine| serde_json::json!([line.kind.name(), line.old_number, line.new_number, line.text]);
+    for case in cases(&fixture) {
+        let name = case["name"].as_str().expect("name");
+        let files: Vec<Value> = parse(case["raw"].as_str().expect("raw"))
+            .iter()
+            .map(|file| {
+                serde_json::json!({
+                    "path": file.path, "oldPath": file.old_path, "binary": file.binary, "newFile": file.new_file,
+                    "deletedFile": file.deleted_file, "renamed": file.renamed, "additions": file.additions,
+                    "deletions": file.deletions, "metadata": file.metadata,
+                    "hunks": file.hunks.iter().map(|hunk| serde_json::json!({"header": hunk.header, "lines": hunk.lines.iter().map(line_json).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        assert_eq!(Value::Array(files), case["files"], "{name}");
+    }
+    for case in fixture["splitRows"].as_array().expect("splitRows") {
+        let lines: Vec<DiffLine> = case["lines"]
+            .as_array()
+            .expect("lines")
+            .iter()
+            .enumerate()
+            .map(|(id, line)| DiffLine {
+                id,
+                kind: match line[0].as_str().expect("kind") {
+                    "context" => LineKind::Context,
+                    "addition" => LineKind::Addition,
+                    "deletion" => LineKind::Deletion,
+                    "hunkHeader" => LineKind::HunkHeader,
+                    _ => LineKind::Meta,
+                },
+                old_number: line[1].as_u64().map(|n| n as usize),
+                new_number: line[2].as_u64().map(|n| n as usize),
+                text: line[3].as_str().expect("text").to_string(),
+            })
+            .collect();
+        let rows: Vec<Value> = split_rows(&lines)
+            .iter()
+            .map(|row| serde_json::json!([row.left.as_ref().map(|l| l.text.clone()), row.right.as_ref().map(|l| l.text.clone())]))
+            .collect();
+        assert_eq!(Value::Array(rows), case["rows"], "{}", case["name"]);
+    }
+}
+
+#[test]
+fn file_status_markers_match_the_swift_markers() {
+    use grove_core::files::{marker, parse_status};
+    let fixture = fixture("file-status");
+    for case in fixture["parse"].as_array().expect("parse") {
+        let expected: BTreeMap<String, String> = serde_json::from_value(case["expect"].clone()).expect("map");
+        assert_eq!(parse_status(case["output"].as_str().expect("output")), expected, "{}", case["name"]);
+    }
+    for case in fixture["markers"].as_array().expect("markers") {
+        let (symbol, description) = marker(case["code"].as_str().expect("code"));
+        assert_eq!((symbol, description), (case["symbol"].as_str().expect("symbol"), case["description"].as_str().expect("description")), "{}", case["code"]);
+    }
+}
+
+#[test]
+fn pull_request_badges_match_the_swift_summary() {
+    use grove_core::pull_request::{due, is_no_pull_request, parse, Checks, State};
+    use std::time::{Duration, Instant};
+    let fixture = fixture("pull-requests");
+    for case in fixture["parse"].as_array().expect("parse") {
+        let name = case["name"].as_str().expect("name");
+        let parsed = parse(case["json"].as_str().expect("json").as_bytes());
+        let expected = &case["expect"];
+        if expected.is_null() {
+            assert!(parsed.is_none(), "{name}");
+            continue;
+        }
+        let summary = parsed.unwrap_or_else(|| panic!("{name}: expected a summary"));
+        let state = match summary.state {
+            State::Open => "OPEN",
+            State::Merged => "MERGED",
+            State::Closed => "CLOSED",
+        };
+        let checks = match summary.checks {
+            Checks::None => "none",
+            Checks::Pending => "pending",
+            Checks::Passing => "passing",
+            Checks::Failing => "failing",
+        };
+        let actual = serde_json::json!({
+            "number": summary.number, "state": state, "isDraft": summary.is_draft, "checks": checks,
+            "reviewDecision": summary.review_decision, "mergeable": summary.mergeable, "url": summary.url,
+            "needsAttention": summary.needs_attention(), "summary": summary.summary(),
+        });
+        assert_eq!(&actual, expected, "{name}");
+    }
+    for case in fixture["noPullRequest"].as_array().expect("noPullRequest") {
+        assert_eq!(is_no_pull_request(case["output"].as_str().expect("output")), case["expect"].as_bool().expect("expect"));
+    }
+    let now = Instant::now() + Duration::from_secs(10_000);
+    for case in fixture["due"].as_array().expect("due") {
+        let worktrees: Vec<(String, String)> = case["worktrees"]
+            .as_array()
+            .expect("worktrees")
+            .iter()
+            .map(|pair| (pair[0].as_str().expect("path").into(), pair[1].as_str().expect("branch").into()))
+            .collect();
+        let checked: BTreeMap<String, Instant> = case["checkedSecondsAgo"]
+            .as_object()
+            .expect("checked")
+            .iter()
+            .map(|(path, seconds)| (path.clone(), now - Duration::from_secs(seconds.as_u64().expect("seconds"))))
+            .collect();
+        let interval = Duration::from_secs(case["interval"].as_u64().expect("interval"));
+        let actual = due(&worktrees, &checked, now, interval, case["limit"].as_u64().expect("limit") as usize);
+        assert_eq!(actual, strings(&case["expect"]), "{}", case["name"]);
+    }
+}
+
+#[test]
+fn palette_matching_and_clone_urls_match_the_swift_rules() {
+    for case in cases(&fixture("palette")) {
+        let (query, name) = (case["query"].as_str().expect("query"), case["name"].as_str().expect("name"));
+        assert_eq!(grove_core::palette::matches(query, name), case["expect"].as_bool().expect("expect"), "{query:?} in {name:?}");
+    }
+    for case in cases(&fixture("clone-urls")) {
+        assert_eq!(grove_core::git::clone_url_problem(case["url"].as_str().expect("url")).as_deref(), case["problem"].as_str(), "{}", case["url"]);
+    }
+}
+
+#[test]
+fn the_scan_window_matches_the_swift_window() {
+    for case in fixture("agent-prompt")["scanWindow"].as_array().expect("scanWindow") {
+        let rows = strings(&case["rows"]);
+        assert_eq!(grove_core::rows::scan_window(&rows, ROWS_TO_SCAN), strings(&case["expect"]), "{}", case["name"]);
+    }
+}

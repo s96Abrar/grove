@@ -22,6 +22,11 @@ impl Id {
     pub fn upper(&self) -> String {
         self.0.hyphenated().to_string().to_uppercase()
     }
+
+    /// Reads an id in either case (from an action target or the command line).
+    pub fn parse(text: &str) -> Option<Id> {
+        Uuid::parse_str(text).ok().map(Id)
+    }
 }
 
 impl Default for Id {
@@ -88,10 +93,82 @@ impl TabRecord {
     pub fn default_tab() -> TabRecord {
         TabRecord::new(vec![PaneRecord::new()])
     }
+
+    /// A tab named `name` with one pane titled `name` that runs `command` once (TabRecord(name:panes:) in addTab).
+    pub fn named(name: &str, command: Option<String>, script_id: Option<Id>) -> TabRecord {
+        let mut pane = PaneRecord::new();
+        pane.title = name.to_string();
+        pane.command = command;
+        TabRecord { id: Id::new(), name: name.to_string(), vertical: true, panes: vec![pane], layout: None, script_id }
+    }
+
+    /// The saved layout, or the panes chained along `vertical` when none is saved (TabRecord.effectiveLayout).
+    pub fn effective_layout(&self) -> Option<SplitNode> {
+        if let Some(layout) = &self.layout {
+            return Some(layout.clone());
+        }
+        let first = self.panes.first()?;
+        Some(self.panes.iter().skip(1).fold(SplitNode::Pane { id: first.id }, |node, pane| SplitNode::Split {
+            vertical: self.vertical,
+            first: Box::new(node),
+            second: Box::new(SplitNode::Pane { id: pane.id }),
+        }))
+    }
+
+    /// This tab without `id`, or None when it is the last pane or not in the tab (TabRecord.removingPane).
+    pub fn removing_pane(&self, id: Id) -> Option<TabRecord> {
+        if self.panes.len() <= 1 || !self.panes.iter().any(|pane| pane.id == id) {
+            return None;
+        }
+        let mut result = self.clone();
+        result.panes.retain(|pane| pane.id != id);
+        result.layout = self.layout.as_ref().and_then(|layout| layout.removing(id));
+        Some(result)
+    }
+}
+
+impl SplitNode {
+    /// The layout without `target`; a split that loses one side becomes the other side (SplitNode.removing).
+    pub fn removing(&self, target: Id) -> Option<SplitNode> {
+        match self {
+            SplitNode::Pane { id } => (*id != target).then(|| self.clone()),
+            SplitNode::Split { vertical, first, second } => match (first.removing(target), second.removing(target)) {
+                (Some(left), Some(right)) => Some(SplitNode::Split { vertical: *vertical, first: Box::new(left), second: Box::new(right) }),
+                (left, right) => left.or(right),
+            },
+        }
+    }
+
+    /// The layout with `new_id` beside `target`: `vertical` puts it to the right, otherwise below (SplitNode.inserting).
+    pub fn inserting(&self, new_id: Id, target: Id, vertical: bool) -> SplitNode {
+        match self {
+            SplitNode::Pane { id } if *id == target => {
+                SplitNode::Split { vertical, first: Box::new(self.clone()), second: Box::new(SplitNode::Pane { id: new_id }) }
+            }
+            SplitNode::Pane { .. } => self.clone(),
+            SplitNode::Split { vertical: axis, first, second } => SplitNode::Split {
+                vertical: *axis,
+                first: Box::new(first.inserting(new_id, target, vertical)),
+                second: Box::new(second.inserting(new_id, target, vertical)),
+            },
+        }
+    }
+
+    /// Pane ids from left to right (or top to bottom).
+    pub fn leaves(&self) -> Vec<Id> {
+        match self {
+            SplitNode::Pane { id } => vec![*id],
+            SplitNode::Split { first, second, .. } => {
+                let mut leaves = first.leaves();
+                leaves.extend(second.leaves());
+                leaves
+            }
+        }
+    }
 }
 
 /// Split layout tree: `{"pane":{"_0":"UUID"}}` or `{"split":{"vertical":…,"first":…,"second":…}}`.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum SplitNode {
     Pane {
@@ -118,6 +195,18 @@ pub struct ScriptRecord {
     pub tint: String,
     #[serde(default = "default_kind")]
     pub kind: String,
+}
+
+impl ScriptRecord {
+    /// A script with the Swift defaults: play icon, green, custom kind, for every repository.
+    pub fn new(name: &str, command: &str) -> ScriptRecord {
+        ScriptRecord { id: Id::new(), name: name.into(), command: command.into(), root: None, icon: default_icon(), tint: default_tint(), kind: default_kind() }
+    }
+
+    /// Global scripts apply everywhere; repository scripts only to their root (ScriptRecord.applies).
+    pub fn applies(&self, root: Option<&str>) -> bool {
+        self.root.is_none() || self.root.as_deref() == root
+    }
 }
 
 fn default_icon() -> String {
@@ -289,6 +378,16 @@ impl Store {
                     self.unreadable_path().display()
                 ))
             }
+        }
+    }
+
+    /// A user-chosen reset (WorkspacePersistence.reset): deletes the file and its backup, and the
+    /// recovery copy of earlier unreadable data only when asked.
+    pub fn reset(&self, delete_recovery_copy: bool) {
+        let _ = fs::remove_file(&self.path);
+        let _ = fs::remove_file(self.backup_path());
+        if delete_recovery_copy {
+            let _ = fs::remove_file(self.unreadable_path());
         }
     }
 

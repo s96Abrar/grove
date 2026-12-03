@@ -96,14 +96,7 @@ struct PaletteView: View {
         for script in model.availableScripts { result.append(Action(actionID: script.id.uuidString, name: "Run script: \(script.name)", icon: script.icon, run: { model.runScript(script) })) }
         return result.filter { query.isEmpty || Self.matches(query, in: $0.name) }
     }
-    static func matches(_ needle: String, in haystack: String) -> Bool {
-        var remaining = haystack.lowercased()[...]
-        for character in needle.lowercased() {
-            guard let index = remaining.firstIndex(of: character) else { return false }
-            remaining = remaining[remaining.index(after: index)...]
-        }
-        return true
-    }
+    static func matches(_ needle: String, in haystack: String) -> Bool { PaletteSearch.matches(needle, in: haystack) }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             TextField("Where do you want to go?", text: $query)

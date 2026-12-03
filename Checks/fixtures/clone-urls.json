@@ -1,0 +1,37 @@
+{
+  "_comment": "Clone URL rules (Git.cloneURLProblem in Sources/Grove/Git.swift; linux/crates/grove-core/src/git.rs). null means accepted (an empty URL is not finished yet).",
+  "cases": [
+    {
+      "url": "",
+      "problem": null
+    },
+    {
+      "url": "https://example.com/repo.git",
+      "problem": null
+    },
+    {
+      "url": "git@example.com:team/repo.git",
+      "problem": null
+    },
+    {
+      "url": "ssh://git@example.com/repo.git",
+      "problem": null
+    },
+    {
+      "url": "file:///tmp/repo",
+      "problem": "Use an HTTPS or SSH Git URL (https://…, git@…, ssh://…)."
+    },
+    {
+      "url": "http://example.com/repo.git",
+      "problem": "Use an HTTPS or SSH Git URL (https://…, git@…, ssh://…)."
+    },
+    {
+      "url": "https://example.com/my repo.git",
+      "problem": "Remove spaces from the URL."
+    },
+    {
+      "url": "https://example.com/repo.git\n",
+      "problem": "Remove spaces from the URL."
+    }
+  ]
+}

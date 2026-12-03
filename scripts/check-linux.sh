@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks the Linux preview on Linux (docs/LINUX.md): workflow policy, format,
+# Checks Grove for Linux (docs/LINUX.md): workflow policy, format,
 # clippy, unit and integration tests, a build, and the real app driven under
 # Xvfb. It also fails if the macOS sources or packaging changed.
 # Set GROVE_SKIP_GUI_CHECK=1 to skip the Xvfb run.
@@ -40,8 +40,11 @@ if [ "${GROVE_SKIP_GUI_CHECK:-0}" != 1 ]; then
   xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/grove
 fi
 
-# The macOS app and its package are not changed by Linux work. Compare with main when it exists.
+# Linux work does not change the macOS app's dependencies or its regression tests. Swift sources may
+# change when logic moves into Foundation-only files for the shared fixtures; macOS CI (ci.yml) builds
+# and tests those, and linux.yml's swift-shared-checks job compiles them against the fixtures.
 base=HEAD
 if git rev-parse --verify -q main >/dev/null; then base=main; fi
-git diff --exit-code "$base" -- Package.swift Package.resolved Sources Tests/GroveTests/RegressionTests.swift
-echo "PASS: Linux preview checks"
+git diff --exit-code "$base" -- Package.swift Package.resolved Tests/GroveTests/RegressionTests.swift
+echo "ok         macOS dependencies and regression tests unchanged"
+echo "PASS: Linux checks"
