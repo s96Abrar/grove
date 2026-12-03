@@ -130,7 +130,14 @@ fn main_menu() -> gio::Menu {
             ("Next Worktree Needing Attention", "win.next-attention"),
         ]),
     );
-    menu.append_section(None, &section(&[("Run Primary Script", "win.run-primary-script"), ("Stop Primary Script", "win.stop-primary-script")]));
+    menu.append_section(
+        None,
+        &section(&[
+            ("Run Primary Script", "win.run-primary-script"),
+            ("Stop Primary Script", "win.stop-primary-script"),
+            ("Import grove.json Scripts…", "win.import-scripts"),
+        ]),
+    );
     menu.append_section(None, &section(&[("Zoom In", "win.zoom-in"), ("Zoom Out", "win.zoom-out"), ("Normal Size", "win.zoom-reset")]));
     menu.append_section(None, &section(&[("Command Palette…", "win.palette"), ("Settings…", "win.settings"), ("Keyboard Shortcuts", "win.shortcuts")]));
     menu.append_section(None, &section(&[("Quit (terminals keep running)", "app.quit"), ("Quit and End Grove Sessions…", "win.quit-end-sessions")]));
@@ -529,7 +536,7 @@ impl Window {
             if !toolbar.scripts.is_empty() {
                 self.scripts_menu.append_section(None, &scripts);
             }
-            self.scripts_menu.append_section(None, &section(&[("Manage Scripts…", "win.manage-scripts")]));
+            self.scripts_menu.append_section(None, &section(&[("Manage Scripts…", "win.manage-scripts"), ("Import grove.json…", "win.import-scripts")]));
             *self.scripts_shown.borrow_mut() = toolbar.scripts.clone();
         }
     }

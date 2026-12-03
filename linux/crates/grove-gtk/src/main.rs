@@ -193,6 +193,7 @@ fn install_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) {
         ("palette", Box::new(|a| a.palette())),
         ("settings", Box::new(|a| settings_window::open(a, 0))),
         ("manage-scripts", Box::new(|a| settings_window::open(a, 1))),
+        ("import-scripts", Box::new(|a| a.import_scripts())),
         ("run-primary-script", Box::new(|a| a.run_primary_script())),
         ("stop-primary-script", Box::new(|a| a.stop_primary_script())),
         ("stop-script", Box::new(|a| a.stop_active_script())),

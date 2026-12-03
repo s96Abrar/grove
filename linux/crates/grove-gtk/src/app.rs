@@ -63,6 +63,8 @@ pub struct App {
     css: gtk::CssProvider,
     /// Verification only: notifications that were sent (there is no notification server under Xvfb).
     sent_notifications: RefCell<Vec<String>>,
+    /// The result of the last terminal search, for the verification snapshot.
+    last_find: Cell<Option<bool>>,
 }
 
 impl App {
@@ -106,6 +108,7 @@ impl App {
             notice_timer: Cell::new(0),
             css: gtk::CssProvider::new(),
             sent_notifications: RefCell::new(Vec::new()),
+            last_find: Cell::new(None),
         });
         app.update_persistence_notice();
         app
@@ -911,6 +914,7 @@ impl App {
 
     pub fn find_text(&self, text: &str, backwards: bool) {
         let found = self.active_pane().map(|pane| pane.search(text, backwards)).unwrap_or(false);
+        self.last_find.set((!text.is_empty()).then_some(found));
         if let Some(window) = self.main_window() {
             window.set_find_status(if text.is_empty() || found { "" } else { "Not found" });
         }
@@ -1173,6 +1177,7 @@ impl App {
             palette::Item::new("Pin / unpin worktree", None, "win.pin-worktree"),
             palette::Item::new("Archive / unarchive worktree", None, "win.archive-worktree"),
             palette::Item::new("Remove worktree…", Some("Ctrl+Shift+Delete"), "win.remove-worktree"),
+            palette::Item::new("Import repository scripts (grove.json)…", None, "win.import-scripts"),
             palette::Item::new("Settings", Some("Ctrl+,"), "win.settings"),
             palette::Item::new("Keyboard shortcuts", Some("Ctrl+?"), "win.shortcuts"),
         ];
@@ -1630,6 +1635,7 @@ impl App {
             "archived": workspace.saved.archived.iter().cloned().collect::<Vec<_>>(),
             "notifications": self.sent_notifications.borrow().clone(),
             "toolbarScriptTab": state.toolbar.script_tab,
+            "lastFind": self.last_find.get(),
         });
         let _ = std::fs::write(directory.join("grove-runtime.json"), document.to_string());
     }
