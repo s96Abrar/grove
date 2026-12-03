@@ -304,7 +304,9 @@ def main():
         pane = snapshot["panes"][0]
         name = pane["session"]
         tmux_sessions_seen.add(name)
-        expect(name and has_session(name), "the pane runs inside a tmux session")
+        expect(name, "the pane has a tmux session name")
+        # The pane's shell starts first; its wrapper then creates the tmux session.
+        wait_for(lambda: has_session(name), 15, "the pane runs inside a tmux session")
         expect(pane["state"] == "Shell", f"the pane is a live shell (state {pane['state']!r})")
         step(5, "--add with a folder that has é and an apostrophe adds it and selects it")
         step(2, "the window opens and the pane runs inside tmux")
