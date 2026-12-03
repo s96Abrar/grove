@@ -26,6 +26,7 @@ swiftc Sources/Grove/WorkspaceState.swift Sources/Grove/PersistentTerminal.swift
 python3 Checks/screen_check.py
 python3 Checks/tmux_check.py
 scripts/grove --help >/dev/null
+python3 Checks/grove_cli_check.py
 if [ "${GROVE_SKIP_BUILD:-0}" != "1" ]; then bash scripts/build-app.sh; fi
 python3 scripts/verify_app.py
 python3 Checks/install_check.py

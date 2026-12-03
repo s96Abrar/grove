@@ -1,12 +1,15 @@
-# Linux preview (docs/LINUX.md). Not part of the release gate: release.yml only
-# reuses ci.yml. Make "linux-preview" a required pull-request check in branch
-# protection so the shared fixtures cannot drift (docs/LINUX.md, "CI").
-name: Linux preview
+# Grove for Linux (docs/LINUX.md): format, lint, tests, the app under Xvfb and
+# Wayland, and the packages, on x86_64 and arm64; plus the shared Swift
+# fixtures. release.yml reuses this workflow before it attaches Linux packages
+# to a tagged release. Make "linux-preview" and "swift-shared-checks" required
+# pull-request checks in branch protection (docs/LINUX.md, "CI").
+name: Linux
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -14,8 +17,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux-preview:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
     env:
       LANG: C.UTF-8
       GTK_A11Y: none
@@ -24,16 +31,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install GTK 4, VTE, tmux and a headless X server
+      - name: Install GTK 4, VTE, tmux, headless X11 and Wayland, and package validators
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgtk-4-dev libvte-2.91-gtk4-dev tmux xvfb xauth xdotool fonts-dejavu-core
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgtk-4-dev libvte-2.91-gtk4-dev tmux xvfb xauth xdotool weston fonts-dejavu-core desktop-file-utils appstream python3-pil
       - name: Install the pinned Rust toolchain
         working-directory: linux
         run: rustup toolchain install 1.97.0 --profile minimal --component clippy,rustfmt
       - name: Record versions
         run: |
-          dpkg-query -W -f '${Package} ${Version}\n' libgtk-4-dev libvte-2.91-gtk4-dev tmux xvfb xdotool
+          dpkg-query -W -f '${Package} ${Version}\n' libgtk-4-dev libvte-2.91-gtk4-dev tmux xvfb xdotool weston
+          uname -m
           pkg-config --modversion gtk4 vte-2.91-gtk4
           (cd linux && cargo --version && rustc --version)
           git --version
@@ -43,11 +51,21 @@ jobs:
           path: |
             ~/.cargo/registry
             linux/target
-          key: cargo-ubuntu-24.04-${{ hashFiles('linux/rust-toolchain.toml', 'linux/Cargo.lock') }}-${{ hashFiles('linux/crates/**') }}
+          key: cargo-${{ matrix.runner }}-${{ hashFiles('linux/rust-toolchain.toml', 'linux/Cargo.lock') }}-${{ hashFiles('linux/crates/**') }}
           restore-keys: |
-            cargo-ubuntu-24.04-${{ hashFiles('linux/rust-toolchain.toml', 'linux/Cargo.lock') }}-
-      - name: Format, lint, test, build and drive the app under Xvfb
+            cargo-${{ matrix.runner }}-${{ hashFiles('linux/rust-toolchain.toml', 'linux/Cargo.lock') }}-
+      - name: Format, lint, test, build and drive the app under Xvfb and Wayland
+        env:
+          GROVE_REQUIRE_WAYLAND: '1'
         run: bash scripts/check-linux.sh
+      - name: Build and check the packages (tarball and .deb)
+        run: python3 scripts/package-linux.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grove-linux-${{ matrix.runner }}
+          path: dist/linux/
+          if-no-files-found: error
+          retention-days: 14
   swift-shared-checks:
     # The Foundation-only Swift sources against the same fixtures (Swift is not in Ubuntu's apt).
     runs-on: ubuntu-24.04

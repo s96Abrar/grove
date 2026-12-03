@@ -2,7 +2,7 @@
 # Checks Grove for Linux (docs/LINUX.md): workflow policy, format,
 # clippy, unit and integration tests, a build, and the real app driven under
 # Xvfb. It also fails if the macOS sources or packaging changed.
-# Set GROVE_SKIP_GUI_CHECK=1 to skip the Xvfb run.
+# Set GROVE_SKIP_GUI_CHECK=1 to skip the Xvfb and Wayland runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "$(uname -s)" != Linux ]; then
@@ -36,8 +36,20 @@ cargo build --locked
 echo "ok         cargo build"
 cd ..
 
+python3 Checks/grove_cli_check.py
+echo "ok         grove_cli_check"
+
 if [ "${GROVE_SKIP_GUI_CHECK:-0}" != 1 ]; then
   xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/grove
+  # Wayland runs when Weston is installed (CI installs it); GROVE_REQUIRE_WAYLAND=1 makes it mandatory.
+  if command -v weston >/dev/null; then
+    python3 Checks/linux_wayland_check.py linux/target/debug/grove
+  elif [ "${GROVE_REQUIRE_WAYLAND:-0}" = 1 ]; then
+    echo "weston is required for the Wayland check (sudo apt install weston)." >&2
+    exit 1
+  else
+    echo "skip       Wayland check (weston is not installed)"
+  fi
 fi
 
 # Linux work does not change the macOS app's dependencies or its regression tests. Swift sources may
