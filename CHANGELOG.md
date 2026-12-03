@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Terminal: prompt-theme icons (Nerd Font, Powerline) and box-drawing lines in persistent terminals no longer show as `_` or ASCII when Grove is opened from Finder. Grove now starts tmux in UTF-8 mode (`-u`), because apps launched from Finder have no UTF-8 locale. Sessions that are already running pick this up the next time they reattach.
+- Layout: the main area now fills the window, so the welcome screen is no longer centered in a narrow column (windowed and full screen), and the Changes view starts at the top instead of the middle. The "Diff layout" label no longer wraps; VoiceOver still reads it.
 - Linux: the GTK 4 front end now has the macOS workflows: splits, scripts (Run/Stop/Restart, Setup scripts on new worktrees, reviewed `grove.json` import), a Settings window, desktop notifications with per-worktree mute, pin/archive/collapse and search in the sidebar, branch rename and merged-branch deletion, the Changes view, a file browser, Open in (VS Code, VSCodium, Zed, terminal, file manager), the command palette, find in the terminal, opt-in pull request badges, clone and fetch-before-create with Cancel, Ctrl+1–9, `grove://` links and `scripts/grove` on Linux. See docs/LINUX.md.
 - Linux packages: tagged releases attach an unsigned, reproducible tarball and a `.deb` for x86_64 and arm64, with a desktop file (also the `grove://` handler), AppStream metadata, checksums and a manifest, after the macOS release and the Linux checks pass.
 - Linux CI runs on x86_64 and arm64 and also drives the app under a headless Wayland compositor.

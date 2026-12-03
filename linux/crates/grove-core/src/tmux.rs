@@ -78,7 +78,8 @@ pub fn wrapper(name: &str, path: &str, launch: &[String], tmux: Option<&str>, co
         return "printf '\\r\\nGrove persistent terminals require tmux. Install it with your package manager, for example: sudo apt install tmux\\r\\n'; exit 127".into();
     };
     let (session, target) = (quote(name), quote(&format!("={name}")));
-    let client = format!("{} -L {} -f {}", quote(tmux), quote(SERVER), quote(config));
+    // -u: a desktop launch may have no UTF-8 LANG/LC_*, and tmux would then draw "_" for every non-ASCII cell (as on the Mac).
+    let client = format!("{} -u -L {} -f {}", quote(tmux), quote(SERVER), quote(config));
     let context: String = ["GROVE_PANE_ID", "GROVE_WORKTREE_PATH", "GROVE_ROOT_PATH", "GROVE_BRANCH", "GROVE_TAB_ID", "GROVE_SCRIPT_ID"]
         .iter()
         .map(|key| format!(" -e {}=\"${{{key}-}}\"", quote(key)))

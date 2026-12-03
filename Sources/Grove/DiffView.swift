@@ -34,7 +34,7 @@ struct ChangesDiffView: View {
                 Picker("Diff layout", selection: $split) {
                     Text("Unified").tag(false)
                     Text("Split").tag(true)
-                }.pickerStyle(.segmented).frame(width: 170)
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
                     .accessibilityLabel("Diff layout")
             }.padding(.horizontal, 22).padding(.vertical, 10)
             Divider()
@@ -55,7 +55,7 @@ struct ChangesDiffView: View {
                     }.padding(22)
                 }
             }
-        }
+        }.frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
