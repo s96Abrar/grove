@@ -1,0 +1,40 @@
+{
+  "_comment": "Command palette matching (PaletteSearch.matches in Sources/Grove/PaletteSearch.swift; linux/crates/grove-core/src/palette.rs): every character of the query in order, ignoring case.",
+  "cases": [
+    {
+      "query": "",
+      "name": "New terminal tab",
+      "expect": true
+    },
+    {
+      "query": "ntt",
+      "name": "New terminal tab",
+      "expect": true
+    },
+    {
+      "query": "NEW",
+      "name": "New terminal tab",
+      "expect": true
+    },
+    {
+      "query": "tn",
+      "name": "nt",
+      "expect": false
+    },
+    {
+      "query": "go main",
+      "name": "Go to grove / main",
+      "expect": true
+    },
+    {
+      "query": "é",
+      "name": "Run script: Café",
+      "expect": true
+    },
+    {
+      "query": "zz",
+      "name": "Run script: z",
+      "expect": false
+    }
+  ]
+}

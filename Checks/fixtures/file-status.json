@@ -1,0 +1,105 @@
+{
+  "_comment": "File browser status markers (GitStatus.parse/marker in Sources/Grove/GitStatus.swift; linux/crates/grove-core/src/files.rs). Input is `git status --porcelain=v1 -z` output.",
+  "parse": [
+    {
+      "name": "modified, untracked, renamed, conflict and added",
+      "output": " M Sources/a.swift\u0000?? notes.txt\u0000R  new.swift\u0000old.swift\u0000UU both.txt\u0000A  docs/new.md\u0000",
+      "expect": {
+        "Sources/a.swift": " M",
+        "notes.txt": "??",
+        "new.swift": "R ",
+        "both.txt": "UU",
+        "docs/new.md": "A "
+      }
+    },
+    {
+      "name": "a copy also carries its source",
+      "output": "C  copy.txt\u0000source.txt\u0000 D gone.txt\u0000",
+      "expect": {
+        "copy.txt": "C ",
+        "gone.txt": " D"
+      }
+    },
+    {
+      "name": "short fields are skipped",
+      "output": "?? \u0000 M ok.txt\u0000",
+      "expect": {
+        "ok.txt": " M"
+      }
+    },
+    {
+      "name": "spaces and Unicode in names",
+      "output": "?? my file é.txt\u0000",
+      "expect": {
+        "my file é.txt": "??"
+      }
+    },
+    {
+      "name": "nothing changed",
+      "output": "",
+      "expect": {}
+    }
+  ],
+  "markers": [
+    {
+      "code": " M",
+      "symbol": "M",
+      "description": "Modified"
+    },
+    {
+      "code": "MM",
+      "symbol": "M",
+      "description": "Modified"
+    },
+    {
+      "code": "??",
+      "symbol": "U",
+      "description": "Untracked"
+    },
+    {
+      "code": "R ",
+      "symbol": "R",
+      "description": "Renamed"
+    },
+    {
+      "code": "RM",
+      "symbol": "R",
+      "description": "Renamed"
+    },
+    {
+      "code": "A ",
+      "symbol": "A",
+      "description": "Added"
+    },
+    {
+      "code": "C ",
+      "symbol": "A",
+      "description": "Added"
+    },
+    {
+      "code": " D",
+      "symbol": "D",
+      "description": "Deleted"
+    },
+    {
+      "code": "UU",
+      "symbol": "!",
+      "description": "Merge conflict"
+    },
+    {
+      "code": "AA",
+      "symbol": "!",
+      "description": "Merge conflict"
+    },
+    {
+      "code": "DD",
+      "symbol": "!",
+      "description": "Merge conflict"
+    },
+    {
+      "code": "AD",
+      "symbol": "A",
+      "description": "Added"
+    }
+  ]
+}

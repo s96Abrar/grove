@@ -1,0 +1,89 @@
+{
+  "cases": [
+    {
+      "name": "empty name is not finished, not an error",
+      "branch": "",
+      "problem": null
+    },
+    {
+      "name": "plain name",
+      "branch": "main",
+      "problem": null
+    },
+    {
+      "name": "slash and hyphen",
+      "branch": "feature/login-2",
+      "problem": null
+    },
+    {
+      "name": "single character",
+      "branch": "a",
+      "problem": null
+    },
+    {
+      "name": "mixed case with underscore",
+      "branch": "Feature_X-1",
+      "problem": null
+    },
+    {
+      "name": "starts with a digit",
+      "branch": "9lives",
+      "problem": null
+    },
+    {
+      "name": "exactly 100 characters",
+      "branch": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "problem": null
+    },
+    {
+      "name": "101 characters",
+      "branch": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "problem": "Use at most 100 characters."
+    },
+    {
+      "name": "hyphen and 100 characters",
+      "branch": "-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "problem": "Use at most 100 characters."
+    },
+    {
+      "name": "leading hyphen",
+      "branch": "-dash",
+      "problem": "A branch name cannot start with a hyphen."
+    },
+    {
+      "name": "leading underscore",
+      "branch": "_under",
+      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+    },
+    {
+      "name": "leading slash",
+      "branch": "/leading",
+      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+    },
+    {
+      "name": "double slash",
+      "branch": "a//b",
+      "problem": "Slashes must separate non-empty parts."
+    },
+    {
+      "name": "trailing slash",
+      "branch": "a/",
+      "problem": "Slashes must separate non-empty parts."
+    },
+    {
+      "name": "space",
+      "branch": "a b",
+      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+    },
+    {
+      "name": "dot",
+      "branch": "a.b",
+      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+    },
+    {
+      "name": "non-ascii letter",
+      "branch": "é",
+      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+    }
+  ]
+}

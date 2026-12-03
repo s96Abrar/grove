@@ -78,7 +78,9 @@ import Darwin
         var value = false
         if enabled, let view, state == "Shell" || state == "Program active" {
             let rows = view.terminalDimensions.rows
-            value = AgentPrompt.awaitsInput(view.visibleRowsText(max(0, rows - AgentPrompt.rowsToScan)..<rows))
+            // The 12 rows ending at the last row with text: a prompt at the top
+            // of a fresh tab is found too (the same rule as the Linux app).
+            value = AgentPrompt.awaitsInput(AgentPrompt.scanWindow(view.visibleRowsText(0..<rows)))
         }
         if awaitingInput != value { awaitingInput = value }
         return value

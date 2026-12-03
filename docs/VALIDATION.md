@@ -2,6 +2,68 @@
 
 Local host: Apple Silicon, macOS 27, Swift 6.4 / Xcode 27.1. This records bounded observations, not a claim that every supported system or Supacode feature has been verified.
 
+## Linux Phase 2 and 3 — 2026-12-03
+
+Host: Ubuntu 24.04.5 LTS (container, x86_64), GTK 4.14.5, VTE 0.76.0, tmux 3.4, Xvfb, Weston (headless backend), xdotool, Rust 1.97.0, git 2.43.0, Python 3.13, dpkg-deb, desktop-file-utils and appstream. No macOS, and no Swift: `download.swift.org` is blocked by this environment's network policy. Only the commands below were run; their results are as printed.
+
+| Command | Result |
+|---|---|
+| `bash scripts/check-linux.sh` | `PASS: Linux checks` in about 95 s: policy checks, fmt, clippy `-D warnings`, 91 Rust tests (40 grove-core unit, 16 shared-fixture, 1 notices, 9 Phase-2 integration, 19 workspace integration, 6 grove-gtk), `grove_cli_check`, 33 of 33 Xvfb app steps, 4 of 4 Wayland steps |
+| `python3 Checks/linux_app_check.py` (under `xvfb-run`, run on its own four times while the new steps were written) | The last two runs: 33 of 33. Earlier failures were in the check itself (an unescaped `?` in an xdotool window-name regex, a pane read before its shell started, a prompt left waiting from an earlier step), each fixed in the check |
+| `python3 Checks/linux_wayland_check.py linux/target/debug/grove` | 4 of 4, with no `DISPLAY` and `GDK_BACKEND=wayland` |
+| `python3 scripts/package-linux.py` | `PASS`; tarball 1.9 MB, `.deb` 1.4 MB; `desktop-file-validate` and `appstreamcli validate --pedantic` passed |
+| `sudo apt-get install ./dist/linux/0.3.0-local/grove_0.3.0_amd64.deb`, `/usr/bin/grove --version`, `apt-get remove grove` | Installed with its dependencies; `Grove 0.3.0 for Linux`; desktop file and icons installed; removed cleanly |
+| `package-linux.py --skip-build` twice into separate folders | Identical `SHA256SUMS-linux-x86_64` (reproducible) |
+| `python3 Checks/workflow_policy_check.py`, `python3 Checks/release_policy_check.py`, `bash scripts/lint-workflows.sh` | Pass, pass, exit 0 |
+| Screenshots of the running app under Xvfb (splits, Changes view with a diff, file browser, Settings, palette) | Looked at; the palette's filter did not run on the first look (its state was dropped) and the diff's added/removed lines were hard to tell apart; both fixed and looked at again |
+
+**Not run here:** anything on macOS (`swift test`, `make check`, the Mac build with the Swift extractions and the new scan window), `scripts/linux-precheck.sh` and the Swift side of the new fixtures (no Swift), arm64, the hosted CI jobs, a desktop Wayland or X11 session, a real notification server, HiDPI, Orca, a real coding-agent prompt, `gh` badges against GitHub, clone over the network, and the tagged-release jobs. These are pending CI or manual checks and are not claimed as passed.
+
+## Linux preview — 2026-11-29
+
+Host: Ubuntu 24.04.5 LTS (kernel 6.18.44, container), GTK 4.14.5, VTE 0.76.0, tmux 3.4, Xvfb 21.1.12, xdotool 3.20160805, Rust 1.97.0, Swift 6.2 (swift-6.2-RELEASE), git 2.43.0, Python 3.13. No macOS. Only the commands below were run; their results are as printed.
+
+| Command | Result |
+|---|---|
+| `cd linux && cargo fmt --all --check` | Pass (after one `cargo fmt --all` that reflowed grove-core) |
+| `cd linux && cargo clippy --locked --all-targets -- -D warnings` | Pass |
+| `cd linux && cargo test --locked` | Pass: 12 unit tests, 9 shared-fixture tests, 14 real-Git workspace tests, 1 notices test, 3 CLI tests |
+| `env -u DISPLAY ./target/debug/grove --help` / `--version` / `--bogus` | Exit 0, exit 0, exit 2 |
+| `GROVE_VERIFY_PATH=<repo> timeout 8 xvfb-run -a ./target/debug/grove` | Runs under Xvfb, writes `grove-runtime.json` (one shell pane, title `Grove`) |
+| `bash scripts/check-linux.sh` (run three times: once during development, then twice more) | `PASS: Linux preview checks` each time; 16 of 16 app steps `ok` in each run; about 37 s per run |
+| `bash scripts/linux-precheck.sh` | Exit 0; all lines `ok`, including `shared-fixture-check` and `workflow_policy_check` |
+| `swiftc` build of `Checks/SharedFixtureCheck.swift` with the Foundation-only sources, then run | `PASS` (109 expectations). The tmux part was also run once against a scratch copy of `PersistentTerminal.swift` built with Glibc, outside the repository: `PASS` (113 expectations). The repository copy skips the tmux part on Linux, as designed. |
+| The same check with two fixture expectations made wrong (scratch copy) | Two `FAIL` lines and exit 1 |
+| `swiftc -parse Tests/GroveTests/SharedFixtureTests.swift` | Parses. It is not compiled: it imports the SwiftUI app module. |
+| `bash scripts/lint-workflows.sh` | Exit 0 on Linux (actionlint 1.7.12 linux_amd64, checksum verified). With a `uname` shim reporting Darwin/arm64 it fetched `actionlint_1.7.12_darwin_arm64.tar.gz` and verified the existing pinned checksum (run up to the checksum, not the tool). |
+| `python3 Checks/workflow_policy_check.py`, `python3 Checks/release_policy_check.py` | Pass |
+| `bash scripts/build-app.sh`, `bash scripts/install.sh`, `python3 scripts/release.py`, `python3 scripts/grove list` on Linux | Each exits 1 and points to docs/LINUX.md. `python3 scripts/grove --help` exits 0. `python3 scripts/release.py --preflight-only` passes. |
+| `git diff --check` | Pass |
+
+Headless app check (`Checks/linux_app_check.py`, under `xvfb-run`): all 16 steps passed in each of the three `check-linux.sh` runs, covering CLI behaviour, `--add` with é and an apostrophe, tmux attach, idle CPU (1.4% and 0.0% of one core in the two reruns; limit 15%), relaunch with the same shell PID, marker not rewritten, one tmux session, `(y/n)` and `[Y/n]` prompts detected and cleared, Ctrl+Shift+A, zoom persistence, tab close, worktree create and remove, quit with status 0, state-file modes 0600 and 0700, and `GROVE_TMUX=none` with a leaked `TMUX`.
+
+**macOS CI: not yet run.** `Tests/GroveTests/SharedFixtureTests.swift`, the `shared-fixture-check` line in `scripts/check.sh`, and `swift test` on macOS are pending. The Mac app sources, `Package.swift` and `Package.resolved` are unchanged, and `check-linux.sh` verifies that against `main`.
+
+Not run: a Wayland session, HiDPI, a screen reader, a real coding-agent permission prompt, the GitHub-hosted `linux.yml` jobs, `swift test` and `make check` on macOS, Fedora, and an Intel Mac.
+
+## Linux preview fix round 1 — 2026-11-29
+
+Fixes for the findings in `docs/linux/TEST-REPORT.md`. Only the commands below were run, with the results shown.
+
+| Command | Result |
+|---|---|
+| `cd linux && cargo fmt --all` then `cargo fmt --all --check` | Pass |
+| `cargo clippy --locked --all-targets -- -D warnings` | Pass (run after each change; the last run is clean) |
+| `cargo test --locked` | Pass: 20 grove-core unit tests, 9 fixture tests, 1 notices test, 19 workspace tests (grove-core), 5 grove-gtk unit tests. 54 in total, up from 39. |
+| `timeout 600 xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/grove` | Pass, 21 of 21 steps. One earlier run failed at step 16 because the step-13 instance was still running and held the new session lock; the check now quits it first, and the next run passed. |
+| `bash scripts/check-linux.sh` (three runs) | Each run: `PASS: Linux preview checks`, 21 of 21 app steps `ok`, about 45 s |
+| `bash scripts/linux-precheck.sh` | Exit 0 |
+| `bash scripts/lint-workflows.sh` | Exit 0 |
+| `cmp` of `linux/crates/grove-gtk/src/terminal.rs` against the plan's Appendix A | Identical |
+| `tmux -L grove kill-server` after the GUI runs | Run |
+
+Still not run: macOS CI and any macOS check (no Mac), a Wayland session, HiDPI and screen readers, and a real agent prompt. The Mac row rule (bottom 12 screen rows) is unchanged and is recorded as a difference in `docs/LINUX.md`.
+
 ## Repository add picker — 2026-11-04
 
 The user reported both the repository plus button and Command-O failing. The running process (PID 10903) was launched November 2 and remained alive after subsequent bundle replacements. Its November 4 log recorded `OpenSavePanels: Unable to display open panel`, with an interrupted Open/Save panel service XPC connection. Normal termination requested through `NSRunningApplication` did not complete within ten seconds; no forced termination was attempted. The user then manually quit and reopened the rebuilt bundle and confirmed the folder dialog opens. That establishes restart recovery for this instance; the precise OS service failure mechanism remains unproven.

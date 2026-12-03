@@ -9,3 +9,7 @@ For build, release, security or readiness work, read [docs/RELEASING.md](docs/RE
 ## Project constraints
 
 Grove is independent and MIT-licensed, with no telemetry or activation system. Preserve dependency notices. Releases are tagged only. Git tracking is local; create or push a remote only when the user explicitly requests it.
+
+## Linux
+
+The Rust GTK 4 + VTE front end is in `linux/`. Its packages (tarball and `.deb`) are attached to tagged releases only after `ci.yml`, `linux.yml` and the macOS release job pass; they are unsigned and must be described that way. Linux work does not change `Package.swift`, `Package.resolved` or `RegressionTests.swift`. It may move Swift logic into Foundation-only files so the shared fixtures can check it, without changing behaviour, and macOS CI must pass. Shared behaviour is pinned by `Checks/fixtures`; change the Swift code, the Rust code and the fixture together. Run `bash scripts/check-linux.sh` on Linux and `make check` on macOS. See [docs/LINUX.md](docs/LINUX.md).

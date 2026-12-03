@@ -83,3 +83,11 @@ Validation results are in [VALIDATION.md](VALIDATION.md). Minimum macOS 14 runti
 ### Cross-compilation toolchain note
 
 The build uses SwiftPM's native engine, separate architecture caches and explicit minimum-OS target triples so build-time helpers remain host-native. Swift 6.4 marks that engine deprecated; CI is pinned to Xcode 26.6. Revalidate this path before upgrading toolchains or removing the fallback. No Rosetta installation or sandbox disable is performed.
+
+## Linux packages
+
+The same version tag also publishes Linux packages. `release.yml` reuses `linux.yml` as `linux-quality`; its `linux-release` job needs `quality`, `linux-quality` and the macOS `release` job, then builds on x86_64 and arm64 runners with `python3 scripts/package-linux.py --mode tagged` and attaches the files to the release the macOS job created (`gh release upload`). A failing Linux job therefore never blocks or changes the macOS artifacts, and Linux packages never appear without a passing macOS release. `Checks/workflow_policy_check.py` enforces this layout.
+
+Each architecture adds `grove-<version>-linux-<arch>.tar.gz`, `grove_<version>_<deb-arch>.deb`, `SHA256SUMS-linux-<arch>` and `linux-manifest-<arch>.json`. Tagged mode requires the tag on HEAD, matching `release.json`, in a clean checkout (the same `validate_tag` rule as macOS). The packages are **not signed** (no GPG or repository signature); the manifest records `"signed": false`, and the checksums only detect corruption, not tampering at the source. Describe them that way in release notes. The tarball is reproducible from the same commit (fixed time, order and ownership).
+
+When you release, set the `version` in `[workspace.package]` of `linux/Cargo.toml` to the same value as `release.json` (the `version_matches_the_release_file` test fails otherwise), and add a `<release>` entry for it to `linux/packaging/io.github.s96abrar.Grove.metainfo.xml` (the package script fails otherwise). Locally: `make linux-package` writes `dist/linux/<version>-local/`.

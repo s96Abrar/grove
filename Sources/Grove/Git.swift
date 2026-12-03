@@ -87,6 +87,16 @@ enum Git {
         if branch.contains("//") || branch.hasSuffix("/") { return "Slashes must separate non-empty parts." }
         return nil
     }
+    /// Why a clone URL is not accepted, or nil when it is (or still empty).
+    /// Shared with the Linux app through Checks/fixtures/clone-urls.json.
+    static func cloneURLProblem(_ url: String) -> String? {
+        if url.isEmpty { return nil }
+        guard url.hasPrefix("https://") || url.hasPrefix("git@") || url.hasPrefix("ssh://") else {
+            return "Use an HTTPS or SSH Git URL (https://…, git@…, ssh://…)."
+        }
+        if url.contains(where: \.isWhitespace) { return "Remove spaces from the URL." }
+        return nil
+    }
     static func create(branch: String, at root: String, baseRef: String = "HEAD") throws -> String {
         guard !branch.isEmpty, branchNameProblem(branch) == nil else {
             throw CommandError(message: branchNameProblem(branch) ?? "Enter a branch name.")

@@ -407,7 +407,7 @@ import AppKit
         guard let lastPane = tab.panes.last else { error = "This tab has no terminal panes."; return }
         let focused = tab.panes.first { guard let view = sessions[$0.id]?.view else { return false }; return view.window?.firstResponder === view }?.id ?? lastPane.id
         let newPane = PaneRecord()
-        let currentLayout = tab.layout ?? tab.panes.dropFirst().reduce(SplitNode.pane(tab.panes[0].id)) { .split(vertical: tab.vertical, first: $0, second: .pane($1.id)) }
+        guard let currentLayout = tab.effectiveLayout else { error = "This tab has no terminal panes."; return }
         var candidate = saved
         candidate.tabs[path]![index].layout = currentLayout.inserting(newPane.id, after: focused, vertical: vertical)
         candidate.tabs[path]![index].panes.append(newPane)
@@ -633,14 +633,7 @@ import AppKit
     private var cloneHandle: ProcessHandle?
     func cancelClone() { cloneHandle?.cancel() }
     /// Why a clone URL is not accepted, or nil when it is (or still empty).
-    nonisolated static func cloneURLProblem(_ url: String) -> String? {
-        if url.isEmpty { return nil }
-        guard url.hasPrefix("https://") || url.hasPrefix("git@") || url.hasPrefix("ssh://") else {
-            return "Use an HTTPS or SSH Git URL (https://…, git@…, ssh://…)."
-        }
-        if url.contains(where: \.isWhitespace) { return "Remove spaces from the URL." }
-        return nil
-    }
+    nonisolated static func cloneURLProblem(_ url: String) -> String? { Git.cloneURLProblem(url) }
     func clone(_ url: String, to parent: URL) async {
         if url.isEmpty || Self.cloneURLProblem(url) != nil { error = Self.cloneURLProblem(url) ?? "Enter a Git URL."; return }
         guard cloneInProgress == nil else { error = "A clone is already running. Wait for it or cancel it first."; return }

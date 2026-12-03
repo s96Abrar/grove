@@ -34,15 +34,13 @@ extension ScriptRecord {
 
 @MainActor extension Workspace {
     var availableScripts: [ScriptRecord] {
-        let root = selected.flatMap { self.root(for: $0) }
-        return saved.scripts.filter { $0.root != nil && $0.applies(to: root) } + saved.scripts.filter { $0.root == nil }
+        ScriptRecord.available(saved.scripts, root: selected.flatMap { self.root(for: $0) })
     }
     var primaryScript: ScriptRecord? { availableScripts.first { $0.kind == "run" } }
     /// Setup scripts that apply to `root`, in Settings order. These run on
     /// their own when Grove creates a worktree, so empty commands are skipped.
     func setupScripts(for root: String) -> [ScriptRecord] {
-        let scoped = saved.scripts.filter { $0.root == root }, global = saved.scripts.filter { $0.root == nil }
-        return (scoped + global).filter { $0.kind == "setup" && !$0.command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        ScriptRecord.setup(saved.scripts, root: root)
     }
     /// Open one script tab per setup script in the selected (new) worktree.
     func runSetupScripts(for root: String) {

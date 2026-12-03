@@ -1,0 +1,42 @@
+{
+  "environment": [
+    {
+      "name": "strips multiplexer context and sets TERM",
+      "input": {
+        "HOME": "/home/u",
+        "PATH": "/usr/bin",
+        "TERM": "dumb",
+        "STY": "1.x",
+        "TMUX": "/tmp/tmux-0/default,1,0",
+        "TMUX_PANE": "%1",
+        "TMUX_TMPDIR": "/tmp/x"
+      },
+      "expect": {
+        "HOME": "/home/u",
+        "PATH": "/usr/bin",
+        "TERM": "xterm-256color"
+      }
+    },
+    {
+      "name": "adds TERM when missing",
+      "input": {
+        "LANG": "C.UTF-8"
+      },
+      "expect": {
+        "LANG": "C.UTF-8",
+        "TERM": "xterm-256color"
+      }
+    }
+  ],
+  "wrapper": {
+    "name": "grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+    "path": "/work/tree",
+    "launch": [
+      "/bin/zsh",
+      "-l"
+    ],
+    "tmux": "/usr/bin/tmux",
+    "config": "/opt/grove/tmux.conf",
+    "expect": "if ! '{TMUX}' -u -L 'grove' -f '{CONFIG}' has-session -t '=grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10' 2>/dev/null; then '{TMUX}' -u -L 'grove' -f '{CONFIG}' new-session -d -s 'grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10' -c '/work/tree' -e 'GROVE_PANE_ID'=\"${GROVE_PANE_ID-}\" -e 'GROVE_WORKTREE_PATH'=\"${GROVE_WORKTREE_PATH-}\" -e 'GROVE_ROOT_PATH'=\"${GROVE_ROOT_PATH-}\" -e 'GROVE_BRANCH'=\"${GROVE_BRANCH-}\" -e 'GROVE_TAB_ID'=\"${GROVE_TAB_ID-}\" -e 'GROVE_SCRIPT_ID'=\"${GROVE_SCRIPT_ID-}\" -e COLORTERM=truecolor ''\\''/bin/zsh'\\'' '\\''-l'\\''' || exit $?; fi; exec '{TMUX}' -u -L 'grove' -f '{CONFIG}' attach-session -d -t '=grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10'"
+  }
+}

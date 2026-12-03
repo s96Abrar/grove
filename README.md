@@ -4,6 +4,7 @@
 [![Security checks](https://github.com/s96Abrar/grove/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/s96Abrar/grove/actions/workflows/security.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-lightgrey?logo=apple)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange?logo=swift)
+[![Linux](https://github.com/s96Abrar/grove/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/s96Abrar/grove/actions/workflows/linux.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
 
@@ -18,9 +19,9 @@
 - **Every task gets its own worktree:** a branch, a terminal and tabs per task, side by side in one window.
 - **It spots the agent waiting on you:** a "Do you want to proceed?" prompt or `(y/n)` turns the worktree into an orange question mark, and ⌘⇧A jumps straight to it.
 - **Sessions survive Quit:** tmux-backed shells keep running and reattach when you reopen Grove.
-- **Native and small:** an 8.6 MB SwiftUI/AppKit app with no web runtime, no telemetry, no account and no activation. MIT-licensed.
+- **Native and small:** the macOS app is an 8.6 MB SwiftUI/AppKit app with no web runtime, no telemetry, no account and no activation. MIT-licensed.
 
-An independent native macOS coding workspace: embedded interactive terminals, Git worktrees, tabs and nested splits. Grove's own code is MIT-licensed. It has no telemetry, account requirement or license activation; no Supacode code, artwork or services are adopted. Terminal rendering uses MIT-licensed SwiftTerm with a pinned dependency lockfile.
+The macOS app is an independent native coding workspace: embedded interactive terminals, Git worktrees, tabs and nested splits. Grove's own code is MIT-licensed. It has no telemetry, account requirement or license activation; no Supacode code, artwork or services are adopted. Terminal rendering uses MIT-licensed SwiftTerm with a pinned dependency lockfile.
 
 <img src="Resources/AppIcon.png" width="128" height="128" alt="Grove app icon">
 
@@ -45,6 +46,10 @@ GROVE_ARCHS="arm64 x86_64" make package  # universal local-only ZIP
 ```
 
 The accepted release policy intentionally uses ad-hoc signatures and skips Apple signing/notarization. Tagged-only releases still require clean source, universal binaries, bundle/archive validation and checksums. Apple credentials are not a release prerequisite or outstanding issue. Releases are built and published as GitHub Releases by the release workflow when a version tag is pushed. [Release policy](docs/RELEASING.md) · [Agent instructions](AGENTS.md).
+
+## Linux
+
+A separate GTK 4 + VTE front end in Rust lives in `linux/`, with the macOS workflows: worktrees, tmux-backed tabs and splits that survive quitting, waiting-for-input detection with notifications, scripts with Setup scripts, the Changes view, a file browser, the command palette and opt-in pull request badges. Tagged releases include an unsigned tarball and `.deb` for x86_64 and arm64 (GTK 4.14 and VTE 0.76 or newer, e.g. Ubuntu 24.04). See [docs/LINUX.md](docs/LINUX.md).
 
 ## Performance
 

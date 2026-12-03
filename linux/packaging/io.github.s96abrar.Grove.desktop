@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Grove
+GenericName=Worktree Workspace
+Comment=A Git worktree and a persistent terminal for every coding task
+Exec=grove %U
+Icon=io.github.s96abrar.Grove
+Terminal=false
+Categories=Development;RevisionControl;
+Keywords=git;worktree;branch;terminal;tmux;agent;
+MimeType=x-scheme-handler/grove;
+StartupNotify=true
+StartupWMClass=io.github.s96abrar.Grove

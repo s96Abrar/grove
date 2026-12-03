@@ -1,0 +1,586 @@
+{
+  "_comment": "GitDiffParser.parse and splitRows (Sources/Grove/GitDiffParser.swift, linux/crates/grove-core/src/diff.rs). A line is [kind, oldNumber, newNumber, text].",
+  "cases": [
+    {
+      "name": "every kind of change from a real repository",
+      "raw": "diff --git a/added.txt b/added.txt\nnew file mode 100644\nindex 0000000..d5a09df\n--- /dev/null\n+++ b/added.txt\n@@ -0,0 +1 @@\n+brand new\ndiff --git a/blob.bin b/blob.bin\nindex 8352675..c5793f9 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git \"a/caf\\303\\251.txt\" \"b/caf\\303\\251.txt\"\nindex 587be6b..975fbec 100644\n--- \"a/caf\\303\\251.txt\"\n+++ \"b/caf\\303\\251.txt\"\n@@ -1 +1 @@\n-x\n+y\ndiff --git a/deleted.txt b/deleted.txt\ndeleted file mode 100644\nindex d3bc718..0000000\n--- a/deleted.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-gone\n-bye\ndiff --git a/old-name.txt b/new-name.txt\nsimilarity index 54%\nrename from old-name.txt\nrename to new-name.txt\nindex 974260e..5691664 100644\n--- a/old-name.txt\n+++ b/new-name.txt\n@@ -1,3 +1,3 @@\n mv content\n-line2\n+line2 changed\n line3\ndiff --git a/nonl.txt b/nonl.txt\nindex 20cbb4d..0ba6e66 100644\n--- a/nonl.txt\n+++ b/nonl.txt\n@@ -1 +1 @@\n-no newline\n\\ No newline at end of file\n+no newline changed\n\\ No newline at end of file\ndiff --git a/plain.txt b/plain.txt\nindex 2019eda..b36f1cc 100644\n--- a/plain.txt\n+++ b/plain.txt\n@@ -1,7 +1,8 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n+eight\ndiff --git a/tool.sh b/tool.sh\nold mode 100644\nnew mode 100755\ndiff --git a/with space.txt b/with space.txt\nindex 2fa992c..9363b2e 100644\n--- a/with space.txt\t\n+++ b/with space.txt\t\n@@ -1 +1,3 @@\n keep\n++++ b/fake\n+--- a/fake\n",
+      "files": [
+        {
+          "additions": 1,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -0,0 +1 @@",
+              "lines": [
+                [
+                  "addition",
+                  null,
+                  1,
+                  "brand new"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": true,
+          "oldPath": "added.txt",
+          "path": "added.txt",
+          "renamed": false
+        },
+        {
+          "additions": 0,
+          "binary": true,
+          "deletedFile": false,
+          "deletions": 0,
+          "hunks": [],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "blob.bin",
+          "path": "blob.bin",
+          "renamed": false
+        },
+        {
+          "additions": 1,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 1,
+          "hunks": [
+            {
+              "header": "@@ -1 +1 @@",
+              "lines": [
+                [
+                  "deletion",
+                  1,
+                  null,
+                  "x"
+                ],
+                [
+                  "addition",
+                  null,
+                  1,
+                  "y"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "café.txt",
+          "path": "café.txt",
+          "renamed": false
+        },
+        {
+          "additions": 0,
+          "binary": false,
+          "deletedFile": true,
+          "deletions": 2,
+          "hunks": [
+            {
+              "header": "@@ -1,2 +0,0 @@",
+              "lines": [
+                [
+                  "deletion",
+                  1,
+                  null,
+                  "gone"
+                ],
+                [
+                  "deletion",
+                  2,
+                  null,
+                  "bye"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "deleted.txt",
+          "path": "deleted.txt",
+          "renamed": false
+        },
+        {
+          "additions": 1,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 1,
+          "hunks": [
+            {
+              "header": "@@ -1,3 +1,3 @@",
+              "lines": [
+                [
+                  "context",
+                  1,
+                  1,
+                  "mv content"
+                ],
+                [
+                  "deletion",
+                  2,
+                  null,
+                  "line2"
+                ],
+                [
+                  "addition",
+                  null,
+                  2,
+                  "line2 changed"
+                ],
+                [
+                  "context",
+                  3,
+                  3,
+                  "line3"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "old-name.txt",
+          "path": "new-name.txt",
+          "renamed": true
+        },
+        {
+          "additions": 1,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 1,
+          "hunks": [
+            {
+              "header": "@@ -1 +1 @@",
+              "lines": [
+                [
+                  "deletion",
+                  1,
+                  null,
+                  "no newline"
+                ],
+                [
+                  "meta",
+                  null,
+                  null,
+                  "\\ No newline at end of file"
+                ],
+                [
+                  "addition",
+                  null,
+                  1,
+                  "no newline changed"
+                ],
+                [
+                  "meta",
+                  null,
+                  null,
+                  "\\ No newline at end of file"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "nonl.txt",
+          "path": "nonl.txt",
+          "renamed": false
+        },
+        {
+          "additions": 2,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 1,
+          "hunks": [
+            {
+              "header": "@@ -1,7 +1,8 @@",
+              "lines": [
+                [
+                  "context",
+                  1,
+                  1,
+                  "one"
+                ],
+                [
+                  "deletion",
+                  2,
+                  null,
+                  "two"
+                ],
+                [
+                  "addition",
+                  null,
+                  2,
+                  "TWO"
+                ],
+                [
+                  "context",
+                  3,
+                  3,
+                  "three"
+                ],
+                [
+                  "context",
+                  4,
+                  4,
+                  "four"
+                ],
+                [
+                  "context",
+                  5,
+                  5,
+                  "five"
+                ],
+                [
+                  "context",
+                  6,
+                  6,
+                  "six"
+                ],
+                [
+                  "context",
+                  7,
+                  7,
+                  "seven"
+                ],
+                [
+                  "addition",
+                  null,
+                  8,
+                  "eight"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "plain.txt",
+          "path": "plain.txt",
+          "renamed": false
+        },
+        {
+          "additions": 0,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 0,
+          "hunks": [],
+          "metadata": [
+            "old mode 100644",
+            "new mode 100755"
+          ],
+          "newFile": false,
+          "oldPath": "tool.sh",
+          "path": "tool.sh",
+          "renamed": false
+        },
+        {
+          "additions": 2,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 0,
+          "hunks": [
+            {
+              "header": "@@ -1 +1,3 @@",
+              "lines": [
+                [
+                  "context",
+                  1,
+                  1,
+                  "keep"
+                ],
+                [
+                  "addition",
+                  null,
+                  2,
+                  "+++ b/fake"
+                ],
+                [
+                  "addition",
+                  null,
+                  3,
+                  "--- a/fake"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "with space.txt",
+          "path": "with space.txt",
+          "renamed": false
+        }
+      ]
+    },
+    {
+      "name": "not a diff",
+      "raw": "warning: LF will be replaced by CRLF\n",
+      "files": []
+    },
+    {
+      "name": "unquoted paths whose names contain ' b/'",
+      "raw": "diff --git a/x b/y.txt b/x b/y.txt\nindex 1..2 100644\n--- a/x b/y.txt\n+++ b/x b/y.txt\n@@ -3,2 +3,2 @@ context\n-a\n+b\n same\n",
+      "files": [
+        {
+          "additions": 1,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 1,
+          "hunks": [
+            {
+              "header": "@@ -3,2 +3,2 @@ context",
+              "lines": [
+                [
+                  "deletion",
+                  3,
+                  null,
+                  "a"
+                ],
+                [
+                  "addition",
+                  null,
+                  3,
+                  "b"
+                ],
+                [
+                  "context",
+                  4,
+                  4,
+                  "same"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "x b/y.txt",
+          "path": "x b/y.txt",
+          "renamed": false
+        }
+      ]
+    },
+    {
+      "name": "a pure rename has no hunks",
+      "raw": "diff --git a/one.txt b/two.txt\nsimilarity index 100%\nrename from one.txt\nrename to two.txt\n",
+      "files": [
+        {
+          "additions": 0,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 0,
+          "hunks": [],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "one.txt",
+          "path": "two.txt",
+          "renamed": true
+        }
+      ]
+    },
+    {
+      "name": "two hunks keep counting their own line numbers",
+      "raw": "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n-a\n+A\n b\n@@ -10,2 +10,3 @@\n j\n+k\n l\n",
+      "files": [
+        {
+          "additions": 2,
+          "binary": false,
+          "deletedFile": false,
+          "deletions": 1,
+          "hunks": [
+            {
+              "header": "@@ -1,2 +1,2 @@",
+              "lines": [
+                [
+                  "deletion",
+                  1,
+                  null,
+                  "a"
+                ],
+                [
+                  "addition",
+                  null,
+                  1,
+                  "A"
+                ],
+                [
+                  "context",
+                  2,
+                  2,
+                  "b"
+                ]
+              ]
+            },
+            {
+              "header": "@@ -10,2 +10,3 @@",
+              "lines": [
+                [
+                  "context",
+                  10,
+                  10,
+                  "j"
+                ],
+                [
+                  "addition",
+                  null,
+                  11,
+                  "k"
+                ],
+                [
+                  "context",
+                  11,
+                  12,
+                  "l"
+                ]
+              ]
+            }
+          ],
+          "metadata": [],
+          "newFile": false,
+          "oldPath": "f",
+          "path": "f",
+          "renamed": false
+        }
+      ]
+    }
+  ],
+  "splitRows": [
+    {
+      "name": "a changed line pairs with its replacement",
+      "lines": [
+        [
+          "context",
+          1,
+          1,
+          "one"
+        ],
+        [
+          "deletion",
+          2,
+          null,
+          "two"
+        ],
+        [
+          "addition",
+          null,
+          2,
+          "TWO"
+        ],
+        [
+          "context",
+          3,
+          3,
+          "three"
+        ]
+      ],
+      "rows": [
+        [
+          "one",
+          "one"
+        ],
+        [
+          "two",
+          "TWO"
+        ],
+        [
+          "three",
+          "three"
+        ]
+      ]
+    },
+    {
+      "name": "extra deletions stand alone, before the next context",
+      "lines": [
+        [
+          "deletion",
+          1,
+          null,
+          "a"
+        ],
+        [
+          "deletion",
+          2,
+          null,
+          "b"
+        ],
+        [
+          "addition",
+          null,
+          1,
+          "c"
+        ],
+        [
+          "context",
+          3,
+          2,
+          "d"
+        ]
+      ],
+      "rows": [
+        [
+          "a",
+          "c"
+        ],
+        [
+          "b",
+          null
+        ],
+        [
+          "d",
+          "d"
+        ]
+      ]
+    },
+    {
+      "name": "an addition with nothing to pair with",
+      "lines": [
+        [
+          "addition",
+          null,
+          1,
+          "new"
+        ]
+      ],
+      "rows": [
+        [
+          null,
+          "new"
+        ]
+      ]
+    },
+    {
+      "name": "a no-newline marker closes the pending deletions",
+      "lines": [
+        [
+          "deletion",
+          1,
+          null,
+          "x"
+        ],
+        [
+          "meta",
+          null,
+          null,
+          "\\ No newline at end of file"
+        ],
+        [
+          "addition",
+          null,
+          1,
+          "y"
+        ]
+      ],
+      "rows": [
+        [
+          "x",
+          null
+        ],
+        [
+          "\\ No newline at end of file",
+          "\\ No newline at end of file"
+        ],
+        [
+          null,
+          "y"
+        ]
+      ]
+    }
+  ]
+}

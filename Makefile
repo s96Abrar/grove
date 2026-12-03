@@ -1,4 +1,4 @@
-.PHONY: build check icon package release-preflight lint perf
+.PHONY: build check icon package release-preflight lint perf linux-build linux-check linux-package
 build:
 	bash scripts/build-app.sh
 check:
@@ -15,3 +15,10 @@ lint:
 
 perf:
 	python3 scripts/perf.py
+
+linux-build:
+	cd linux && cargo build --release --locked
+linux-check:
+	bash scripts/check-linux.sh
+linux-package:
+	python3 scripts/package-linux.py

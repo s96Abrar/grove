@@ -1,41 +1,100 @@
 #!/usr/bin/env python3
-"""Local Grove CLI. No telemetry, network client or agent credentials."""
+"""Local Grove CLI for macOS and Linux. No telemetry, network client or agent credentials."""
 import argparse
 import json
 import os
+import pathlib
 import plistlib
 import shutil
 import subprocess
+import sys
 import urllib.parse
 
-parser = argparse.ArgumentParser(description='Control the Grove macOS workspace')
-commands = parser.add_subparsers(dest='action', required=True)
-for action, argument in [('open', 'path'), ('select', 'path'), ('new-worktree', 'branch')]:
-    sub = commands.add_parser(action)
-    sub.add_argument(argument)
-commands.add_parser('new-tab')
-sub = commands.add_parser('split')
-sub.add_argument('direction', choices=['horizontal', 'vertical'])
-commands.add_parser('list')
-commands.add_parser('sessions')
-args = parser.parse_args()
-if args.action == 'list':
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def link(action, values):
+    """A grove:// link. Spaces are %20 (never '+'), so both apps read paths back unchanged."""
+    query = urllib.parse.urlencode(values, quote_via=urllib.parse.quote) if values else ''
+    return 'grove://' + action + ('?' + query if query else '')
+
+
+def linux_binary():
+    """The Linux app: GROVE_BIN, then grove on PATH, then a build in this checkout."""
+    candidates = [os.environ.get('GROVE_BIN'), shutil.which('grove')]
+    candidates += [str(ROOT / 'linux' / 'target' / build / 'grove') for build in ('release', 'debug')]
+    for candidate in candidates:
+        if candidate and os.access(candidate, os.X_OK) and pathlib.Path(candidate).resolve() != pathlib.Path(__file__).resolve():
+            return candidate
+    raise SystemExit('The Grove Linux app was not found. Install the package, put grove on PATH, set GROVE_BIN, or build it: cd linux && cargo build --release --locked (see docs/LINUX.md).')
+
+
+def tmux_binary():
+    return shutil.which('tmux') or next((p for p in ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'] if os.access(p, os.X_OK)), None)
+
+
+def workspace_linux():
+    state = os.environ.get('XDG_STATE_HOME')
+    base = pathlib.Path(state) if state and state.startswith('/') else pathlib.Path.home() / '.local' / 'state'
+    path = base / 'grove' / 'workspace.json'
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {'roots': [], 'tabs': {}}
+
+
+def workspace_mac():
     result = subprocess.run(['/usr/bin/defaults', 'export', 'local.grove.workspace', '-'], capture_output=True)
     if result.returncode:
-        print(json.dumps({'roots': [], 'tabs': {}}))
-    else:
-        values = plistlib.loads(result.stdout)
-        print(json.dumps(json.loads(values.get('workspace.v2', b'{}')), indent=2))
-elif args.action == 'sessions':
-    tmux = shutil.which('tmux') or next((p for p in ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux'] if os.access(p, os.X_OK)), None)
-    if tmux:
-        subprocess.run([tmux, '-L', 'grove', 'list-sessions'], env={k: v for k, v in os.environ.items() if k not in ['TMUX', 'TMUX_TMPDIR']})
-    subprocess.run(['/usr/bin/screen', '-list'])
-else:
+        return {'roots': [], 'tabs': {}}
+    values = plistlib.loads(result.stdout)
+    return json.loads(values.get('workspace.v2', b'{}'))
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Control the Grove workspace (macOS app or Linux app)')
+    commands = parser.add_subparsers(dest='action', required=True)
+    for action, argument in [('open', 'path'), ('select', 'path'), ('new-worktree', 'branch')]:
+        sub = commands.add_parser(action)
+        sub.add_argument(argument)
+    commands.add_parser('new-tab')
+    sub = commands.add_parser('split')
+    sub.add_argument('direction', choices=['horizontal', 'vertical'])
+    commands.add_parser('list')
+    commands.add_parser('sessions')
+    args = parser.parse_args()
+    mac = sys.platform == 'darwin'
+    if not mac and not sys.platform.startswith('linux'):
+        raise SystemExit('scripts/grove supports macOS and Linux.')
+    if args.action == 'list':
+        print(json.dumps(workspace_mac() if mac else workspace_linux(), indent=2))
+        return
+    if args.action == 'sessions':
+        tmux = tmux_binary()
+        if tmux:
+            subprocess.run([tmux, '-L', 'grove', 'list-sessions'], env={k: v for k, v in os.environ.items() if k not in ['TMUX', 'TMUX_TMPDIR']})
+        if mac:
+            subprocess.run(['/usr/bin/screen', '-list'])
+        return
     values = {key: value for key, value in vars(args).items() if key != 'action'}
     if 'path' in values:
         values['path'] = os.path.abspath(os.path.expanduser(values['path']))
     if 'path' not in values and os.environ.get('GROVE_WORKTREE_PATH'):
         values['path'] = os.environ['GROVE_WORKTREE_PATH']
-    url = 'grove://' + args.action + ('?' + urllib.parse.urlencode(values) if values else '')
-    subprocess.run(['/usr/bin/open', url], check=True)
+    url = link(args.action, values)
+    if mac:
+        subprocess.run(['/usr/bin/open', url], check=True)
+    else:
+        # A running Grove receives the link (GApplication forwards it and this process exits);
+        # otherwise this process becomes Grove, so it is left running in its own session.
+        process = subprocess.Popen([linux_binary(), url], start_new_session=True, stdin=subprocess.DEVNULL)
+        try:
+            code = process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            return
+        if code:
+            raise SystemExit(code)
+
+
+if __name__ == '__main__':
+    main()

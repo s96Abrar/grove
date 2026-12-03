@@ -6,8 +6,9 @@
 #   2. build and run the Foundation-only checks from scripts/check.sh.
 # The full check is still `make check` on a Mac or the macOS CI job.
 #
-# Needs a Swift toolchain on PATH (https://www.swift.org/install/linux/) and
-# /bin/zsh for the script check.
+# Needs a Swift toolchain on PATH (https://www.swift.org/install/linux/; Swift is
+# not in Ubuntu's apt) and zsh for the script check (sudo apt install zsh).
+# The Linux preview app itself (Rust) is checked by scripts/check-linux.sh.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 command -v swiftc >/dev/null || { echo "swiftc not found on PATH"; exit 2; }
@@ -37,7 +38,9 @@ script-check Sources/Grove/WorkspaceState.swift Sources/Grove/ScriptPreset.swift
 agent-prompt-check Sources/Grove/AgentPrompt.swift Checks/AgentPromptCheck.swift
 attention-alerts-check Sources/Grove/AttentionAlerts.swift Checks/AttentionAlertsCheck.swift
 pr-summary-check Sources/Grove/PullRequestSummary.swift Checks/PullRequestSummaryCheck.swift
+shared-fixture-check Sources/Grove/AgentPrompt.swift Sources/Grove/AttentionAlerts.swift Sources/Grove/Git.swift Sources/Grove/WorkspaceState.swift Sources/Grove/ScriptPreset.swift Sources/Grove/GitDiffParser.swift Sources/Grove/GitStatus.swift Sources/Grove/PullRequestSummary.swift Sources/Grove/PaletteSearch.swift Checks/SharedFixtureCheck.swift
 CHECKS
+if python3 Checks/workflow_policy_check.py >/dev/null 2>&1; then echo "ok         workflow_policy_check"; else echo "FAIL       workflow_policy_check"; python3 Checks/workflow_policy_check.py; status=1; fi
 if python3 Checks/release_policy_check.py >/dev/null 2>&1; then echo "ok         release_policy_check"; else echo "FAIL       release_policy_check"; status=1; fi
 if git diff --check HEAD >/dev/null; then echo "ok         git diff --check"; else git diff --check HEAD; status=1; fi
 exit $status

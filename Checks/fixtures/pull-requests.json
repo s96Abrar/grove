@@ -1,0 +1,190 @@
+{
+  "_comment": "Pull request badges (PullRequestSummary in Sources/Grove/PullRequestSummary.swift; linux/crates/grove-core/src/pull_request.rs). Input is `gh pr view --json number,state,isDraft,mergeable,reviewDecision,statusCheckRollup,url` output.",
+  "parse": [
+    {
+      "name": "open with failing checks",
+      "json": "{\"number\": 12, \"state\": \"OPEN\", \"isDraft\": false, \"mergeable\": \"MERGEABLE\", \"reviewDecision\": \"\", \"statusCheckRollup\": [{\"status\": \"COMPLETED\", \"conclusion\": \"SUCCESS\"}, {\"status\": \"COMPLETED\", \"conclusion\": \"FAILURE\"}], \"url\": \"https://github.com/o/r/pull/12\"}",
+      "expect": {
+        "number": 12,
+        "state": "OPEN",
+        "isDraft": false,
+        "checks": "failing",
+        "reviewDecision": null,
+        "mergeable": "MERGEABLE",
+        "url": "https://github.com/o/r/pull/12",
+        "needsAttention": true,
+        "summary": "Pull request #12, checks failing."
+      }
+    },
+    {
+      "name": "draft with running checks",
+      "json": "{\"number\": 3, \"state\": \"OPEN\", \"isDraft\": true, \"statusCheckRollup\": [{\"status\": \"IN_PROGRESS\", \"conclusion\": \"\"}]}",
+      "expect": {
+        "number": 3,
+        "state": "OPEN",
+        "isDraft": true,
+        "checks": "pending",
+        "reviewDecision": null,
+        "mergeable": null,
+        "url": null,
+        "needsAttention": false,
+        "summary": "Pull request #3 (draft), checks running."
+      }
+    },
+    {
+      "name": "status contexts and an approval",
+      "json": "{\"number\": 7, \"state\": \"OPEN\", \"isDraft\": false, \"mergeable\": \"MERGEABLE\", \"reviewDecision\": \"APPROVED\", \"statusCheckRollup\": [{\"state\": \"SUCCESS\"}]}",
+      "expect": {
+        "number": 7,
+        "state": "OPEN",
+        "isDraft": false,
+        "checks": "passing",
+        "reviewDecision": "APPROVED",
+        "mergeable": "MERGEABLE",
+        "url": null,
+        "needsAttention": false,
+        "summary": "Pull request #7, checks passing, approved."
+      }
+    },
+    {
+      "name": "conflicts and requested changes",
+      "json": "{\"number\": 9, \"state\": \"OPEN\", \"isDraft\": false, \"mergeable\": \"CONFLICTING\", \"reviewDecision\": \"CHANGES_REQUESTED\", \"statusCheckRollup\": [{\"state\": \"PENDING\"}]}",
+      "expect": {
+        "number": 9,
+        "state": "OPEN",
+        "isDraft": false,
+        "checks": "pending",
+        "reviewDecision": "CHANGES_REQUESTED",
+        "mergeable": "CONFLICTING",
+        "url": null,
+        "needsAttention": true,
+        "summary": "Pull request #9, checks running, has merge conflicts, changes requested."
+      }
+    },
+    {
+      "name": "merged",
+      "json": "{\"number\": 1, \"state\": \"MERGED\", \"isDraft\": false, \"statusCheckRollup\": []}",
+      "expect": {
+        "number": 1,
+        "state": "MERGED",
+        "isDraft": false,
+        "checks": "none",
+        "reviewDecision": null,
+        "mergeable": null,
+        "url": null,
+        "needsAttention": false,
+        "summary": "Pull request #1 is merged."
+      }
+    },
+    {
+      "name": "closed with failing checks does not need attention",
+      "json": "{\"number\": 2, \"state\": \"CLOSED\", \"isDraft\": false, \"statusCheckRollup\": [{\"state\": \"ERROR\"}]}",
+      "expect": {
+        "number": 2,
+        "state": "CLOSED",
+        "isDraft": false,
+        "checks": "failing",
+        "reviewDecision": null,
+        "mergeable": null,
+        "url": null,
+        "needsAttention": false,
+        "summary": "Pull request #2 is closed."
+      }
+    },
+    {
+      "name": "an unknown state",
+      "json": "{\"number\": 4, \"state\": \"DRAFTED\"}",
+      "expect": null
+    },
+    {
+      "name": "no number",
+      "json": "{\"state\": \"OPEN\"}",
+      "expect": null
+    },
+    {
+      "name": "not an object",
+      "json": "[]",
+      "expect": null
+    },
+    {
+      "name": "gh error text",
+      "json": "no pull requests found for branch \"x\"",
+      "expect": null
+    }
+  ],
+  "noPullRequest": [
+    {
+      "output": "no pull requests found for branch \"feature\"",
+      "expect": true
+    },
+    {
+      "output": "No Pull Requests Found",
+      "expect": true
+    },
+    {
+      "output": "error connecting to api.github.com",
+      "expect": false
+    }
+  ],
+  "due": [
+    {
+      "name": "never checked first, then oldest; detached and recent ones wait",
+      "worktrees": [
+        [
+          "/a",
+          "a"
+        ],
+        [
+          "/b",
+          "b"
+        ],
+        [
+          "/c",
+          "c"
+        ],
+        [
+          "/d",
+          "d"
+        ],
+        [
+          "/e",
+          "detached HEAD"
+        ]
+      ],
+      "checkedSecondsAgo": {
+        "/a": 400,
+        "/b": 10,
+        "/c": 900
+      },
+      "interval": 300,
+      "limit": 3,
+      "expect": [
+        "/d",
+        "/c",
+        "/a"
+      ]
+    },
+    {
+      "name": "the limit applies",
+      "worktrees": [
+        [
+          "/a",
+          "a"
+        ],
+        [
+          "/b",
+          "b"
+        ]
+      ],
+      "checkedSecondsAgo": {
+        "/a": 1000,
+        "/b": 2000
+      },
+      "interval": 300,
+      "limit": 1,
+      "expect": [
+        "/b"
+      ]
+    }
+  ]
+}

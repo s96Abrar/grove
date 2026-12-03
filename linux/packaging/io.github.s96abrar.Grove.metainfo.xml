@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.s96abrar.Grove</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Grove</name>
+  <summary>A Git worktree and a persistent terminal for every coding task</summary>
+  <description>
+    <p>
+      Grove gives each coding task its own Git worktree and terminal tabs that keep running in tmux after you quit.
+      It shows which worktree is waiting for your input, so you can run several coding agents side by side.
+    </p>
+    <p>
+      It has split terminals, saved scripts with Setup scripts for new worktrees, a Changes view, a file browser,
+      a command palette and optional pull request badges through the GitHub CLI. Grove has no account, telemetry or activation.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.s96abrar.Grove.desktop</launchable>
+  <url type="homepage">https://github.com/s96Abrar/grove</url>
+  <url type="bugtracker">https://github.com/s96Abrar/grove/issues</url>
+  <developer id="io.github.s96abrar">
+    <name>Grove contributors</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <provides>
+    <binary>grove</binary>
+  </provides>
+  <releases>
+    <release version="0.3.0" date="2026-11-27"/>
+  </releases>
+</component>

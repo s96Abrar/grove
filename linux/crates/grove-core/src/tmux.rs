@@ -1,0 +1,284 @@
+//! Port of Sources/Grove/PersistentTerminal.swift for Linux: the tmux server
+//! that keeps terminals alive, the command that attaches to them, and screen
+//! capture. Every tmux call uses the `grove` socket and the embedded config.
+use crate::paths::write_private;
+use std::collections::BTreeMap;
+use std::env;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+pub const SERVER: &str = "grove";
+/// The same file the Mac app bundles (single source of truth).
+const EMBEDDED_CONFIG: &str = include_str!("../../../../Resources/tmux.conf");
+/// Variables a parent multiplexer sets; a new pane must not inherit them.
+const MULTIPLEXER_VARIABLES: [&str; 4] = ["STY", "TMUX", "TMUX_PANE", "TMUX_TMPDIR"];
+
+/// How panes are run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Backend {
+    /// tmux at this absolute path: sessions survive quitting Grove.
+    Tmux(String),
+    /// `GROVE_TMUX=none`: plain shells, which end when Grove quits.
+    Disabled,
+    /// tmux was requested but is not installed or not executable.
+    Missing,
+}
+
+/// Chooses the backend from `GROVE_TMUX` and the search path.
+pub fn backend() -> Backend {
+    backend_for(env::var("GROVE_TMUX").ok().as_deref(), env::var("PATH").ok().as_deref())
+}
+
+pub fn backend_for(setting: Option<&str>, path: Option<&str>) -> Backend {
+    if setting == Some("none") {
+        return Backend::Disabled;
+    }
+    if let Some(explicit) = setting.filter(|value| value.starts_with('/')) {
+        return if is_executable(Path::new(explicit)) { Backend::Tmux(explicit.to_string()) } else { Backend::Missing };
+    }
+    let directories = path.unwrap_or("").split(':').filter(|dir| dir.starts_with('/')).chain(["/usr/bin", "/usr/local/bin"]);
+    for directory in directories {
+        let candidate = Path::new(directory).join("tmux");
+        if is_executable(&candidate) {
+            return Backend::Tmux(candidate.to_string_lossy().into_owned());
+        }
+    }
+    Backend::Missing
+}
+
+fn is_executable(path: &Path) -> bool {
+    std::fs::metadata(path).map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0).unwrap_or(false)
+}
+
+/// The tmux session name for a pane id (upper case).
+pub fn session_name(pane_id: &str) -> String {
+    format!("grove-{pane_id}")
+}
+
+/// Single-quotes a value for `/bin/sh`.
+pub fn quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// Grove's environment for a new pane: multiplexer context removed, TERM set.
+pub fn environment(source: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut result = source.clone();
+    for key in MULTIPLEXER_VARIABLES {
+        result.remove(key);
+    }
+    result.insert("TERM".into(), "xterm-256color".into());
+    result
+}
+
+/// The `/bin/sh -c` command that attaches to the pane's session, creating it
+/// only when it does not exist yet (has-session, else new-session).
+pub fn wrapper(name: &str, path: &str, launch: &[String], tmux: Option<&str>, config: &str) -> String {
+    let Some(tmux) = tmux else {
+        return "printf '\\r\\nGrove persistent terminals require tmux. Install it with your package manager, for example: sudo apt install tmux\\r\\n'; exit 127".into();
+    };
+    let (session, target) = (quote(name), quote(&format!("={name}")));
+    // -u: a desktop launch may have no UTF-8 LANG/LC_*, and tmux would then draw "_" for every non-ASCII cell (as on the Mac).
+    let client = format!("{} -u -L {} -f {}", quote(tmux), quote(SERVER), quote(config));
+    let context: String = ["GROVE_PANE_ID", "GROVE_WORKTREE_PATH", "GROVE_ROOT_PATH", "GROVE_BRANCH", "GROVE_TAB_ID", "GROVE_SCRIPT_ID"]
+        .iter()
+        .map(|key| format!(" -e {}=\"${{{key}-}}\"", quote(key)))
+        .collect();
+    let command = launch.iter().map(|part| quote(part)).collect::<Vec<_>>().join(" ");
+    format!(
+        "if ! {client} has-session -t {target} 2>/dev/null; then {client} new-session -d -s {session} -c {}{context} -e COLORTERM=truecolor {} || exit $?; fi; exec {client} attach-session -d -t {target}",
+        quote(path),
+        quote(&command)
+    )
+}
+
+fn run(tmux: &str, args: &[&str]) -> Result<(i32, String), String> {
+    let output = Command::new(tmux)
+        .args(args)
+        .env_remove("STY")
+        .env_remove("TMUX")
+        .env_remove("TMUX_PANE")
+        .env_remove("TMUX_TMPDIR")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("Could not run {tmux}: {error}"))?;
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    Ok((output.status.code().unwrap_or(-1), text))
+}
+
+/// The visible rows of a pane's screen (bottom-most rows last), with no joined soft wraps.
+pub fn capture_rows(name: &str, tmux: &str) -> Option<Vec<String>> {
+    let (status, output) = run(tmux, &["-L", SERVER, "capture-pane", "-p", "-t", &format!("={name}:")]).ok()?;
+    (status == 0).then(|| output.lines().map(str::to_string).collect())
+}
+
+/// The program in the foreground of a pane's tmux session (for example "bash" or "vim").
+pub fn pane_command(name: &str, tmux: &str) -> Option<String> {
+    let (status, output) = run(tmux, &["-L", SERVER, "display-message", "-p", "-t", &format!("={name}:"), "#{pane_current_command}"]).ok()?;
+    (status == 0).then(|| output.trim().to_string()).filter(|command| !command.is_empty())
+}
+
+/// Whether a pane's foreground program is something other than its shell.
+pub fn runs_program(foreground: &str, shell: &str) -> bool {
+    let shell = Path::new(shell).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    !foreground.is_empty() && foreground != shell && foreground != "tmux"
+}
+
+/// Ends a pane's tmux session (PersistentTerminal.end). A missing session is
+/// fine; a server or protocol failure is an error.
+pub fn end(name: &str, tmux: &str) -> Result<(), String> {
+    let target = format!("={name}");
+    let (status, _) = run(tmux, &["-L", SERVER, "has-session", "-t", &target])?;
+    if status == 0 {
+        let (stopped, output) = run(tmux, &["-L", SERVER, "kill-session", "-t", &target])?;
+        return if stopped == 0 { Ok(()) } else { Err(output) };
+    }
+    if socket_path().exists() {
+        let (listing, output) = run(tmux, &["-L", SERVER, "list-sessions", "-F", "#{session_name}"])?;
+        if listing != 0 {
+            return Err(output);
+        }
+    }
+    Ok(())
+}
+
+/// The socket tmux uses by default: /tmp/tmux-UID/grove (tmux ignores TMPDIR for this).
+pub fn socket_path() -> PathBuf {
+    PathBuf::from(format!("/tmp/tmux-{}", crate::paths::uid())).join(SERVER)
+}
+
+/// Ending a pane when tmux is off or missing: an existing grove socket means
+/// persistent sessions may still be running, so it is an error (the Mac does the same).
+pub fn end_without_tmux_at(socket: &Path) -> Result<(), String> {
+    if socket.exists() {
+        Err("tmux is unavailable; restore it before ending persistent sessions.".into())
+    } else {
+        Ok(())
+    }
+}
+
+pub fn end_without_tmux() -> Result<(), String> {
+    end_without_tmux_at(&socket_path())
+}
+
+/// The backend panes actually use: tmux is dropped (plain shells) when the
+/// tmux configuration could not be written, or when the saved workspace is
+/// not being saved, so nothing is left running that Grove cannot track.
+pub fn effective_backend(requested: Backend, config_written: bool, storage_blocked: bool) -> Backend {
+    match requested {
+        Backend::Tmux(_) if !config_written || storage_blocked => Backend::Disabled,
+        other => other,
+    }
+}
+
+/// GROVE_TMUX that is neither "none" nor an absolute path is ignored; say so.
+pub fn setting_problem(setting: Option<&str>) -> Option<String> {
+    match setting {
+        Some(value) if value != "none" && !value.starts_with('/') => {
+            Some(format!("GROVE_TMUX={value} is not an absolute path, so it was ignored. Use GROVE_TMUX=/absolute/path/to/tmux or GROVE_TMUX=none."))
+        }
+        _ => None,
+    }
+}
+
+/// The notice shown in the window for how terminals run, or None when they
+/// are persistent and nothing is wrong. Parts are joined with spaces.
+pub fn persistence_notice(
+    requested: &Backend,
+    effective: &Backend,
+    config_error: Option<&str>,
+    storage_blocked: bool,
+    setting: Option<&str>,
+) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(problem) = setting_problem(setting) {
+        parts.push(problem);
+    }
+    if storage_blocked {
+        parts.push("The saved workspace could not be read, so Grove is not saving changes. New terminals are plain shells that end when Grove quits.".into());
+    }
+    if let (Backend::Tmux(_), Some(error)) = (requested, config_error) {
+        parts.push(format!("Could not write the tmux configuration ({error}), so terminals are plain shells that end when Grove quits."));
+    }
+    if matches!(requested, Backend::Disabled) {
+        parts.push("Terminals are not persistent (GROVE_TMUX=none). Quitting Grove ends them.".into());
+    }
+    if matches!(effective, Backend::Missing) {
+        parts.push("tmux was not found, so terminals are not persistent. Install it, for example: sudo apt install tmux".into());
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// Writes the embedded tmux config to `dir/tmux.conf` (mode 0600) and returns its path.
+pub fn materialize_config(dir: &Path) -> Result<PathBuf, String> {
+    let path = dir.join("tmux.conf");
+    write_private(&path, EMBEDDED_CONFIG.as_bytes())?;
+    Ok(path)
+}
+
+/// The embedded config, for tests and for the About text.
+pub fn embedded_config() -> &'static str {
+    EMBEDDED_CONFIG
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn environment_strips_multiplexer_context() {
+        let mut source = BTreeMap::new();
+        source.insert("TMUX".to_string(), "/tmp/leaked".to_string());
+        source.insert("HOME".to_string(), "/home/u".to_string());
+        let result = environment(&source);
+        assert!(!result.contains_key("TMUX"));
+        assert_eq!(result.get("TERM").map(String::as_str), Some("xterm-256color"));
+        assert_eq!(result.get("HOME").map(String::as_str), Some("/home/u"));
+    }
+
+    #[test]
+    fn the_socket_is_tmux_default_under_tmp_whatever_tmpdir_says() {
+        assert!(socket_path().starts_with("/tmp"));
+        assert!(socket_path().ends_with(SERVER));
+    }
+
+    #[test]
+    fn ending_without_tmux_fails_when_a_socket_may_hold_sessions() {
+        let dir = env::temp_dir().join(format!("grove-socket-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let socket = dir.join("grove");
+        assert!(end_without_tmux_at(&socket).is_ok());
+        std::fs::write(&socket, "").expect("socket stand-in");
+        assert!(end_without_tmux_at(&socket).unwrap_err().contains("tmux is unavailable"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_config_or_blocked_storage_means_plain_shells() {
+        let tmux = Backend::Tmux("/usr/bin/tmux".into());
+        assert_eq!(effective_backend(tmux.clone(), true, false), tmux);
+        assert_eq!(effective_backend(tmux.clone(), false, false), Backend::Disabled);
+        assert_eq!(effective_backend(tmux.clone(), true, true), Backend::Disabled);
+        assert_eq!(effective_backend(Backend::Missing, true, true), Backend::Missing);
+        let notice = persistence_notice(&tmux, &Backend::Disabled, Some("disk full"), false, None).expect("notice");
+        assert!(notice.contains("disk full") && notice.contains("plain shells"));
+        let blocked = persistence_notice(&tmux, &Backend::Disabled, None, true, None).expect("notice");
+        assert!(blocked.contains("not saving changes"));
+        assert_eq!(persistence_notice(&tmux, &tmux, None, false, None), None);
+    }
+
+    #[test]
+    fn a_relative_grove_tmux_is_reported() {
+        assert!(setting_problem(Some("tmux")).is_some_and(|text| text.contains("not an absolute path")));
+        assert!(setting_problem(Some("/usr/bin/tmux")).is_none());
+        assert!(setting_problem(Some("none")).is_none());
+        assert!(setting_problem(None).is_none());
+    }
+
+    #[test]
+    fn backend_honors_none_and_absolute_paths() {
+        assert_eq!(backend_for(Some("none"), Some("/usr/bin")), Backend::Disabled);
+        assert_eq!(backend_for(Some("/definitely/missing/tmux"), None), Backend::Missing);
+    }
+}

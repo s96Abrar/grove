@@ -1,6 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ "$(uname -s)" != Darwin ]; then
+  echo "scripts/build-app.sh builds the macOS app and needs macOS. For the Linux preview see docs/LINUX.md." >&2
+  exit 1
+fi
 ARCHS="${GROVE_ARCHS:-$(uname -m)}"
 MINIMUM=$(python3 -c 'import json; print(json.load(open("release.json"))["minimum_macos"])')
 BINARIES=()

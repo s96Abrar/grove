@@ -15,3 +15,6 @@ __pycache__/
 *.p8
 *.keychain-db
 docs/rea-setup.txt
+
+# Linux preview (Rust) build output
+/linux/target/

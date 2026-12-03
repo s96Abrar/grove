@@ -1,0 +1,157 @@
+{
+  "_comment": "Split layouts (SplitNode.inserting/removing, TabRecord.removingPane/effectiveLayout in Sources/Grove/WorkspaceState.swift; linux/crates/grove-core/src/state.rs). Layouts are written as lr(first,second) for a left/right split (vertical: true), tb(first,second) for top/bottom, or a pane name.",
+  "ids": {
+    "a": "00000000-0000-4000-8000-000000000001",
+    "b": "00000000-0000-4000-8000-000000000002",
+    "c": "00000000-0000-4000-8000-000000000003",
+    "d": "00000000-0000-4000-8000-000000000004",
+    "n": "00000000-0000-4000-8000-000000000005"
+  },
+  "effective": [
+    {
+      "name": "one pane",
+      "vertical": true,
+      "panes": [
+        "a"
+      ],
+      "layout": null,
+      "expect": "a"
+    },
+    {
+      "name": "panes chain left to right",
+      "vertical": true,
+      "panes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "layout": null,
+      "expect": "lr(lr(a,b),c)"
+    },
+    {
+      "name": "panes chain top to bottom",
+      "vertical": false,
+      "panes": [
+        "a",
+        "b"
+      ],
+      "layout": null,
+      "expect": "tb(a,b)"
+    },
+    {
+      "name": "a saved layout wins",
+      "vertical": true,
+      "panes": [
+        "a",
+        "b"
+      ],
+      "layout": "tb(b,a)",
+      "expect": "tb(b,a)"
+    }
+  ],
+  "insert": [
+    {
+      "name": "beside a single pane",
+      "layout": "a",
+      "target": "a",
+      "new": "n",
+      "vertical": true,
+      "expect": "lr(a,n)"
+    },
+    {
+      "name": "below a nested pane keeps the outer axis",
+      "layout": "lr(a,b)",
+      "target": "b",
+      "new": "n",
+      "vertical": false,
+      "expect": "lr(a,tb(b,n))"
+    },
+    {
+      "name": "an unknown target changes nothing",
+      "layout": "lr(a,b)",
+      "target": "c",
+      "new": "n",
+      "vertical": true,
+      "expect": "lr(a,b)"
+    }
+  ],
+  "remove": [
+    {
+      "name": "the other side takes the place of the split",
+      "layout": "lr(a,tb(b,c))",
+      "target": "a",
+      "expect": "tb(b,c)"
+    },
+    {
+      "name": "a nested pane",
+      "layout": "lr(a,tb(b,c))",
+      "target": "c",
+      "expect": "lr(a,b)"
+    },
+    {
+      "name": "the only pane leaves nothing",
+      "layout": "a",
+      "target": "a",
+      "expect": null
+    },
+    {
+      "name": "an unknown pane changes nothing",
+      "layout": "lr(a,b)",
+      "target": "c",
+      "expect": "lr(a,b)"
+    }
+  ],
+  "removingPane": [
+    {
+      "name": "the last pane cannot be closed",
+      "panes": [
+        "a"
+      ],
+      "layout": null,
+      "target": "a",
+      "expect": null
+    },
+    {
+      "name": "a pane that is not in the tab",
+      "panes": [
+        "a",
+        "b"
+      ],
+      "layout": null,
+      "target": "c",
+      "expect": null
+    },
+    {
+      "name": "without a saved layout the layout stays unsaved",
+      "panes": [
+        "a",
+        "b"
+      ],
+      "layout": null,
+      "target": "a",
+      "expect": {
+        "panes": [
+          "b"
+        ],
+        "layout": null
+      }
+    },
+    {
+      "name": "with a saved layout",
+      "panes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "layout": "lr(a,tb(b,c))",
+      "target": "b",
+      "expect": {
+        "panes": [
+          "a",
+          "c"
+        ],
+        "layout": "lr(a,c)"
+      }
+    }
+  ]
+}

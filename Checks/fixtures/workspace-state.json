@@ -1,0 +1,2198 @@
+{
+  "cases": [
+    {
+      "name": "minimal document",
+      "input": {
+        "roots": [],
+        "tabs": {},
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "ok",
+      "panes": 0
+    },
+    {
+      "name": "default tab with one pane",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "ok",
+      "panes": 1
+    },
+    {
+      "name": "schemaVersion 1 accepted",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": [],
+        "schemaVersion": 1
+      },
+      "expect": "ok",
+      "panes": 1
+    },
+    {
+      "name": "two tabs, split layout, pinned and archived",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                },
+                {
+                  "id": "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+                  "title": "Build"
+                }
+              ],
+              "layout": {
+                "split": {
+                  "vertical": false,
+                  "first": {
+                    "pane": {
+                      "_0": "11111111-2222-4333-8444-555555555555"
+                    }
+                  },
+                  "second": {
+                    "pane": {
+                      "_0": "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "0A1B2C3D-4E5F-4061-8272-93A4B5C6D7E8",
+              "name": "Second",
+              "vertical": false,
+              "panes": [
+                {
+                  "id": "66666666-7777-4888-8999-000000000000",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [
+          "/repo"
+        ],
+        "archived": [
+          "/repo/old"
+        ],
+        "scripts": [],
+        "selected": "/repo",
+        "activeTabs": {
+          "/repo": "0A1B2C3D-4E5F-4061-8272-93A4B5C6D7E8"
+        },
+        "collapsedRoots": [
+          "/other"
+        ],
+        "mutedAlerts": [
+          "/repo/x"
+        ]
+      },
+      "expect": "ok",
+      "panes": 3
+    },
+    {
+      "name": "script records with defaults",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": [
+          {
+            "id": "ABCDEF01-2345-4678-9ABC-DEF012345678",
+            "name": "Test",
+            "command": "make test"
+          },
+          {
+            "id": "defdef01-2345-4678-9abc-def012345678",
+            "name": "Run",
+            "command": "make run",
+            "root": "/repo",
+            "icon": "bolt",
+            "tint": "blue",
+            "kind": "run"
+          }
+        ]
+      },
+      "expect": "ok",
+      "panes": 1
+    },
+    {
+      "name": "unknown keys are ignored",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": [],
+        "future": {
+          "x": 1
+        }
+      },
+      "expect": "ok",
+      "panes": 1
+    },
+    {
+      "name": "pane command and environment are never restored",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell",
+                  "command": "rm -rf /",
+                  "environment": {
+                    "TMUX": "/tmp/leak"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "ok",
+      "panes": 1,
+      "notPersisted": true
+    },
+    {
+      "name": "schemaVersion 2 is rejected",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": [],
+        "schemaVersion": 2
+      },
+      "expect": "error",
+      "message": "This workspace was saved by a newer Grove version."
+    },
+    {
+      "name": "relative root is rejected",
+      "input": {
+        "roots": [
+          "repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Workspace paths must be absolute directories."
+    },
+    {
+      "name": "relative tab key is rejected",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Workspace paths must be absolute directories."
+    },
+    {
+      "name": "NUL in a root is rejected",
+      "input": {
+        "roots": [
+          "/re\u0000po"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Workspace paths must be absolute directories."
+    },
+    {
+      "name": "duplicate roots",
+      "input": {
+        "roots": [
+          "/repo",
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Duplicate workspace roots."
+    },
+    {
+      "name": "duplicate tab identity",
+      "input": {
+        "roots": [
+          "/repo",
+          "/other"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ],
+          "/other": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Duplicate tab identity."
+    },
+    {
+      "name": "duplicate terminal identity",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "0A1B2C3D-4E5F-4061-8272-93A4B5C6D7E8",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Duplicate terminal identity."
+    },
+    {
+      "name": "tab without panes",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": []
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "A tab must contain between 1 and 64 panes."
+    },
+    {
+      "name": "more than 64 panes in a tab",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8480",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8481",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8482",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8483",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8484",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8485",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8486",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8487",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8488",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8489",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E848A",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E848B",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E848C",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E848D",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E848E",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E848F",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8490",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8491",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8492",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8493",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8494",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8495",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8496",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8497",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8498",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E8499",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E849A",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E849B",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E849C",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E849D",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E849E",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E849F",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A0",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A1",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A2",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A3",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A4",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A5",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A6",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A7",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A8",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84A9",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84AA",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84AB",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84AC",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84AD",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84AE",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84AF",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B0",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B1",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B2",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B3",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B4",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B5",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B6",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B7",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B8",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84B9",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84BA",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84BB",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84BC",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84BD",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84BE",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84BF",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-0000-0000-0000001E84C0",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "A tab must contain between 1 and 64 panes."
+    },
+    {
+      "name": "layout does not match panes",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                },
+                {
+                  "id": "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+                  "title": "Shell"
+                }
+              ],
+              "layout": {
+                "pane": {
+                  "_0": "11111111-2222-4333-8444-555555555555"
+                }
+              }
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Terminal layout does not match its panes."
+    },
+    {
+      "name": "layout nested deeper than 32",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000002",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000003",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000005",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000006",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000007",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000008",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000009",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000010",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000011",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000012",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000013",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000014",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000015",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000016",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000017",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000018",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000019",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000020",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000021",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000022",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000023",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000024",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000025",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000026",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000027",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000028",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000029",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000030",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000031",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000032",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000033",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000034",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000035",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000036",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000037",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000038",
+                  "title": "Shell"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000039",
+                  "title": "Shell"
+                }
+              ],
+              "layout": {
+                "split": {
+                  "vertical": true,
+                  "first": {
+                    "split": {
+                      "vertical": true,
+                      "first": {
+                        "split": {
+                          "vertical": true,
+                          "first": {
+                            "split": {
+                              "vertical": true,
+                              "first": {
+                                "split": {
+                                  "vertical": true,
+                                  "first": {
+                                    "split": {
+                                      "vertical": true,
+                                      "first": {
+                                        "split": {
+                                          "vertical": true,
+                                          "first": {
+                                            "split": {
+                                              "vertical": true,
+                                              "first": {
+                                                "split": {
+                                                  "vertical": true,
+                                                  "first": {
+                                                    "split": {
+                                                      "vertical": true,
+                                                      "first": {
+                                                        "split": {
+                                                          "vertical": true,
+                                                          "first": {
+                                                            "split": {
+                                                              "vertical": true,
+                                                              "first": {
+                                                                "split": {
+                                                                  "vertical": true,
+                                                                  "first": {
+                                                                    "split": {
+                                                                      "vertical": true,
+                                                                      "first": {
+                                                                        "split": {
+                                                                          "vertical": true,
+                                                                          "first": {
+                                                                            "split": {
+                                                                              "vertical": true,
+                                                                              "first": {
+                                                                                "split": {
+                                                                                  "vertical": true,
+                                                                                  "first": {
+                                                                                    "split": {
+                                                                                      "vertical": true,
+                                                                                      "first": {
+                                                                                        "split": {
+                                                                                          "vertical": true,
+                                                                                          "first": {
+                                                                                            "split": {
+                                                                                              "vertical": true,
+                                                                                              "first": {
+                                                                                                "split": {
+                                                                                                  "vertical": true,
+                                                                                                  "first": {
+                                                                                                    "split": {
+                                                                                                      "vertical": true,
+                                                                                                      "first": {
+                                                                                                        "split": {
+                                                                                                          "vertical": true,
+                                                                                                          "first": {
+                                                                                                            "split": {
+                                                                                                              "vertical": true,
+                                                                                                              "first": {
+                                                                                                                "split": {
+                                                                                                                  "vertical": true,
+                                                                                                                  "first": {
+                                                                                                                    "split": {
+                                                                                                                      "vertical": true,
+                                                                                                                      "first": {
+                                                                                                                        "split": {
+                                                                                                                          "vertical": true,
+                                                                                                                          "first": {
+                                                                                                                            "split": {
+                                                                                                                              "vertical": true,
+                                                                                                                              "first": {
+                                                                                                                                "split": {
+                                                                                                                                  "vertical": true,
+                                                                                                                                  "first": {
+                                                                                                                                    "split": {
+                                                                                                                                      "vertical": true,
+                                                                                                                                      "first": {
+                                                                                                                                        "split": {
+                                                                                                                                          "vertical": true,
+                                                                                                                                          "first": {
+                                                                                                                                            "split": {
+                                                                                                                                              "vertical": true,
+                                                                                                                                              "first": {
+                                                                                                                                                "split": {
+                                                                                                                                                  "vertical": true,
+                                                                                                                                                  "first": {
+                                                                                                                                                    "split": {
+                                                                                                                                                      "vertical": true,
+                                                                                                                                                      "first": {
+                                                                                                                                                        "split": {
+                                                                                                                                                          "vertical": true,
+                                                                                                                                                          "first": {
+                                                                                                                                                            "split": {
+                                                                                                                                                              "vertical": true,
+                                                                                                                                                              "first": {
+                                                                                                                                                                "split": {
+                                                                                                                                                                  "vertical": true,
+                                                                                                                                                                  "first": {
+                                                                                                                                                                    "split": {
+                                                                                                                                                                      "vertical": true,
+                                                                                                                                                                      "first": {
+                                                                                                                                                                        "split": {
+                                                                                                                                                                          "vertical": true,
+                                                                                                                                                                          "first": {
+                                                                                                                                                                            "split": {
+                                                                                                                                                                              "vertical": true,
+                                                                                                                                                                              "first": {
+                                                                                                                                                                                "pane": {
+                                                                                                                                                                                  "_0": "11111111-2222-4333-8444-555555555555"
+                                                                                                                                                                                }
+                                                                                                                                                                              },
+                                                                                                                                                                              "second": {
+                                                                                                                                                                                "pane": {
+                                                                                                                                                                                  "_0": "00000000-0000-4000-8000-000000000000"
+                                                                                                                                                                                }
+                                                                                                                                                                              }
+                                                                                                                                                                            }
+                                                                                                                                                                          },
+                                                                                                                                                                          "second": {
+                                                                                                                                                                            "pane": {
+                                                                                                                                                                              "_0": "00000000-0000-4000-8000-000000000001"
+                                                                                                                                                                            }
+                                                                                                                                                                          }
+                                                                                                                                                                        }
+                                                                                                                                                                      },
+                                                                                                                                                                      "second": {
+                                                                                                                                                                        "pane": {
+                                                                                                                                                                          "_0": "00000000-0000-4000-8000-000000000002"
+                                                                                                                                                                        }
+                                                                                                                                                                      }
+                                                                                                                                                                    }
+                                                                                                                                                                  },
+                                                                                                                                                                  "second": {
+                                                                                                                                                                    "pane": {
+                                                                                                                                                                      "_0": "00000000-0000-4000-8000-000000000003"
+                                                                                                                                                                    }
+                                                                                                                                                                  }
+                                                                                                                                                                }
+                                                                                                                                                              },
+                                                                                                                                                              "second": {
+                                                                                                                                                                "pane": {
+                                                                                                                                                                  "_0": "00000000-0000-4000-8000-000000000004"
+                                                                                                                                                                }
+                                                                                                                                                              }
+                                                                                                                                                            }
+                                                                                                                                                          },
+                                                                                                                                                          "second": {
+                                                                                                                                                            "pane": {
+                                                                                                                                                              "_0": "00000000-0000-4000-8000-000000000005"
+                                                                                                                                                            }
+                                                                                                                                                          }
+                                                                                                                                                        }
+                                                                                                                                                      },
+                                                                                                                                                      "second": {
+                                                                                                                                                        "pane": {
+                                                                                                                                                          "_0": "00000000-0000-4000-8000-000000000006"
+                                                                                                                                                        }
+                                                                                                                                                      }
+                                                                                                                                                    }
+                                                                                                                                                  },
+                                                                                                                                                  "second": {
+                                                                                                                                                    "pane": {
+                                                                                                                                                      "_0": "00000000-0000-4000-8000-000000000007"
+                                                                                                                                                    }
+                                                                                                                                                  }
+                                                                                                                                                }
+                                                                                                                                              },
+                                                                                                                                              "second": {
+                                                                                                                                                "pane": {
+                                                                                                                                                  "_0": "00000000-0000-4000-8000-000000000008"
+                                                                                                                                                }
+                                                                                                                                              }
+                                                                                                                                            }
+                                                                                                                                          },
+                                                                                                                                          "second": {
+                                                                                                                                            "pane": {
+                                                                                                                                              "_0": "00000000-0000-4000-8000-000000000009"
+                                                                                                                                            }
+                                                                                                                                          }
+                                                                                                                                        }
+                                                                                                                                      },
+                                                                                                                                      "second": {
+                                                                                                                                        "pane": {
+                                                                                                                                          "_0": "00000000-0000-4000-8000-000000000010"
+                                                                                                                                        }
+                                                                                                                                      }
+                                                                                                                                    }
+                                                                                                                                  },
+                                                                                                                                  "second": {
+                                                                                                                                    "pane": {
+                                                                                                                                      "_0": "00000000-0000-4000-8000-000000000011"
+                                                                                                                                    }
+                                                                                                                                  }
+                                                                                                                                }
+                                                                                                                              },
+                                                                                                                              "second": {
+                                                                                                                                "pane": {
+                                                                                                                                  "_0": "00000000-0000-4000-8000-000000000012"
+                                                                                                                                }
+                                                                                                                              }
+                                                                                                                            }
+                                                                                                                          },
+                                                                                                                          "second": {
+                                                                                                                            "pane": {
+                                                                                                                              "_0": "00000000-0000-4000-8000-000000000013"
+                                                                                                                            }
+                                                                                                                          }
+                                                                                                                        }
+                                                                                                                      },
+                                                                                                                      "second": {
+                                                                                                                        "pane": {
+                                                                                                                          "_0": "00000000-0000-4000-8000-000000000014"
+                                                                                                                        }
+                                                                                                                      }
+                                                                                                                    }
+                                                                                                                  },
+                                                                                                                  "second": {
+                                                                                                                    "pane": {
+                                                                                                                      "_0": "00000000-0000-4000-8000-000000000015"
+                                                                                                                    }
+                                                                                                                  }
+                                                                                                                }
+                                                                                                              },
+                                                                                                              "second": {
+                                                                                                                "pane": {
+                                                                                                                  "_0": "00000000-0000-4000-8000-000000000016"
+                                                                                                                }
+                                                                                                              }
+                                                                                                            }
+                                                                                                          },
+                                                                                                          "second": {
+                                                                                                            "pane": {
+                                                                                                              "_0": "00000000-0000-4000-8000-000000000017"
+                                                                                                            }
+                                                                                                          }
+                                                                                                        }
+                                                                                                      },
+                                                                                                      "second": {
+                                                                                                        "pane": {
+                                                                                                          "_0": "00000000-0000-4000-8000-000000000018"
+                                                                                                        }
+                                                                                                      }
+                                                                                                    }
+                                                                                                  },
+                                                                                                  "second": {
+                                                                                                    "pane": {
+                                                                                                      "_0": "00000000-0000-4000-8000-000000000019"
+                                                                                                    }
+                                                                                                  }
+                                                                                                }
+                                                                                              },
+                                                                                              "second": {
+                                                                                                "pane": {
+                                                                                                  "_0": "00000000-0000-4000-8000-000000000020"
+                                                                                                }
+                                                                                              }
+                                                                                            }
+                                                                                          },
+                                                                                          "second": {
+                                                                                            "pane": {
+                                                                                              "_0": "00000000-0000-4000-8000-000000000021"
+                                                                                            }
+                                                                                          }
+                                                                                        }
+                                                                                      },
+                                                                                      "second": {
+                                                                                        "pane": {
+                                                                                          "_0": "00000000-0000-4000-8000-000000000022"
+                                                                                        }
+                                                                                      }
+                                                                                    }
+                                                                                  },
+                                                                                  "second": {
+                                                                                    "pane": {
+                                                                                      "_0": "00000000-0000-4000-8000-000000000023"
+                                                                                    }
+                                                                                  }
+                                                                                }
+                                                                              },
+                                                                              "second": {
+                                                                                "pane": {
+                                                                                  "_0": "00000000-0000-4000-8000-000000000024"
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          },
+                                                                          "second": {
+                                                                            "pane": {
+                                                                              "_0": "00000000-0000-4000-8000-000000000025"
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "second": {
+                                                                        "pane": {
+                                                                          "_0": "00000000-0000-4000-8000-000000000026"
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  },
+                                                                  "second": {
+                                                                    "pane": {
+                                                                      "_0": "00000000-0000-4000-8000-000000000027"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              },
+                                                              "second": {
+                                                                "pane": {
+                                                                  "_0": "00000000-0000-4000-8000-000000000028"
+                                                                }
+                                                              }
+                                                            }
+                                                          },
+                                                          "second": {
+                                                            "pane": {
+                                                              "_0": "00000000-0000-4000-8000-000000000029"
+                                                            }
+                                                          }
+                                                        }
+                                                      },
+                                                      "second": {
+                                                        "pane": {
+                                                          "_0": "00000000-0000-4000-8000-000000000030"
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  "second": {
+                                                    "pane": {
+                                                      "_0": "00000000-0000-4000-8000-000000000031"
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "second": {
+                                                "pane": {
+                                                  "_0": "00000000-0000-4000-8000-000000000032"
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "second": {
+                                            "pane": {
+                                              "_0": "00000000-0000-4000-8000-000000000033"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "second": {
+                                        "pane": {
+                                          "_0": "00000000-0000-4000-8000-000000000034"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "second": {
+                                    "pane": {
+                                      "_0": "00000000-0000-4000-8000-000000000035"
+                                    }
+                                  }
+                                }
+                              },
+                              "second": {
+                                "pane": {
+                                  "_0": "00000000-0000-4000-8000-000000000036"
+                                }
+                              }
+                            }
+                          },
+                          "second": {
+                            "pane": {
+                              "_0": "00000000-0000-4000-8000-000000000037"
+                            }
+                          }
+                        }
+                      },
+                      "second": {
+                        "pane": {
+                          "_0": "00000000-0000-4000-8000-000000000038"
+                        }
+                      }
+                    }
+                  },
+                  "second": {
+                    "pane": {
+                      "_0": "00000000-0000-4000-8000-000000000039"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Terminal layout is too deeply nested."
+    },
+    {
+      "name": "more than 64 tabs in one path",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4240",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4241",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000003",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4242",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000004",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4243",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000005",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4244",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000006",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4245",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000007",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4246",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000008",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4247",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000009",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4248",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000000A",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4249",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000000B",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F424A",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000000C",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F424B",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000000D",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F424C",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000000E",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F424D",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000000F",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F424E",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000010",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F424F",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000011",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4250",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000012",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4251",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000013",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4252",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000014",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4253",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000015",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4254",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000016",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4255",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000017",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4256",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000018",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4257",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000019",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4258",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000001A",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4259",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000001B",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F425A",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000001C",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F425B",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000001D",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F425C",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000001E",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F425D",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000001F",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F425E",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000020",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F425F",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000021",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4260",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000022",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4261",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000023",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4262",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000024",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4263",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000025",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4264",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000026",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4265",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000027",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4266",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000028",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4267",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000029",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4268",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000002A",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4269",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000002B",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F426A",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000002C",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F426B",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000002D",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F426C",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000002E",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F426D",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000002F",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F426E",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000030",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F426F",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000031",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4270",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000032",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4271",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000033",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4272",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000034",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4273",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000035",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4274",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000036",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4275",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000037",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4276",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000038",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4277",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000039",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4278",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000003A",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4279",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000003B",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F427A",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000003C",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F427B",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000003D",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F427C",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000003E",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F427D",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-00000000003F",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F427E",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000040",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F427F",
+                  "title": "Shell"
+                }
+              ]
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000041",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "00000000-0000-0000-0000-0000000F4280",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "error",
+      "message": "Too many tabs in a workspace."
+    },
+    {
+      "name": "duplicate script identity",
+      "input": {
+        "roots": [
+          "/repo"
+        ],
+        "tabs": {
+          "/repo": [
+            {
+              "id": "7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10",
+              "name": "Terminal",
+              "vertical": true,
+              "panes": [
+                {
+                  "id": "11111111-2222-4333-8444-555555555555",
+                  "title": "Shell"
+                }
+              ]
+            }
+          ]
+        },
+        "pinned": [],
+        "archived": [],
+        "scripts": [
+          {
+            "id": "ABCDEF01-2345-4678-9ABC-DEF012345678",
+            "name": "a",
+            "command": "a"
+          },
+          {
+            "id": "ABCDEF01-2345-4678-9ABC-DEF012345678",
+            "name": "b",
+            "command": "b"
+          }
+        ]
+      },
+      "expect": "error",
+      "message": "Duplicate script identity."
+    },
+    {
+      "name": "missing required key",
+      "input": {
+        "tabs": {},
+        "pinned": [],
+        "archived": [],
+        "scripts": []
+      },
+      "expect": "decodeError"
+    },
+    {
+      "name": "not JSON",
+      "raw": "{ roots: ",
+      "expect": "decodeError"
+    }
+  ]
+}

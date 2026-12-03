@@ -7,6 +7,7 @@ import os
 import pathlib
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -39,6 +40,8 @@ def main():
     if args.preflight_only:
         print('Preflight passed: ' + args.mode)
         return
+    if sys.platform != 'darwin':
+        raise ValueError('Packaging builds the macOS app and needs macOS. The Linux preview is not packaged; see docs/LINUX.md.')
     subprocess.run(['bash', str(ROOT / 'scripts/build-app.sh')], cwd=ROOT, env=env, check=True)
     app = ROOT / 'dist/Grove.app'
     verify = ['python3', str(ROOT / 'scripts/verify_app.py'), str(app)] + (['--release'] if tagged else [])

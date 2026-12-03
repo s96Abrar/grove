@@ -1,0 +1,155 @@
+//! Port of Sources/Grove/WorktreeStatus.swift (parse and sortRank), plus the
+//! Linux terminal states and the roll-up of a worktree's panes.
+
+/// Semantic status of a worktree or pane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorktreeStatus {
+    AwaitingInput,
+    Failed,
+    Completed,
+    Running,
+    Idle,
+    Ended,
+    Starting,
+}
+
+impl WorktreeStatus {
+    /// Triage precedence: failed first (needs action), then awaiting input, then completed, then running.
+    pub fn sort_rank(self) -> u8 {
+        match self {
+            WorktreeStatus::Failed => 0,
+            WorktreeStatus::AwaitingInput => 1,
+            WorktreeStatus::Completed => 2,
+            WorktreeStatus::Running => 3,
+            WorktreeStatus::Idle | WorktreeStatus::Ended | WorktreeStatus::Starting => 4,
+        }
+    }
+
+    /// The accessibility label used by the Mac app (also in the sidebar tooltip).
+    pub fn label(self) -> &'static str {
+        match self {
+            WorktreeStatus::AwaitingInput => "Awaiting input",
+            WorktreeStatus::Failed => "Failed",
+            WorktreeStatus::Completed => "Completed, ready for review",
+            WorktreeStatus::Running => "Running",
+            WorktreeStatus::Idle => "Idle",
+            WorktreeStatus::Ended => "Ended",
+            WorktreeStatus::Starting => "Starting",
+        }
+    }
+}
+
+/// Maps every Mac `Session.state` string to a status (WorktreeStatus.parse).
+pub fn parse(state: &str) -> WorktreeStatus {
+    match state {
+        "Starting" => return WorktreeStatus::Starting,
+        "Shell" => return WorktreeStatus::Idle,
+        "Ended" => return WorktreeStatus::Ended,
+        "Program active" => return WorktreeStatus::Running,
+        "Awaiting input" => return WorktreeStatus::AwaitingInput,
+        "Exited" => return WorktreeStatus::Idle,
+        _ => {}
+    }
+    if state.starts_with("Launch failed") {
+        return WorktreeStatus::Failed;
+    }
+    if let Some(code) = state.strip_prefix("Exited ") {
+        if code == "signal" {
+            return WorktreeStatus::Failed;
+        }
+        return match code.parse::<i64>() {
+            Ok(0) => WorktreeStatus::Completed,
+            _ => WorktreeStatus::Failed,
+        };
+    }
+    WorktreeStatus::Idle
+}
+
+/// The state of one terminal pane on Linux. `ProgramActive` and
+/// `ProgramAwaitingInput` are never produced here (there is no OSC 7501 yet);
+/// they exist so the shared fixtures can name every Mac state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TerminalState {
+    Starting,
+    Shell,
+    /// `None` when the program was stopped by a signal.
+    Exited(Option<i32>),
+    Ended,
+    LaunchFailed(String),
+    ProgramActive,
+    ProgramAwaitingInput,
+}
+
+impl TerminalState {
+    /// From a wait status, as VTE's `child-exited` reports it.
+    pub fn from_wait_status(status: i32) -> TerminalState {
+        if status & 0x7f == 0 {
+            TerminalState::Exited(Some((status >> 8) & 0xff))
+        } else {
+            TerminalState::Exited(None)
+        }
+    }
+
+    /// The Mac `Session.state` string for this state.
+    pub fn as_mac_state(&self) -> String {
+        match self {
+            TerminalState::Starting => "Starting".into(),
+            TerminalState::Shell => "Shell".into(),
+            TerminalState::Exited(Some(code)) => format!("Exited {code}"),
+            TerminalState::Exited(None) => "Exited signal".into(),
+            TerminalState::Ended => "Ended".into(),
+            TerminalState::LaunchFailed(message) => format!("Launch failed: {message}"),
+            TerminalState::ProgramActive => "Program active".into(),
+            TerminalState::ProgramAwaitingInput => "Awaiting input".into(),
+        }
+    }
+
+    /// The inverse of `as_mac_state` for the strings the fixtures use.
+    pub fn from_mac_state(state: &str) -> TerminalState {
+        match state {
+            "Starting" => TerminalState::Starting,
+            "Shell" => TerminalState::Shell,
+            "Ended" => TerminalState::Ended,
+            "Program active" => TerminalState::ProgramActive,
+            "Awaiting input" => TerminalState::ProgramAwaitingInput,
+            "Exited signal" => TerminalState::Exited(None),
+            other => {
+                if let Some(message) = other.strip_prefix("Launch failed: ") {
+                    TerminalState::LaunchFailed(message.to_string())
+                } else if let Some(code) = other.strip_prefix("Exited ") {
+                    TerminalState::Exited(code.parse().ok())
+                } else {
+                    TerminalState::Exited(None)
+                }
+            }
+        }
+    }
+
+    /// Whether the visible screen is sampled for a prompt (only live shells, as on the Mac).
+    pub fn samples_screen(&self) -> bool {
+        matches!(self, TerminalState::Shell | TerminalState::ProgramActive)
+    }
+}
+
+/// One pane at sampling time: its state (None: no session yet) and whether a prompt is on screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaneSample {
+    pub state: Option<TerminalState>,
+    pub prompt_on_screen: bool,
+}
+
+/// The status of one pane, including the prompt rule (Workspace.status(for:)).
+pub fn pane_status(sample: &PaneSample) -> WorktreeStatus {
+    let Some(state) = &sample.state else { return WorktreeStatus::Starting };
+    let parsed = parse(&state.as_mac_state());
+    if sample.prompt_on_screen && state.samples_screen() && matches!(parsed, WorktreeStatus::Idle | WorktreeStatus::Running) {
+        WorktreeStatus::AwaitingInput
+    } else {
+        parsed
+    }
+}
+
+/// The most attention-worthy pane wins. Ties keep the first pane (Swift's `min`).
+pub fn rollup(samples: &[PaneSample]) -> WorktreeStatus {
+    samples.iter().map(pane_status).min_by_key(|status| status.sort_rank()).unwrap_or(WorktreeStatus::Idle)
+}

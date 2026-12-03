@@ -31,3 +31,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/releases/*/*.zip dist/releases/*/SHA256SUMS dist/releases/*/release-manifest.json --verify-tag --generate-notes --title "Grove $GITHUB_REF_NAME"
+  linux-quality:
+    uses: ./.github/workflows/linux.yml
+  linux-release:
+    # Attaches the Linux packages to the release the macOS job created. Linux
+    # packages are unsigned; the checksums and manifest say so (docs/RELEASING.md).
+    needs: [quality, linux-quality, release]
+    strategy:
+      fail-fast: true
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: write
+    env:
+      LANG: C.UTF-8
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install build dependencies and package validators
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libgtk-4-dev libvte-2.91-gtk4-dev desktop-file-utils appstream python3-pil
+      - name: Install the pinned Rust toolchain
+        working-directory: linux
+        run: rustup toolchain install 1.97.0 --profile minimal
+      - name: Build and validate the tagged Linux packages
+        run: python3 scripts/package-linux.py --mode tagged
+      - name: Attach the packages to the tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/linux/*/*.tar.gz dist/linux/*/*.deb dist/linux/*/SHA256SUMS-linux-* dist/linux/*/linux-manifest-*.json

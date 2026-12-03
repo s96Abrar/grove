@@ -14,6 +14,8 @@ swiftc Sources/Grove/PullRequestSummary.swift Checks/PullRequestSummaryCheck.swi
 build/checks/pr-summary-check
 build/checks/attention-alerts-check
 build/checks/agent-prompt-check
+swiftc Sources/Grove/AgentPrompt.swift Sources/Grove/AttentionAlerts.swift Sources/Grove/Git.swift Sources/Grove/WorkspaceState.swift Sources/Grove/ScriptPreset.swift Sources/Grove/GitDiffParser.swift Sources/Grove/GitStatus.swift Sources/Grove/PullRequestSummary.swift Sources/Grove/PaletteSearch.swift Sources/Grove/PersistentTerminal.swift Checks/SharedFixtureCheck.swift -o build/checks/shared-fixture-check
+build/checks/shared-fixture-check
 swiftc Sources/Grove/OpenTarget.swift Checks/OpenTargetCheck.swift -o build/checks/open-target-check
 build/checks/open-target-check
 swiftc Sources/Grove/PerformanceProfile.swift Checks/PerformanceProfileCheck.swift -o build/checks/profile-check
@@ -24,6 +26,7 @@ swiftc Sources/Grove/WorkspaceState.swift Sources/Grove/PersistentTerminal.swift
 python3 Checks/screen_check.py
 python3 Checks/tmux_check.py
 scripts/grove --help >/dev/null
+python3 Checks/grove_cli_check.py
 if [ "${GROVE_SKIP_BUILD:-0}" != "1" ]; then bash scripts/build-app.sh; fi
 python3 scripts/verify_app.py
 python3 Checks/install_check.py
