@@ -157,8 +157,8 @@ fn text_view() -> (gtk::TextView, gtk::TextBuffer) {
     let buffer = gtk::TextBuffer::new(None);
     let table = buffer.tag_table();
     for (name, background, foreground) in [
-        ("addition", Some("rgba(123,216,143,0.18)"), None),
-        ("deletion", Some("rgba(240,96,96,0.18)"), None),
+        ("addition", Some("rgba(123,216,143,0.28)"), Some("#9be8a8")),
+        ("deletion", Some("rgba(240,96,96,0.28)"), Some("#ff9c9c")),
         ("hunk", Some("rgba(90,169,230,0.12)"), Some("#5aa9e6")),
         ("meta", None, Some("#999999")),
         ("empty", Some("rgba(128,128,128,0.06)"), None),

@@ -2,6 +2,23 @@
 
 Local host: Apple Silicon, macOS 27, Swift 6.4 / Xcode 27.1. This records bounded observations, not a claim that every supported system or Supacode feature has been verified.
 
+## Linux Phase 2 and 3 — 2026-12-03
+
+Host: Ubuntu 24.04.5 LTS (container, x86_64), GTK 4.14.5, VTE 0.76.0, tmux 3.4, Xvfb, Weston (headless backend), xdotool, Rust 1.97.0, git 2.43.0, Python 3.13, dpkg-deb, desktop-file-utils and appstream. No macOS, and no Swift: `download.swift.org` is blocked by this environment's network policy. Only the commands below were run; their results are as printed.
+
+| Command | Result |
+|---|---|
+| `bash scripts/check-linux.sh` | `PASS: Linux checks` in about 95 s: policy checks, fmt, clippy `-D warnings`, 91 Rust tests (40 grove-core unit, 16 shared-fixture, 1 notices, 9 Phase-2 integration, 19 workspace integration, 6 grove-gtk), `grove_cli_check`, 33 of 33 Xvfb app steps, 4 of 4 Wayland steps |
+| `python3 Checks/linux_app_check.py` (under `xvfb-run`, run on its own four times while the new steps were written) | The last two runs: 33 of 33. Earlier failures were in the check itself (an unescaped `?` in an xdotool window-name regex, a pane read before its shell started, a prompt left waiting from an earlier step), each fixed in the check |
+| `python3 Checks/linux_wayland_check.py linux/target/debug/grove` | 4 of 4, with no `DISPLAY` and `GDK_BACKEND=wayland` |
+| `python3 scripts/package-linux.py` | `PASS`; tarball 1.9 MB, `.deb` 1.4 MB; `desktop-file-validate` and `appstreamcli validate --pedantic` passed |
+| `sudo apt-get install ./dist/linux/0.3.0-local/grove_0.3.0_amd64.deb`, `/usr/bin/grove --version`, `apt-get remove grove` | Installed with its dependencies; `Grove 0.3.0 for Linux`; desktop file and icons installed; removed cleanly |
+| `package-linux.py --skip-build` twice into separate folders | Identical `SHA256SUMS-linux-x86_64` (reproducible) |
+| `python3 Checks/workflow_policy_check.py`, `python3 Checks/release_policy_check.py`, `bash scripts/lint-workflows.sh` | Pass, pass, exit 0 |
+| Screenshots of the running app under Xvfb (splits, Changes view with a diff, file browser, Settings, palette) | Looked at; the palette's filter did not run on the first look (its state was dropped) and the diff's added/removed lines were hard to tell apart; both fixed and looked at again |
+
+**Not run here:** anything on macOS (`swift test`, `make check`, the Mac build with the Swift extractions and the new scan window), `scripts/linux-precheck.sh` and the Swift side of the new fixtures (no Swift), arm64, the hosted CI jobs, a desktop Wayland or X11 session, a real notification server, HiDPI, Orca, a real coding-agent prompt, `gh` badges against GitHub, clone over the network, and the tagged-release jobs. These are pending CI or manual checks and are not claimed as passed.
+
 ## Linux preview — 2026-11-29
 
 Host: Ubuntu 24.04.5 LTS (kernel 6.18.44, container), GTK 4.14.5, VTE 0.76.0, tmux 3.4, Xvfb 21.1.12, xdotool 3.20160805, Rust 1.97.0, Swift 6.2 (swift-6.2-RELEASE), git 2.43.0, Python 3.13. No macOS. Only the commands below were run; their results are as printed.

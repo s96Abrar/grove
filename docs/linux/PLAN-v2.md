@@ -1,5 +1,7 @@
 # PLAN-v2: Grove Linux preview in Rust (gtk4-rs + vte4-rs)
 
+> **Status, 2026-12-03:** Phases 1, 2 and 3 are implemented. Phase 2 items 1–13 are in `linux/` (see [Grove for Linux](../LINUX.md)); item 13 (publishing Linux artifacts) was approved by the user's request to complete every phase, and is described in [Releasing](../RELEASING.md). Phase 3: arm64 and Wayland run in `linux.yml`; the shared-library question is decided in [Shared logic](SHARED-LOGIC.md). Phase-1 acceptance items that pinned the Mac sources or `terminal.rs` to Appendix A no longer apply: the Swift extractions for the shared fixtures change `Sources/`, and `terminal.rs` gained splits, focus and search. The plan below is kept as written.
+
 **Status: the plan is built and tested.** A complete prototype was built and passes every check in this container (Ubuntu 24.04, GTK 4.14.5, VTE 0.76.0, Rust 1.97.0, Swift 6.2). The prototype was then applied to a fresh clone of the repository:
 - `scripts/check-linux.sh` passed: fmt, clippy `-D warnings`, 39 Rust tests at the first build (54 after fix round 1), and a 16-step (21-step after fix round 1) Xvfb + xdotool run of the real binary. It took 1 min 56 s including a clean build.
 - `scripts/linux-precheck.sh` passed, including the new shared-fixture check.

@@ -102,11 +102,12 @@ The opt-in native UI regression `GROVE_RUN_FOLDER_PICKER_CHECK=1 swift test --bu
 
 `Checks/PerformanceProfileCheck.swift` compiles the real profile manager with isolated preferences, clock and power triggers. It verifies downgrade/recovery deadlines, actual scheduled callback delivery, interrupted dwell and manual cancellation. Both checks run in `scripts/check.sh`. No automatic retry is used to turn a failing assertion green. New UI interaction smoke still requires palette focus/IME/other-window checks, light/dark viewing and real Settings/menu interaction; passing model tests alone does not establish those results.
 
-## Linux preview
+## Linux
 
-On Ubuntu 24.04 (see [Linux preview](LINUX.md)):
+On Ubuntu 24.04 (see [Grove for Linux](LINUX.md)):
 
-- `bash scripts/check-linux.sh` runs the workflow and release policy checks, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `cargo build --locked`, the 16-step app check under Xvfb (`Checks/linux_app_check.py`), and the check that the macOS sources are unchanged.
+- `bash scripts/check-linux.sh` runs the workflow and release policy checks, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (unit, shared-fixture and real-Git integration tests), `cargo build --locked`, `Checks/grove_cli_check.py`, the 33-step app check under Xvfb (`Checks/linux_app_check.py`), the Wayland check under headless Weston (`Checks/linux_wayland_check.py`, when Weston is installed; required in CI with `GROVE_REQUIRE_WAYLAND=1`), and the check that `Package.swift`, `Package.resolved` and `RegressionTests.swift` are unchanged.
+- `python3 scripts/package-linux.py` builds the tarball and `.deb` and checks them (extract, run, byte-identical binaries, `desktop-file-validate` and `appstreamcli` when installed).
 - `bash scripts/linux-precheck.sh` runs the Swift shared checks, including `shared-fixture-check`, and the workflow policy check. It needs Swift 6.2 and zsh.
 - `bash scripts/lint-workflows.sh` runs actionlint on the workflow files on Linux or macOS.
 - On macOS, `swift test` runs `SharedFixtureTests` against the real `Workspace`, and `scripts/check.sh` runs `shared-fixture-check`.

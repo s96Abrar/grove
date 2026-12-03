@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Linux preview: a GTK 4 + VTE front end in Rust (`linux/`, build from source): worktrees, tmux-backed tabs that survive quitting, and waiting-for-input detection. See docs/LINUX.md.
+- Linux: the GTK 4 front end now has the macOS workflows: splits, scripts (Run/Stop/Restart, Setup scripts on new worktrees, reviewed `grove.json` import), a Settings window, desktop notifications with per-worktree mute, pin/archive/collapse and search in the sidebar, branch rename and merged-branch deletion, the Changes view, a file browser, Open in (VS Code, VSCodium, Zed, terminal, file manager), the command palette, find in the terminal, opt-in pull request badges, clone and fetch-before-create with Cancel, Ctrl+1–9, `grove://` links and `scripts/grove` on Linux. See docs/LINUX.md.
+- Linux packages: tagged releases attach an unsigned, reproducible tarball and a `.deb` for x86_64 and arm64, with a desktop file (also the `grove://` handler), AppStream metadata, checksums and a manifest, after the macOS release and the Linux checks pass.
+- Linux CI runs on x86_64 and arm64 and also drives the app under a headless Wayland compositor.
+- macOS: waiting-for-input detection reads the 12 rows ending at the last row with text, so a prompt at the top of a fresh tab is found (the Linux rule). `grove://` links from `scripts/grove` encode spaces as `%20`, so paths with spaces open correctly. Diff, Git status, palette, clone-URL and script-selection logic moved into Foundation-only files, unchanged, so the shared fixtures check them on both platforms.
+- Linux: a GTK 4 + VTE front end in Rust (`linux/`): worktrees, tmux-backed tabs that survive quitting, and waiting-for-input detection.
 - Development: shared JSON fixtures in `Checks/fixtures` are checked by both the Swift and the Rust code; a Linux preview CI workflow that is not a release gate.
 - Efficient profile and Reduce Motion: terminal cursors no longer blink. Programs still choose the cursor shape (block, bar, underline); only the blinking is dropped, and their requested style is kept for when blinking is allowed again.
 - Dependencies: SwiftTerm is pinned to its `1.99.2` release tag instead of a bare revision, so Dependabot can offer updates. 1.99.2 is the first tag after the old pin (17 upstream commits: terminal conformance and selection fixes); no Grove code changes.

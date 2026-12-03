@@ -4,7 +4,7 @@
 [![Security checks](https://github.com/s96Abrar/grove/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/s96Abrar/grove/actions/workflows/security.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-lightgrey?logo=apple)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange?logo=swift)
-[![Linux preview](https://github.com/s96Abrar/grove/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/s96Abrar/grove/actions/workflows/linux.yml)
+[![Linux](https://github.com/s96Abrar/grove/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/s96Abrar/grove/actions/workflows/linux.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
 
@@ -47,9 +47,9 @@ GROVE_ARCHS="arm64 x86_64" make package  # universal local-only ZIP
 
 The accepted release policy intentionally uses ad-hoc signatures and skips Apple signing/notarization. Tagged-only releases still require clean source, universal binaries, bundle/archive validation and checksums. Apple credentials are not a release prerequisite or outstanding issue. Releases are built and published as GitHub Releases by the release workflow when a version tag is pushed. [Release policy](docs/RELEASING.md) · [Agent instructions](AGENTS.md).
 
-## Linux (preview)
+## Linux
 
-A separate GTK 4 + VTE front end in Rust lives in `linux/` (source only, no packages): worktrees, tmux-backed tabs that survive quitting, and waiting-for-input detection. Splits, scripts, notifications, diff and file views are macOS-only for now. See [docs/LINUX.md](docs/LINUX.md).
+A separate GTK 4 + VTE front end in Rust lives in `linux/`, with the macOS workflows: worktrees, tmux-backed tabs and splits that survive quitting, waiting-for-input detection with notifications, scripts with Setup scripts, the Changes view, a file browser, the command palette and opt-in pull request badges. Tagged releases include an unsigned tarball and `.deb` for x86_64 and arm64 (GTK 4.14 and VTE 0.76 or newer, e.g. Ubuntu 24.04). See [docs/LINUX.md](docs/LINUX.md).
 
 ## Performance
 
