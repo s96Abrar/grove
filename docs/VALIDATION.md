@@ -1,4 +1,4 @@
-# Validation — Grove 0.3.0
+# Validation
 
 Local host: Apple Silicon, macOS 27, Swift 6.4 / Xcode 27.1. This records bounded observations, not a claim that every supported system or Supacode feature has been verified.
 

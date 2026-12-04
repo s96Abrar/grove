@@ -2,7 +2,7 @@
 """Builds and checks Grove's Linux packages: a tarball and a .deb (docs/LINUX.md, "Packages").
 
     python3 scripts/package-linux.py                        # local build: dist/linux/<version>-local/
-    python3 scripts/package-linux.py --mode tagged --tag v0.3.0
+    python3 scripts/package-linux.py --mode tagged --tag v0.4.0
     python3 scripts/package-linux.py --skip-build           # reuse linux/target/release/grove
 
 Tagged mode requires a clean checkout and the tag on HEAD matching release.json (the same rule as

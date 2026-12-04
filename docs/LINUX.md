@@ -16,13 +16,13 @@ From a release (x86_64 shown; use `aarch64` / `arm64` on ARM):
 
 ```sh
 sha256sum -c SHA256SUMS-linux-x86_64 --ignore-missing
-sudo apt install ./grove_0.3.0_amd64.deb
+sudo apt install ./grove_0.4.0_amd64.deb
 ```
 
 or, without root, into `~/.local`:
 
 ```sh
-tar -xzf grove-0.3.0-linux-x86_64.tar.gz --strip-components=1 -C ~/.local
+tar -xzf grove-0.4.0-linux-x86_64.tar.gz --strip-components=1 -C ~/.local
 ```
 
 `~/.local/bin` must be on `PATH`; log out and in again (or run `update-desktop-database ~/.local/share/applications`) for the menu entry and `grove://` links.
