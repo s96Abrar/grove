@@ -56,8 +56,8 @@ Apple credential, notarization and trust-assessment gates are intentionally abse
 Local tag checks and packaging, after creating the matching tag:
 
 ```sh
-python3 scripts/release.py --mode tagged --tag v0.3.0 --preflight-only
-python3 scripts/release.py --mode tagged --tag v0.3.0
+python3 scripts/release.py --mode tagged --tag v0.4.0 --preflight-only
+python3 scripts/release.py --mode tagged --tag v0.4.0
 ```
 
 ## Prepared CI/CD
@@ -70,8 +70,8 @@ Official actions are pinned to immutable commits. Checkout credential persistenc
 To publish, push a matching reviewed tag from an up-to-date `main`:
 
 ```sh
-git tag -a v0.3.0 -m "Grove 0.3.0"
-git push origin v0.3.0
+git tag -a v0.4.0 -m "Grove 0.4.0"
+git push origin v0.4.0
 ```
 
 Published tags/releases should remain immutable; fix a mistake with a new patch release.
