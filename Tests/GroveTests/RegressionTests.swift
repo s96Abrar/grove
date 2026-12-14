@@ -266,6 +266,38 @@ final class RegressionTests: XCTestCase {
         XCTAssertFalse(AppTheme.resolved(tier: .highPerformance, animationsEnabled: true, scheme: .dark, reduceTransparency: false, reduceMotion: false).steadyCursor)
     }
 
+    func testChangeGroup() {
+        let raw = """
+        diff --git a/new.txt b/new.txt
+        new file mode 100644
+        index 0000000..e69de29
+        --- /dev/null
+        +++ b/new.txt
+        @@ -0,0 +1 @@
+        +hello
+        diff --git a/gone.txt b/gone.txt
+        deleted file mode 100644
+        index e69de29..0000000
+        --- a/gone.txt
+        +++ /dev/null
+        @@ -1 +0,0 @@
+        -bye
+        diff --git a/old.txt b/moved.txt
+        similarity index 100%
+        rename from old.txt
+        rename to moved.txt
+        diff --git a/edit.txt b/edit.txt
+        index a..b 100644
+        --- a/edit.txt
+        +++ b/edit.txt
+        @@ -1 +1 @@
+        -one
+        +two
+        """
+        let files = GitDiffParser.parse(raw)
+        XCTAssertEqual(files.map(ChangeGroup.of), [.added, .deleted, .renamed, .modified])
+    }
+
     func testStatusRollup() {
         XCTAssertEqual(WorktreeStatus.rollup([.running, .failed, .awaitingInput]), .failed)
         XCTAssertEqual(WorktreeStatus.rollup([]), .idle)

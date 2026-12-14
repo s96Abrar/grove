@@ -205,7 +205,6 @@ struct KeyChip: View {
         Text(text).font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(onSurface ? GroveColor.surface : GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
-            .accessibilityHidden(true)
     }
 }
 
@@ -362,8 +361,8 @@ struct ContentView: View {
                 GroveDivider()
                 if let tree = model.selected {
                     if reviewing {
-                        HStack { Label("WORKING TREE", systemImage: "arrow.triangle.branch"); Spacer(); Button("Refresh") { Task { await model.reload(); await model.refreshChanges() } } }.font(.caption).padding()
-                        ChangesDiffView(statusText: model.status, diffText: model.diff)
+                        ChangesDiffView(statusText: model.status, diffText: model.diff,
+                                        onRefresh: { Task { await model.reload(); await model.refreshChanges() } })
                     } else { HSplitView { SessionTabs(path: tree.path).id(tree.path); if browsing { FileBrowser(root: tree.path).id(tree.path) } } }
                 } else {
                     Spacer()
