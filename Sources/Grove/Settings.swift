@@ -25,11 +25,11 @@ struct SettingsView: View {
                 Toggle("Keep terminal sessions alive with tmux", isOn: $model.persistent)
                 Text("New terminals use Grove’s own tmux server. Quit detaches; reopening restores sessions. Existing screen sessions stay attached until closed.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if PersistentTerminal.tmux == nil {
-                    Text("Install tmux for persistent terminals: brew install tmux").font(.caption).foregroundStyle(.orange).textSelection(.enabled)
+                    Text("Install tmux for persistent terminals: brew install tmux").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant).textSelection(.enabled)
                 }
                 TextField("New worktree base ref", text: $model.baseRef)
                 Toggle("Fetch before creating worktrees", isOn: $model.fetchBeforeCreate)
-                if model.workspaceStorageBlocked { Text("Workspace metadata needs recovery.").foregroundStyle(.orange) }
+                if model.workspaceStorageBlocked { Text("Workspace metadata needs recovery.").foregroundStyle(GroveColor.error) }
                 Button("Reset Workspace Metadata…", role: .destructive) { resetting = true }
                 Toggle("Sort worktrees by attention", isOn: $model.triageSort)
                 Toggle("Show when a terminal program is waiting for input", isOn: $model.detectAwaitingInput)
@@ -135,12 +135,12 @@ struct PaletteView: View {
             }
             if creating {
                 TextField("New branch name", text: $branch).accessibilityLabel("New branch name")
-                if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(.red) }
+                if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(GroveColor.error) }
                 Button("Create worktree") { Task { await model.create(branch) }; model.palette = false }.disabled(branch.isEmpty || Git.branchNameProblem(branch) != nil || model.busy)
             }
             if cloning {
                 TextField("HTTPS or SSH Git URL", text: $cloneURL).accessibilityLabel("Git repository URL")
-                if let problem = Workspace.cloneURLProblem(cloneURL) { Text(problem).font(.caption).foregroundStyle(.red) }
+                if let problem = Workspace.cloneURLProblem(cloneURL) { Text(problem).font(.caption).foregroundStyle(GroveColor.error) }
                 Button("Choose destination and clone…") {
                     let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true
                     if panel.runModal() == .OK, let parent = panel.url { Task { await model.clone(cloneURL, to: parent) }; model.palette = false }

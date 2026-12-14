@@ -31,13 +31,13 @@ enum WorktreeStatus: Int {
 
     var color: Color {
         switch self {
-        case .awaitingInput: return .orange
-        case .failed: return .red
-        case .completed: return .green
-        case .running: return Color(red: 0.68, green: 0.88, blue: 0.51)
-        case .idle: return .secondary
-        case .ended: return .secondary
-        case .starting: return .secondary
+        case .awaitingInput: return GroveColor.attention
+        case .failed: return GroveColor.error
+        case .completed: return GroveColor.success
+        case .running: return GroveColor.primary
+        case .idle: return GroveColor.onSurfaceVariant
+        case .ended: return GroveColor.onSurfaceVariant
+        case .starting: return GroveColor.onSurfaceVariant
         }
     }
 

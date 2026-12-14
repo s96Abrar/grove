@@ -1,6 +1,53 @@
 import SwiftUI
 import AppKit
 
+enum GroveColor {
+    private static func hex(_ v: UInt32) -> NSColor {
+        NSColor(srgbRed: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+    }
+    private static func pair(_ dark: UInt32, _ light: UInt32) -> Color {
+        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? hex(dark) : hex(light) })
+    }
+    static let surface              = pair(0x0E110F, 0xF7F8F6)
+    static let surfaceContainer     = pair(0x161817, 0xECEEEB)
+    static let surfaceHigh          = pair(0x1D201E, 0xE2E4E0)
+    static let surfaceHighest       = pair(0x262A27, 0xD6D9D4)
+    static let onSurface            = pair(0xF1F1EF, 0x161817)
+    static let onSurfaceVariant     = pair(0xA7ABA8, 0x5A6052)
+    static let outline              = pair(0x3A3E3B, 0x8D9383)
+    static let outlineVariant       = pair(0x232624, 0xD5D8D3)
+    static let primary              = pair(0xADE082, 0x3E691A)
+    static let onPrimary            = pair(0x0C2000, 0xFFFFFF)
+    static let primaryContainer     = pair(0x1E3310, 0xD0FFA6)
+    static let onPrimaryContainer   = pair(0xD0FFA6, 0x0C2000)
+    static let attention            = pair(0xF5A524, 0xB86E00)
+    static let attentionContainer   = pair(0x3B2400, 0xFFF1DC)
+    static let onAttentionContainer = pair(0xFFDDB5, 0x3B2400)
+    static let error                = pair(0xE05A5A, 0xC23B3B)
+    static let onError              = pair(0x1A0203, 0xFFFFFF)
+    static let errorContainer       = pair(0x3B1214, 0xFDE7E6)
+    static let onErrorContainer     = pair(0xFFB3B0, 0x3B1214)
+    static let success              = pair(0x4CC37A, 0x2E8B57)
+    static let successContainer     = pair(0x0D2B18, 0xDDF5E5)
+    static let onSuccessContainer   = pair(0x84FAAB, 0x0D2B18)
+    static let diffAdd              = pair(0x112418, 0xE6F6EA)
+    static let onDiffAdd            = pair(0x84FAAB, 0x0D2B18)
+    static let diffDel              = pair(0x291315, 0xFCE8E7)
+    static let onDiffDel            = pair(0xFFB3B0, 0x3B1214)
+}
+enum GroveRadius { static let xs: CGFloat = 4, sm: CGFloat = 6, md: CGFloat = 8, lg: CGFloat = 10 }
+enum GroveMetrics { static let sidebarWidth: CGFloat = 256, headerHeight: CGFloat = 44, tabBarHeight: CGFloat = 36 }
+extension Font {
+    static let groveHeadlineMd = Font.system(size: 16, weight: .semibold)
+    static let groveTitleSm    = Font.system(size: 13, weight: .semibold)
+    static let groveBodyMd     = Font.system(size: 13)
+    static let groveBodySm     = Font.system(size: 12)
+    static let groveLabelMd    = Font.system(size: 12, weight: .medium)
+    static let groveLabelSm    = Font.system(size: 11, weight: .medium)
+    static let groveMonoMd     = Font.system(size: 12.5, design: .monospaced)
+    static let groveMonoSm     = Font.system(size: 11.5, design: .monospaced)
+}
+
 struct AppTheme {
     let sidebarBackground: Color
     let panelBackground: Color
@@ -18,10 +65,10 @@ struct AppTheme {
         let dark = scheme == .dark
         let allowMaterial = tier == .highPerformance && !reduceTransparency && !reduceMotion
         return AppTheme(
-            sidebarBackground: dark ? Color(red: 0.085, green: 0.095, blue: 0.09) : Color(nsColor: .controlBackgroundColor),
-            panelBackground: dark ? Color(red: 0.085, green: 0.095, blue: 0.09) : Color(nsColor: .controlBackgroundColor),
-            mainBackground: dark ? Color(red: 0.055, green: 0.065, blue: 0.06) : Color(nsColor: .windowBackgroundColor),
-            accent: Color(red: 0.68, green: 0.88, blue: 0.51),
+            sidebarBackground: GroveColor.surfaceContainer,
+            panelBackground: GroveColor.surfaceContainer,
+            mainBackground: GroveColor.surface,
+            accent: GroveColor.primary,
             terminalBackground: dark ? NSColor(calibratedRed: 0.055, green: 0.065, blue: 0.06, alpha: 1) : .textBackgroundColor,
             material: allowMaterial ? .ultraThinMaterial : nil,
             animationsEnabled: animationsEnabled && !reduceMotion && !reduceTransparency,
@@ -29,10 +76,10 @@ struct AppTheme {
     }
 
     static let `default` = AppTheme(
-        sidebarBackground: Color(red: 0.085, green: 0.095, blue: 0.09),
-        panelBackground: Color(red: 0.085, green: 0.095, blue: 0.09),
-        mainBackground: Color(red: 0.055, green: 0.065, blue: 0.06),
-        accent: Color(red: 0.68, green: 0.88, blue: 0.51),
+        sidebarBackground: GroveColor.surfaceContainer,
+        panelBackground: GroveColor.surfaceContainer,
+        mainBackground: GroveColor.surface,
+        accent: GroveColor.primary,
         terminalBackground: NSColor(calibratedRed: 0.055, green: 0.065, blue: 0.06, alpha: 1),
         material: nil,
         animationsEnabled: false,

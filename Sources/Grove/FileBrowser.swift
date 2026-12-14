@@ -34,7 +34,7 @@ struct FileBrowser: View {
                     }
                 }.buttonStyle(.plain).contextMenu { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) } }
             }
-            if let error { Text(ErrorExplainer.explain(error)).font(.caption).foregroundStyle(.red).padding().textSelection(.enabled) }
+            if let error { Text(ErrorExplainer.explain(error)).font(.caption).foregroundStyle(GroveColor.error).padding().textSelection(.enabled) }
             else if files.isEmpty { Text("No visible files in this folder.").font(.caption).foregroundStyle(.secondary).padding() }
         }.frame(minWidth: 180, idealWidth: 220, maxWidth: 300).task { load() }
         .confirmationDialog("Open “\(confirming?.lastPathComponent ?? "")”?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
@@ -104,10 +104,10 @@ struct FileBrowser: View {
         let (symbol, description) = GitStatus.marker(code: code)
         let color: Color
         switch symbol {
-        case "!", "D": color = .red
-        case "U", "A": color = .green
-        case "R": color = .blue
-        default: color = .orange
+        case "!", "D": color = GroveColor.error
+        case "U", "A": color = GroveColor.success
+        case "R": color = GroveColor.primary
+        default: color = GroveColor.attention
         }
         return Marker(symbol: symbol, description: description, color: color)
     }
@@ -116,7 +116,7 @@ struct FileBrowser: View {
         guard !status.files.isEmpty else { return nil }
         let found = status.lookup(file, root: root)
         if let code = found.code { return Self.marker(code: code) }
-        return found.folder ? Marker(symbol: "•", description: "Contains changes", color: .orange) : nil
+        return found.folder ? Marker(symbol: "•", description: "Contains changes", color: GroveColor.attention) : nil
     }
     func load() {
         let root = root

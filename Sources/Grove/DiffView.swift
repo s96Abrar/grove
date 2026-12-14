@@ -73,16 +73,16 @@ struct DiffFileView: View {
             Button { collapsed.toggle() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: collapsed ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-                    if file.newFile { Text("NEW").font(.system(size: 8, weight: .bold)).foregroundStyle(.green) }
-                    if file.deletedFile { Text("DELETED").font(.system(size: 8, weight: .bold)).foregroundStyle(.red) }
-                    if file.renamed { Text("RENAMED").font(.system(size: 8, weight: .bold)).foregroundStyle(.orange) }
+                    if file.newFile { Text("NEW").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.success) }
+                    if file.deletedFile { Text("DELETED").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.error) }
+                    if file.renamed { Text("RENAMED").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.onSurfaceVariant) }
                     if file.binary { Text("BINARY").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary) }
                     Text(title)
                         .font(.system(size: 12, design: .monospaced))
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Text("+\(file.additions)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.green)
-                    Text("−\(file.deletions)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.red)
+                    Text("+\(file.additions)").font(.system(size: 11).monospacedDigit()).foregroundStyle(GroveColor.success)
+                    Text("−\(file.deletions)").font(.system(size: 11).monospacedDigit()).foregroundStyle(GroveColor.error)
                 }
             }.buttonStyle(.plain)
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -102,7 +102,7 @@ struct DiffFileView: View {
                             if split { SplitHunkView(hunk: hunk) } else { UnifiedHunkView(hunk: hunk) }
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.08)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(GroveColor.outlineVariant))
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
             }
@@ -116,7 +116,7 @@ struct UnifiedHunkView: View {
     let hunk: DiffHunk
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            DiffRowBar(text: hunk.header, color: Color.blue.opacity(0.10))
+            DiffRowBar(text: hunk.header, color: GroveColor.surfaceHigh)
             ForEach(hunk.lines) { line in
                 UnifiedLineRow(line: line)
             }
@@ -143,7 +143,7 @@ struct UnifiedLineRow: View {
         .background(background)
         .overlay(alignment: .leading) {
             if line.kind == .addition || line.kind == .deletion {
-                Rectangle().fill(line.kind == .addition ? Color.green : Color.red).frame(width: 2)
+                Rectangle().fill(line.kind == .addition ? GroveColor.success : GroveColor.error).frame(width: 2)
             }
         }
         .accessibilityElement(children: .combine)
@@ -159,16 +159,18 @@ struct UnifiedLineRow: View {
     }
     private var textColor: Color {
         switch line.kind {
-        case .hunkHeader: return .blue
+        case .hunkHeader: return GroveColor.onSurfaceVariant
         case .meta: return .secondary
+        case .addition: return GroveColor.onDiffAdd
+        case .deletion: return GroveColor.onDiffDel
         default: return .primary
         }
     }
     private var background: Color {
         switch line.kind {
-        case .addition: return Color.green.opacity(0.16)
-        case .deletion: return Color.red.opacity(0.16)
-        case .hunkHeader: return Color.blue.opacity(0.10)
+        case .addition: return GroveColor.diffAdd
+        case .deletion: return GroveColor.diffDel
+        case .hunkHeader: return GroveColor.surfaceHigh
         default: return .clear
         }
     }
@@ -186,7 +188,7 @@ struct UnifiedLineRow: View {
 func DiffRowBar(text: String, color: Color) -> some View {
     Text(text)
         .font(.system(size: 11, design: .monospaced))
-        .foregroundStyle(Color.blue)
+        .foregroundStyle(GroveColor.onSurfaceVariant)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(4)
         .background(color)
@@ -199,14 +201,14 @@ struct SplitHunkView: View {
     private var rows: [SplitRow] { GitDiffParser.splitRows(hunk.lines) }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            DiffRowBar(text: hunk.header, color: Color.blue.opacity(0.10))
+            DiffRowBar(text: hunk.header, color: GroveColor.surfaceHigh)
             ForEach(rows) { row in
                 if row.left?.kind == .hunkHeader || row.left?.kind == .meta {
                     DiffRowBar(text: row.left?.text ?? "", color: .clear)
                 } else {
                     HStack(alignment: .top, spacing: 0) {
                         SplitCell(line: row.left, oldSide: true)
-                        Rectangle().fill(Color.primary.opacity(0.10)).frame(width: 1)
+                        Rectangle().fill(GroveColor.outlineVariant).frame(width: 1)
                         SplitCell(line: row.right, oldSide: false)
                     }
                 }
@@ -233,7 +235,7 @@ struct SplitCell: View {
         .background(background)
         .overlay(alignment: .leading) {
             if line?.kind == .addition || line?.kind == .deletion {
-                Rectangle().fill(line?.kind == .addition ? Color.green : Color.red).frame(width: 2)
+                Rectangle().fill(line?.kind == .addition ? GroveColor.success : GroveColor.error).frame(width: 2)
             }
         }
         .frame(minHeight: 20)
@@ -250,14 +252,19 @@ struct SplitCell: View {
     }
     private var textColor: Color {
         guard let line else { return .secondary }
-        return line.kind == .hunkHeader ? .blue : .primary
+        switch line.kind {
+        case .hunkHeader: return GroveColor.onSurfaceVariant
+        case .addition: return GroveColor.onDiffAdd
+        case .deletion: return GroveColor.onDiffDel
+        default: return .primary
+        }
     }
     private var background: Color {
         guard let line else { return Color.primary.opacity(0.03) }
         switch line.kind {
-        case .addition: return Color.green.opacity(0.16)
-        case .deletion: return Color.red.opacity(0.16)
-        case .hunkHeader: return Color.blue.opacity(0.10)
+        case .addition: return GroveColor.diffAdd
+        case .deletion: return GroveColor.diffDel
+        case .hunkHeader: return GroveColor.surfaceHigh
         default: return .clear
         }
     }
