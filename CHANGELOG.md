@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- UI: macOS redesign. A shared color and type palette that follows Dark and Light, a 256 pt sidebar with a repository count, a worktree path breadcrumb in the main header with a Terminal | Changes switch, Files toggle, Open menu and ⌘K chip, status dots on tabs, an "N need attention" pill (⌘⇧A), a redesigned command palette, a Changes view with a grouped file list, one shared dialog shape, and an inline error banner (with Restart script for script tabs) when a pane fails. Orange now means only "waiting for input"; red means errors and removal. Shortcuts, accessibility labels and saved data are unchanged.
+
 ## 0.4.0 — 2026-12-04
 
 - Terminal: prompt-theme icons (Nerd Font, Powerline) and box-drawing lines in persistent terminals no longer show as `_` or ASCII when Grove is opened from Finder. Grove now starts tmux in UTF-8 mode (`-u`), because apps launched from Finder have no UTF-8 locale. Sessions that are already running pick this up the next time they reattach.

@@ -48,7 +48,8 @@ struct SettingsView: View {
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading).tabItem { Label("General", systemImage: "gear") }
             ScriptSettingsView().tabItem { Label("Scripts", systemImage: "play") }
             ShortcutsHelpView().tabItem { Label("Help", systemImage: "questionmark.circle") }
-        }.frame(minWidth: 660, idealWidth: 660, maxWidth: .infinity, minHeight: 640, idealHeight: 640, maxHeight: .infinity)
+        }.tint(GroveColor.primary)
+        .frame(minWidth: 660, idealWidth: 660, maxWidth: .infinity, minHeight: 640, idealHeight: 640, maxHeight: .infinity)
         .confirmationDialog("Reset saved repositories, scripts and terminal layouts?", isPresented: $resetting) {
             Button("Reset Workspace Metadata", role: .destructive) { model.resetWorkspaceMetadata() }
             if WorkspacePersistence.hasRecoveryCopy() {
@@ -289,7 +290,10 @@ struct ShortcutsHelpView: View {
     private func shortcut(_ action: String, _ keys: String) -> some View {
         GridRow {
             Text(action)
-            Text(keys).font(.system(.body, design: .monospaced)).gridColumnAlignment(.trailing)
+            Text(keys).font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
+                .gridColumnAlignment(.trailing)
         }
     }
 }

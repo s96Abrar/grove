@@ -404,11 +404,11 @@ struct ContentView: View {
                 } else {
                     Spacer()
                     Image(systemName: "leaf").font(.system(size: 56, weight: .ultraLight)).foregroundStyle(GroveColor.primary)
-                    Text("Room to branch out.").font(.system(size: 30, weight: .medium, design: .rounded)).padding(.top, 12)
-                    Text("One repository. Independent worktrees.\nA focused space for every coding task.").multilineTextAlignment(.center).foregroundStyle(.secondary).padding(10)
+                    Text("Room to branch out.").font(.system(size: 20, weight: .semibold)).padding(.top, 12)
+                    Text("One repository. Independent worktrees.\nA focused space for every coding task.").multilineTextAlignment(.center).foregroundStyle(GroveColor.onSurfaceVariant).padding(10)
                     Button("Add your first repository…") { model.open() }.buttonStyle(.borderedProminent).tint(GroveColor.primary).foregroundStyle(GroveColor.onPrimary).padding()
                     Spacer()
-                    Text("GROVE  /  A LOCAL CODING WORKSPACE").font(.system(size: 10)).tracking(2).foregroundStyle(.secondary).padding(30)
+                    Text("GROVE  /  A LOCAL CODING WORKSPACE").font(.groveLabelSm).tracking(2).foregroundStyle(GroveColor.onSurfaceVariant).padding(30)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.material.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.mainBackground))
