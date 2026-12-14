@@ -254,7 +254,7 @@ import AppKit
             let parsed = WorktreeStatus.parse(session.state)
             return session.sampleAwaitingInput(enabled: detect && (parsed == .idle || parsed == .running)) ? .awaitingInput : parsed
         }
-        return statuses.min { $0.sortRank < $1.sortRank } ?? .idle
+        return WorktreeStatus.rollup(statuses)
     }
 
     /// Commit only status samples observed twice in succession. Published:

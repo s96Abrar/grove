@@ -17,6 +17,11 @@ enum WorktreeStatus: Int {
         }
     }
 
+    /// The most attention-worthy status of a set (by `sortRank`); `.idle` when empty.
+    static func rollup(_ statuses: [WorktreeStatus]) -> WorktreeStatus {
+        statuses.min { $0.sortRank < $1.sortRank } ?? .idle
+    }
+
     var symbol: String {
         switch self {
         case .awaitingInput: return "questionmark.circle.fill"

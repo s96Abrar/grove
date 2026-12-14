@@ -266,6 +266,12 @@ final class RegressionTests: XCTestCase {
         XCTAssertFalse(AppTheme.resolved(tier: .highPerformance, animationsEnabled: true, scheme: .dark, reduceTransparency: false, reduceMotion: false).steadyCursor)
     }
 
+    func testStatusRollup() {
+        XCTAssertEqual(WorktreeStatus.rollup([.running, .failed, .awaitingInput]), .failed)
+        XCTAssertEqual(WorktreeStatus.rollup([]), .idle)
+        XCTAssertEqual(WorktreeStatus.rollup([.idle, .completed]), .completed)
+    }
+
     /// The Efficient profile shows cursors steady without changing the
     /// program's requested cursor shape.
     @MainActor func testSteadyCursorKeepsShapeAndProgramStyle() {
