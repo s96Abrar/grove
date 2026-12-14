@@ -225,6 +225,43 @@ struct SidebarFooterRow: View {
     }
 }
 
+// MARK: - Shared dialog shape
+
+/// Header, body and footer (on a raised surface) shared by Grove's sheets.
+struct GroveDialog<Content: View, Footer: View>: View {
+    let title: String
+    var subtitle: String?
+    var icon: String?
+    var iconColor: Color
+    let width: CGFloat
+    let content: Content
+    let footer: Footer
+    init(title: String, subtitle: String? = nil, icon: String? = nil, iconColor: Color = GroveColor.primary, width: CGFloat,
+         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.title = title; self.subtitle = subtitle; self.icon = icon; self.iconColor = iconColor; self.width = width
+        self.content = content(); self.footer = footer()
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                if let icon { Image(systemName: icon).font(.system(size: 18)).foregroundStyle(iconColor) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.groveHeadlineMd)
+                    if let subtitle { Text(subtitle).font(.groveBodySm).foregroundStyle(GroveColor.onSurfaceVariant) }
+                }
+                Spacer(minLength: 0)
+            }.padding(16)
+            GroveDivider()
+            VStack(alignment: .leading, spacing: 16) { content }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            GroveDivider()
+            HStack { Spacer(); footer }.padding(.horizontal, 16).padding(.vertical, 12).background(GroveColor.surfaceHigh)
+        }
+        .frame(width: width).background(GroveColor.surfaceContainer)
+        .presentationBackground(GroveColor.surfaceContainer)
+    }
+}
+
 // MARK: - Main header
 
 struct WorktreeHeader: View {
@@ -421,10 +458,12 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: Binding(get: { model.pendingRename != nil }, set: { if !$0 { model.pendingRename = nil } }), onDismiss: { model.restoreFocus() }) {
-            VStack(spacing: 20) { Text("Rename branch").font(.headline); TextField("Branch name", text: $renamedBranch).accessibilityLabel("Branch name")
-                HStack { Button("Cancel") { model.pendingRename = nil }.keyboardShortcut(.cancelAction)
-                    Button("Rename") { if let tree = model.pendingRename { Task { await model.rename(tree, branch: renamedBranch) } }; model.pendingRename = nil }.keyboardShortcut(.defaultAction) } }
-            .padding(30).frame(width: 350)
+            GroveDialog(title: "Rename branch", width: 360) {
+                TextField("Branch name", text: $renamedBranch).textFieldStyle(.roundedBorder).font(.groveMonoMd).accessibilityLabel("Branch name")
+            } footer: {
+                Button("Cancel") { model.pendingRename = nil }.keyboardShortcut(.cancelAction)
+                Button("Rename") { if let tree = model.pendingRename { Task { await model.rename(tree, branch: renamedBranch) } }; model.pendingRename = nil }.keyboardShortcut(.defaultAction)
+            }
             .onAppear { renamedBranch = model.pendingRename?.branch ?? "" }
         }
         .sheet(isPresented: Binding(get: { model.pendingRemove != nil }, set: { if !$0 { model.pendingRemove = nil } }), onDismiss: { model.restoreFocus() }) {
@@ -432,15 +471,22 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.palette, onDismiss: { model.restoreFocus() }) { PaletteView() }
         .sheet(isPresented: $model.showCreateSheet, onDismiss: { model.restoreFocus() }) {
-            VStack(alignment: .leading, spacing: 18) {
-                Label("A fresh branch, a focused task.", systemImage: "arrow.triangle.branch").font(.title2)
-                Text("Creates a new branch from the configured base reference in a sibling .grove-worktrees directory. Your current files stay in place.").foregroundStyle(.secondary)
-                TextField("feature/my-next-idea", text: $branch).textFieldStyle(.roundedBorder).accessibilityLabel("New branch name").onSubmit { create() }
+            GroveDialog(title: "New worktree",
+                        subtitle: "Repository: \(model.selected.flatMap { model.root(for: $0) }.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "")",
+                        width: 448) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Branch name").font(.groveLabelMd)
+                    TextField("feature/my-next-idea", text: $branch).textFieldStyle(.roundedBorder).font(.groveMonoMd).accessibilityLabel("New branch name").onSubmit { create() }
+                }
+                Text("Creates a new branch from the configured base reference in a sibling .grove-worktrees directory. Your current files stay in place.").font(.groveBodySm).foregroundStyle(GroveColor.onSurfaceVariant)
+                Text("Base: \(model.baseRef)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
                 if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(GroveColor.error) }
-                if model.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Creating worktree…").font(.caption).foregroundStyle(.secondary) } }
-                HStack { Spacer(); Button("Cancel") { model.showCreateSheet = false }.keyboardShortcut(.cancelAction)
-                    Button("Create worktree") { create() }.buttonStyle(.borderedProminent).disabled(branch.isEmpty || Git.branchNameProblem(branch) != nil || model.busy) }
-            }.padding(30).frame(width: 460)
+                if model.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Creating worktree…").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant) } }
+            } footer: {
+                Button("Cancel") { model.showCreateSheet = false }.keyboardShortcut(.cancelAction)
+                Button("Create worktree") { create() }.buttonStyle(.borderedProminent).tint(GroveColor.primary).foregroundStyle(GroveColor.onPrimary)
+                    .disabled(branch.isEmpty || Git.branchNameProblem(branch) != nil || model.busy)
+            }
         }
         .alert("Grove needs your attention", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button("OK") { model.error = nil } } message: { Text(ErrorExplainer.explain(model.error ?? "")) }
         .alert(urlActionTitle, isPresented: Binding(get: { model.pendingURLAction != nil }, set: { if !$0 { model.pendingURLAction = nil; model.restoreFocus() } })) {
@@ -525,7 +571,12 @@ struct SessionTabs: View {
             }
         }
         .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            VStack(spacing: 20) { Text("Rename terminal tab").font(.headline); TextField("Tab name", text: $tabName).accessibilityLabel("Tab name"); HStack { Button("Cancel") { renaming = nil }.keyboardShortcut(.cancelAction); Button("Save") { if let renaming { model.renameTab(renaming.id, name: tabName) }; renaming = nil }.keyboardShortcut(.defaultAction) } }.padding(30).frame(width: 350)
+            GroveDialog(title: "Rename terminal tab", width: 360) {
+                TextField("Tab name", text: $tabName).textFieldStyle(.roundedBorder).accessibilityLabel("Tab name")
+            } footer: {
+                Button("Cancel") { renaming = nil }.keyboardShortcut(.cancelAction)
+                Button("Save") { if let renaming { model.renameTab(renaming.id, name: tabName) }; renaming = nil }.keyboardShortcut(.defaultAction)
+            }
         }
         .alert(closingPane == nil ? "Close this tab?" : "Close this split?", isPresented: Binding(get: { model.pendingClose != nil }, set: { if !$0 { model.pendingClose = nil } })) {
             Button("Cancel", role: .cancel) { model.pendingClose = nil }
@@ -780,7 +831,8 @@ struct NoticeBanner: View {
                 .buttonStyle(.plain).accessibilityLabel("Dismiss notice")
         }
         .padding(10)
-        .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: 8))
+        .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.md))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.md).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
         .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
         .padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
@@ -801,7 +853,8 @@ struct CloneProgressBanner: View {
             Button("Cancel", action: cancel).controlSize(.small)
         }
         .padding(10)
-        .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: 8))
+        .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.md))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.md).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
         .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
         .padding(.horizontal, 16)
         .accessibilityElement(children: .contain)
@@ -819,40 +872,41 @@ struct RemoveWorktreeDialog: View {
     @State private var deleteBranch = false
     private var hasBranch: Bool { tree.map { $0.branch != "detached HEAD" } ?? false }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("Remove worktree?", systemImage: "trash").font(.headline)
+        GroveDialog(title: "Remove worktree?", icon: "exclamationmark.triangle.fill", iconColor: GroveColor.error, width: 448) {
             Text(tree.map { "Remove worktree \"\(URL(fileURLWithPath: $0.path).lastPathComponent)\" (\($0.branch))?" } ?? "").font(.callout)
-            VStack(alignment: .leading, spacing: 6) {
-                if deleteBranch && hasBranch {
-                    Text("The checkout and the branch \(tree.map { "\"\($0.branch)\"" } ?? "") are deleted. If the branch has commits that are not merged, Git keeps it and Grove tells you.").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text("The checkout is deleted. The branch \(tree.map { "\"\($0.branch)\"" } ?? "and its commits") and its commits are kept.").font(.caption).foregroundStyle(.secondary)
+            if deleteBranch && hasBranch {
+                Text("The checkout and the branch \(tree.map { "\"\($0.branch)\"" } ?? "") are deleted. If the branch has commits that are not merged, Git keeps it and Grove tells you.").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant)
+            } else {
+                Text("The checkout is deleted. The branch \(tree.map { "\"\($0.branch)\"" } ?? "and its commits") and its commits are kept.").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant)
+            }
+            if (unpushedCount ?? 0) > 0 || runningPanes > 0 {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let unpushedCount, unpushedCount > 0 {
+                        Label(deleteBranch ? "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — the branch will be kept because it is not merged." : "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — branch is kept, but not backed up remotely.", systemImage: "arrow.up.circle")
+                            .font(.caption)
+                    }
+                    if runningPanes > 0 {
+                        Label("\(runningPanes) pane\(runningPanes == 1 ? " has" : "s have") a running program — its session will be terminated.", systemImage: "bolt.fill")
+                            .font(.caption)
+                    }
                 }
-                if let unpushedCount, unpushedCount > 0 {
-                    Label(deleteBranch ? "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — the branch will be kept because it is not merged." : "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — branch is kept, but not backed up remotely.", systemImage: "arrow.up.circle")
-                        .font(.caption).foregroundStyle(GroveColor.error)
-                }
-                if runningPanes > 0 {
-                    Label("\(runningPanes) pane\(runningPanes == 1 ? " has" : "s have") a running program — its session will be terminated.", systemImage: "bolt.fill")
-                        .font(.caption).foregroundStyle(GroveColor.error)
-                }
+                .foregroundStyle(GroveColor.onErrorContainer)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(GroveColor.errorContainer, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
             }
             if hasBranch {
                 Toggle("Also delete the branch if it is merged", isOn: $deleteBranch)
                     .font(.callout)
                     .help("Runs git branch -d after removing the worktree. A branch with unmerged commits is always kept.")
             }
-            Text("Uncommitted files block removal and are never deleted.").font(.caption2).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Remove Worktree", role: .destructive) {
-                    if let tree { let delete = deleteBranch && hasBranch; Task { await model.remove(tree, deleteBranch: delete) } }
-                    dismiss()
-                }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
-            }
+            Text("Uncommitted files block removal and are never deleted.").font(.caption2).foregroundStyle(GroveColor.onSurfaceVariant)
+        } footer: {
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Remove Worktree", role: .destructive) {
+                if let tree { let delete = deleteBranch && hasBranch; Task { await model.remove(tree, deleteBranch: delete) } }
+                dismiss()
+            }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent).tint(GroveColor.error).foregroundStyle(GroveColor.onError)
         }
-        .padding(24).frame(width: 430)
         .task { await gatherRisks() }
     }
     private var runningPanes: Int {
