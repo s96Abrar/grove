@@ -58,6 +58,14 @@ enum WorktreeStatus: Int {
         }
     }
 
+    /// Headline for the inline error banner; nil unless `state` is a failure.
+    static func failureTitle(_ state: String) -> String? {
+        guard parse(state) == .failed else { return nil }
+        if state.hasPrefix("Launch failed") { return "Terminal failed to start" }
+        if state == "Exited signal" { return "Session ended by a signal" }
+        return "Session ended with exit code \(state.dropFirst("Exited ".count))"
+    }
+
     /// Exhaustive mapping of every `Session.state` string value.
     /// Inventory: "Starting", "Shell", bare "Exited", "Ended",
     /// "Exited N", "Exited signal", "Launch failed: …", "Program active",

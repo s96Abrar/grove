@@ -298,6 +298,14 @@ final class RegressionTests: XCTestCase {
         XCTAssertEqual(files.map(ChangeGroup.of), [.added, .deleted, .renamed, .modified])
     }
 
+    func testFailureTitle() {
+        XCTAssertEqual(WorktreeStatus.failureTitle("Exited 1"), "Session ended with exit code 1")
+        XCTAssertNil(WorktreeStatus.failureTitle("Exited 0"))
+        XCTAssertEqual(WorktreeStatus.failureTitle("Exited signal"), "Session ended by a signal")
+        XCTAssertEqual(WorktreeStatus.failureTitle("Launch failed: x"), "Terminal failed to start")
+        XCTAssertNil(WorktreeStatus.failureTitle("Shell"))
+    }
+
     func testStatusRollup() {
         XCTAssertEqual(WorktreeStatus.rollup([.running, .failed, .awaitingInput]), .failed)
         XCTAssertEqual(WorktreeStatus.rollup([]), .idle)

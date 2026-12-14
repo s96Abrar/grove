@@ -618,6 +618,8 @@ struct SessionTabs: View {
     func paneView(_ record: PaneRecord) -> some View {
         TerminalPane(session: model.session(record), path: path, onClose: (active?.panes.count ?? 0) > 1 ? {
             if let active { model.snapshotFocus(); model.pendingClose = Workspace.CloseRequest(path: path, tab: active.id, pane: record.id) }
+        } : nil, onRetry: active?.scriptID != nil ? {
+            if let active { Task { await model.restartScript(active) } }
         } : nil)
     }
 }
@@ -681,30 +683,65 @@ struct TerminalPane: View {
     @ObservedObject var session: Session
     let path: String
     var onClose: (() -> Void)? = nil
+    /// Set for script tabs: reruns the saved command from the failure banner.
+    var onRetry: (() -> Void)? = nil
     private var isFocused: Bool { model.focusedPaneID == session.id }
+    private var barColor: Color { status == .failed ? GroveColor.error : isFocused ? GroveColor.primary : .clear }
+    private var stateColor: Color {
+        switch status {
+        case .running: return GroveColor.success
+        case .failed: return GroveColor.error
+        default: return GroveColor.onSurfaceVariant
+        }
+    }
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Image(systemName: status.symbol)
                     .foregroundStyle(status.color)
                     .accessibilityLabel(status.accessibilityLabel)
-                Text(session.title).lineLimit(1)
+                Text(session.title).font(.groveMonoSm).lineLimit(1)
+                    .foregroundStyle(isFocused ? GroveColor.onPrimaryContainer : GroveColor.onSurface)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(isFocused ? GroveColor.primaryContainer : GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
                 Spacer()
-                Text(session.state).foregroundStyle(.secondary)
+                Text(session.state).font(.groveMonoSm).foregroundStyle(stateColor)
                 Button("⌃C") { session.interrupt() }.buttonStyle(.plain).help("Send interrupt")
                 if let onClose {
                     Button(action: onClose) { Image(systemName: "xmark") }
                         .buttonStyle(.plain).help("Close split").accessibilityLabel("Close split")
                 }
-            }.font(.system(size: 10)).padding(8)
+            }.font(.system(size: 10)).padding(.horizontal, 8).padding(.vertical, 4).frame(height: 28)
+            GroveDivider()
+            if let title = WorktreeStatus.failureTitle(session.state) { failureBanner(title) }
             EmbeddedTerminal(session: session, path: path, fontName: model.fontName, fontSize: model.fontSize, persistent: model.usePersistentTerminals, background: theme.terminalBackground, steadyCursor: theme.steadyCursor)
         }
-        .overlay(
-            RoundedRectangle(cornerRadius: 0)
-                .strokeBorder(isFocused ? theme.accent : Color.clear, lineWidth: 1)
-        )
+        .overlay(alignment: .top) { Rectangle().fill(barColor).frame(height: 2) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(isFocused ? "Focused terminal: \(session.title)" : "Terminal: \(session.title)")
+    }
+    private func failureBanner(_ title: String) -> some View {
+        let detail = session.state.hasPrefix("Launch failed")
+            ? ErrorExplainer.explain(String(session.state.dropFirst("Launch failed: ".count)))
+            : "The terminal process exited. Its output stays below."
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "xmark.octagon.fill").font(.system(size: 18)).foregroundStyle(GroveColor.error)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.groveTitleSm).foregroundStyle(GroveColor.onErrorContainer)
+                Text(detail).font(.groveBodySm).foregroundStyle(GroveColor.onErrorContainer)
+                HStack(spacing: 8) {
+                    if let onRetry { Button("Restart script", action: onRetry).buttonStyle(.borderedProminent).tint(GroveColor.primary).foregroundStyle(GroveColor.onPrimary) }
+                    Button("New terminal tab") { model.addTab() }.buttonStyle(.bordered)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(GroveColor.errorContainer, in: RoundedRectangle(cornerRadius: GroveRadius.lg))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.lg).strokeBorder(GroveColor.error.opacity(0.4), lineWidth: 1))
+        .padding(12)
+        .accessibilityElement(children: .contain)
+        .onAppear { AccessibilityNotification.Announcement(title).post() }
     }
     private var status: WorktreeStatus { session.awaitingInput ? .awaitingInput : WorktreeStatus.parse(session.state) }
 }
