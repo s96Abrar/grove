@@ -102,77 +102,127 @@ struct SidebarView: View {
         AppTheme.resolved(tier: profile.effectiveTier, animationsEnabled: profile.animationsEnabled,
                           scheme: colorScheme, reduceTransparency: reduceTransparency, reduceMotion: reduceMotion)
     }
+    private func visibleMatches(_ root: String) -> [Worktree] {
+        model.visibleTrees(root).filter { search.isEmpty || $0.branch.localizedCaseInsensitiveContains(search) }
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Image(systemName: "leaf.fill").foregroundStyle(GroveColor.primary).font(.title2)
-                Text("grove").font(.system(size: 25, weight: .semibold, design: .rounded))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Grove").font(.groveTitleSm)
                 Spacer()
-                Text("LOCAL").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
-            }.padding(.top, 24)
-            Text("A little space for big ideas.").font(.caption).foregroundStyle(.secondary)
-            TextField("Find a worktree…", text: $search).textFieldStyle(.roundedBorder).accessibilityLabel("Search worktrees")
-            HStack { Text("REPOSITORIES").font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary); Spacer(); Button { model.open() } label: { Image(systemName: "plus").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("Add repository").help("Add repository") }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(model.roots, id: \.self) { root in
-                        DisclosureGroup(isExpanded: Binding(
-                            get: { search.isEmpty ? model.saved.collapsedRoots?.contains(root) != true : !searchCollapsedRoots.contains(root) },
-                            set: { expanded in
-                                if search.isEmpty {
-                                    var collapsed = model.saved.collapsedRoots ?? []
-                                    if expanded { collapsed.remove(root) } else { collapsed.insert(root) }
-                                    model.saved.collapsedRoots = collapsed; model.save()
-                                } else {
-                                    if expanded { searchCollapsedRoots.remove(root) } else { searchCollapsedRoots.insert(root) }
-                                }
-                            }
-                        )) {
-                            ForEach(model.visibleTrees(root).filter { search.isEmpty || $0.branch.localizedCaseInsensitiveContains(search) }) { tree in
-                                WorktreeRow(tree: tree, isSelected: model.selected == tree)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { model.select(tree) }
-                                    .contextMenu {
-                                        Button(model.saved.pinned.contains(tree.path) ? "Unpin" : "Pin") { model.pin(tree) }
-                                        Button(model.saved.archived.contains(tree.path) ? "Unarchive" : "Archive") { model.archive(tree) }
-                                        if model.notifyAwaitingInput {
-                                            Button(model.isMuted(tree) ? "Unmute Notifications" : "Mute Notifications") { model.toggleMute(tree) }
-                                        }
-                                        if let link = model.pullRequests[tree.path]?.url, link.hasPrefix("https://"), let url = URL(string: link) {
-                                            Button("Open Pull Request") { NSWorkspace.shared.open(url) }
-                                        }
-                                        Button("Rename branch…") { renamedBranch = tree.branch; model.requestRename(tree) }
-                                        Button("Remove worktree…", role: .destructive) { model.requestRemove(tree) }.disabled(tree.path == root || model.isFolder(root))
-                                        Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: tree.path) }
+                Button { model.snapshotFocus(); model.showCreateSheet = true } label: {
+                    Image(systemName: "plus").frame(width: 28, height: 28).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(model.selected == nil || model.busy)
+                    .help("New worktree").accessibilityLabel("New worktree")
+            }.padding(.leading, 78).padding(.trailing, 16).frame(height: GroveMetrics.headerHeight)
+            GroveDivider()
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Find a worktree…", text: $search).textFieldStyle(.roundedBorder).font(.groveBodySm).accessibilityLabel("Search worktrees")
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(model.roots, id: \.self) { root in
+                            DisclosureGroup(isExpanded: Binding(
+                                get: { search.isEmpty ? model.saved.collapsedRoots?.contains(root) != true : !searchCollapsedRoots.contains(root) },
+                                set: { expanded in
+                                    if search.isEmpty {
+                                        var collapsed = model.saved.collapsedRoots ?? []
+                                        if expanded { collapsed.remove(root) } else { collapsed.insert(root) }
+                                        model.saved.collapsedRoots = collapsed; model.save()
+                                    } else {
+                                        if expanded { searchCollapsedRoots.remove(root) } else { searchCollapsedRoots.insert(root) }
                                     }
-                            }
-                        } label: {
-                            Label(URL(fileURLWithPath: root).lastPathComponent, systemImage: "folder")
-                                .font(.system(size: 13, weight: .semibold))
+                                }
+                            )) {
+                                ForEach(visibleMatches(root)) { tree in
+                                    WorktreeRow(tree: tree, isSelected: model.selected == tree)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { model.select(tree) }
+                                        .contextMenu {
+                                            Button(model.saved.pinned.contains(tree.path) ? "Unpin" : "Pin") { model.pin(tree) }
+                                            Button(model.saved.archived.contains(tree.path) ? "Unarchive" : "Archive") { model.archive(tree) }
+                                            if model.notifyAwaitingInput {
+                                                Button(model.isMuted(tree) ? "Unmute Notifications" : "Mute Notifications") { model.toggleMute(tree) }
+                                            }
+                                            if let link = model.pullRequests[tree.path]?.url, link.hasPrefix("https://"), let url = URL(string: link) {
+                                                Button("Open Pull Request") { NSWorkspace.shared.open(url) }
+                                            }
+                                            Button("Rename branch…") { renamedBranch = tree.branch; model.requestRename(tree) }
+                                            Button("Remove worktree…", role: .destructive) { model.requestRemove(tree) }.disabled(tree.path == root || model.isFolder(root))
+                                            Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: tree.path) }
+                                        }
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(URL(fileURLWithPath: root).lastPathComponent).font(.groveTitleSm).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text("\(model.visibleTrees(root).count)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                                }
                                 .contextMenu {
                                     Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: root) }
                                     Button("Remove from Grove…", role: .destructive) { model.requestRemoveRoot(root) }
                                 }
+                            }
                         }
-                    }
-                    if !search.isEmpty && !model.roots.contains(where: { root in model.visibleTrees(root).contains { $0.branch.localizedCaseInsensitiveContains(search) } }) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("No worktrees match “\(search)”.").font(.caption).foregroundStyle(.secondary)
-                            Button("Clear search") { search = "" }.controlSize(.small)
+                        if !search.isEmpty && !model.roots.contains(where: { !visibleMatches($0).isEmpty }) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("No worktrees match “\(search)”.").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant)
+                                Button("Clear search") { search = "" }.controlSize(.small)
+                            }
                         }
                     }
                 }
-            }
-            Spacer(minLength: 0)
-            Button { model.snapshotFocus(); model.showCreateSheet = true } label: { Label("New worktree", systemImage: "plus").frame(maxWidth: .infinity).padding(7) }
-                .buttonStyle(.bordered).disabled(model.selected == nil || model.busy)
-            Toggle("Show archived", isOn: $model.showArchived).font(.caption)
-            PerformancePill(profile: profile)
-            Button("Command palette  ⌘K") { model.snapshotFocus(); model.palette = true }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
-        }.padding(20).frame(width: 245)
+            }.padding(8).frame(maxHeight: .infinity)
+            GroveDivider()
+            VStack(alignment: .leading, spacing: 4) {
+                SidebarFooterRow(title: "New worktree", symbol: "plus.circle", key: "⌘N") { model.snapshotFocus(); model.showCreateSheet = true }
+                    .disabled(model.selected == nil || model.busy)
+                SidebarFooterRow(title: "Add repository", symbol: "folder.badge.plus", key: "⌘O") { model.open() }
+                Toggle("Show archived", isOn: $model.showArchived).font(.groveLabelSm).padding(.horizontal, 8)
+                PerformancePill(profile: profile).padding(.horizontal, 8)
+                Button("Command palette  ⌘K") { model.snapshotFocus(); model.palette = true }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
+            }.padding(8)
+        }.frame(width: GroveMetrics.sidebarWidth)
             .background(theme.material.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.sidebarBackground))
             .environment(\.appTheme, theme)
             .onChange(of: search) { _, _ in searchCollapsedRoots.removeAll() }
+    }
+}
+
+/// One-pixel separator in the design's outline colour.
+struct GroveDivider: View {
+    var vertical = false
+    var body: some View {
+        Rectangle().fill(GroveColor.outlineVariant)
+            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+    }
+}
+
+/// Keyboard-shortcut chip. Set `onSurface` where it sits on a surface fill.
+struct KeyChip: View {
+    let text: String
+    var onSurface = false
+    var body: some View {
+        Text(text).font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(onSurface ? GroveColor.surface : GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
+            .accessibilityHidden(true)
+    }
+}
+
+struct SidebarFooterRow: View {
+    let title: String
+    let symbol: String
+    let key: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).frame(width: 16)
+                Text(title).font(.groveLabelMd)
+                Spacer()
+                KeyChip(text: key)
+            }.padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }
 
@@ -216,7 +266,7 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 0) {
             SidebarView(renamedBranch: $renamedBranch)
-            Divider()
+            GroveDivider(vertical: true)
             VStack(spacing: 0) {
                 if let tree = model.selected {
                     HStack(spacing: 12) {
@@ -481,27 +531,37 @@ struct WorktreeRow: View {
         let status = model.stableStatus(for: tree.path)
         let summary = model.diffStats[tree.path]
         let compact = model.compactSidebar
+        let quiet = status == .idle || status == .ended
         HStack(spacing: 6) {
             Image(systemName: status.symbol)
                 .foregroundStyle(status.color)
-                .font(.system(size: compact ? 9 : 10))
+                .font(.system(size: 9))
                 .accessibilityLabel(status.accessibilityLabel)
             Text(tree.branch)
-                .font(.system(size: compact ? 11 : 12, design: .monospaced))
-                .lineLimit(1)
+                .font(.groveMonoSm)
+                .foregroundStyle(isSelected ? GroveColor.onPrimaryContainer : quiet ? GroveColor.onSurfaceVariant : GroveColor.onSurface)
+                .lineLimit(1).truncationMode(.middle)
             if let summary, summary.dirty {
                 Text(compact || !summary.hasLineCounts ? "•" : "+\(summary.additions) −\(summary.deletions)")
                     .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(GroveColor.onSurfaceVariant)
             }
-            Spacer()
+            Spacer(minLength: 0)
+            if status == .awaitingInput { chip("?", GroveColor.attentionContainer, GroveColor.onAttentionContainer) }
+            if status == .failed { chip("err", GroveColor.errorContainer, GroveColor.onErrorContainer) }
             if let pr = pullRequest { PullRequestBadge(summary: pr) }
             if model.saved.pinned.contains(tree.path) { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(GroveColor.primary) }
         }
-        .padding(compact ? 4 : 10)
-        .background(isSelected ? GroveColor.primary.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+        .padding(.horizontal, 8).padding(.vertical, compact ? 4 : 8)
+        .background(isSelected ? GroveColor.primaryContainer : Color.clear, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.sm).strokeBorder(isSelected ? GroveColor.primary.opacity(0.4) : Color.clear, lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Worktree \(tree.branch), \(status.accessibilityLabel)\(summary?.dirty == true ? ", uncommitted changes" : "")\(pullRequest.map { ", " + $0.summary } ?? "")")
+    }
+    private func chip(_ text: String, _ fill: Color, _ ink: Color) -> some View {
+        Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(ink)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(fill, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
     }
     private var pullRequest: PullRequestSummary? {
         model.githubEnabled && model.showPullRequestStatus ? model.pullRequests[tree.path] : nil
