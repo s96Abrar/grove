@@ -3,6 +3,7 @@
 //! macOS Swift code.
 pub mod agent_prompt;
 pub mod attention;
+pub mod changes;
 pub mod deeplink;
 pub mod diff;
 pub mod files;

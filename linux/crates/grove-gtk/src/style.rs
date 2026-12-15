@@ -171,6 +171,38 @@ checkbutton check:checked, checkbutton radio:checked { background-color: @grove_
 .grove-notice { background-color: @grove_surface_high; border-top: 1px solid @grove_outline_variant; padding: 4px 12px; font-size: 12px; }
 .grove-notice.persistent { color: @grove_on_surface_variant; }
 
+/* Changes view: a 288 px file list beside the diff; each file is a card of rows. */
+.grove-changes-header { padding: 6px 16px; min-height: 32px; }
+.grove-changes-empty { padding: 16px; }
+.grove-changes-list { background-color: @grove_surface_container; }
+.grove-changes-side-header { padding: 12px 16px; }
+.grove-changes-list list { background: none; padding: 8px 0; }
+.grove-changes-list list > row { border-radius: 4px; padding: 3px 8px; margin: 0 8px; min-height: 0; }
+.grove-changes-list list > row:selected { background-color: @grove_primary_container; color: @grove_on_primary_container; }
+.grove-changes-list list > row:selected .grove-quiet { color: @grove_on_primary_container; }
+.grove-changes-list list > row.grove-group { padding-top: 12px; }
+.grove-changes-list list > row.grove-group:first-child { padding-top: 2px; }
+listview.grove-diff { background-color: @grove_surface; padding-bottom: 16px; }
+listview.grove-diff > row { padding: 0; margin: 0; min-height: 0; background: none; }
+listview.grove-diff > row:hover, listview.grove-diff > row:selected, listview.grove-diff > row:focus { background: none; outline: none; }
+.grove-diff-row { margin: 0 16px; border-left: 1px solid @grove_outline_variant; border-right: 1px solid @grove_outline_variant; background-color: @grove_surface_container; }
+.grove-diff-row.file { margin-top: 16px; border-top: 1px solid @grove_outline_variant; border-radius: 10px 10px 0 0; background-color: @grove_surface_high; }
+.grove-diff-row.last { border-bottom: 1px solid @grove_outline_variant; border-radius: 0 0 10px 10px; }
+.grove-diff-row.file.last, .grove-diff-row.file.collapsed { border-radius: 10px; border-bottom: 1px solid @grove_outline_variant; }
+button.grove-diff-file { border-radius: inherit; padding: 8px 12px; min-height: 0; }
+button.grove-diff-file:hover { background-color: alpha(@grove_on_surface, 0.05); }
+.grove-diff-line { font-family: monospace; font-size: 12.5px; padding-right: 8px; }
+.grove-diff-number { font-family: monospace; font-size: 11.5px; color: @grove_on_surface_variant; padding: 0 4px; }
+.grove-diff-cell { border-left: 2px solid transparent; }
+.grove-diff-cell.addition { background-color: @grove_diff_add; color: @grove_on_diff_add; border-left-color: @grove_success; }
+.grove-diff-cell.deletion { background-color: @grove_diff_del; color: @grove_on_diff_del; border-left-color: @grove_error; }
+.grove-diff-cell.addition .grove-diff-number, .grove-diff-cell.deletion .grove-diff-number { color: inherit; opacity: 0.7; }
+.grove-diff-cell.empty { background-color: alpha(@grove_on_surface, 0.03); }
+.grove-diff-cell.new { border-right: none; box-shadow: inset 1px 0 @grove_outline_variant; }
+.grove-diff-bar { background-color: @grove_surface_high; color: @grove_on_surface_variant; padding: 4px 8px; }
+.grove-diff-meta, .grove-diff-note { color: @grove_on_surface_variant; padding: 6px 12px; }
+.grove-flag { font-size: 8px; font-weight: 700; }
+
 "#;
 
 #[cfg(test)]
