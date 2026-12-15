@@ -225,11 +225,10 @@ impl Pane {
     pub fn apply_look(&self, look: &Look) {
         self.terminal.set_font(Some(&gtk::pango::FontDescription::from_string(&look.font)));
         self.terminal.set_font_scale(look.scale);
-        let (background, foreground) = if look.light {
-            (gtk::gdk::RGBA::new(0.98, 0.98, 0.97, 1.0), gtk::gdk::RGBA::new(0.12, 0.13, 0.12, 1.0))
-        } else {
-            (gtk::gdk::RGBA::new(0.055, 0.065, 0.06, 1.0), gtk::gdk::RGBA::new(0.85, 0.87, 0.85, 1.0))
-        };
+        // The main surface of the palette; text a step softer than the chrome in the dark theme.
+        let parse = |hex: &str| gtk::gdk::RGBA::parse(hex).unwrap_or(gtk::gdk::RGBA::BLACK);
+        let background = parse(crate::style::token("grove_surface", look.light));
+        let foreground = if look.light { parse(crate::style::token("grove_on_surface", true)) } else { gtk::gdk::RGBA::new(0.85, 0.87, 0.85, 1.0) };
         self.terminal.set_colors(Some(&foreground), Some(&background), &[]);
     }
 

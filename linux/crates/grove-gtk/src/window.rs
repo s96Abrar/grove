@@ -27,9 +27,14 @@ pub struct Notebook {
 
 struct RowWidgets {
     item: gtk::ListBoxRow,
+    /// Status mark (worktrees) or disclosure arrow (repositories).
+    mark: gtk::Label,
+    chevron: gtk::Image,
     title: gtk::Label,
     detail: gtk::Label,
+    chip: gtk::Label,
     badge: gtk::Label,
+    count: gtk::Label,
     pin: gtk::Image,
 }
 
@@ -168,24 +173,37 @@ impl Window {
         header.pack_end(&icon_button("system-search-symbolic", "win.palette", "Command palette (Ctrl+Shift+P)", "Command palette"));
         window.set_titlebar(Some(&header));
 
-        // Sidebar: search, repositories and worktrees, "Show archived".
+        // Sidebar: search, repositories and worktrees, then New worktree and Add repository.
         let search = gtk::SearchEntry::builder().placeholder_text("Find a worktree…").margin_start(8).margin_end(8).margin_top(8).build();
         search.update_property(&[gtk::accessible::Property::Label("Search worktrees")]);
         search.connect_search_changed(|entry| {
             let _ = entry.activate_action("win.sidebar-search", Some(&entry.text().to_string().to_variant()));
         });
-        let sidebar = gtk::ListBox::new();
-        sidebar.add_css_class("navigation-sidebar");
+        let sidebar = gtk::ListBox::builder().margin_start(8).margin_end(8).margin_bottom(8).build();
         sidebar.update_property(&[gtk::accessible::Property::Label("Repositories and worktrees")]);
         let sidebar_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&sidebar).build();
         let archived = gtk::CheckButton::with_label("Show archived");
         archived.set_action_name(Some("win.show-archived"));
-        archived.set_margin_start(12);
-        archived.set_margin_bottom(8);
-        let side = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        archived.set_margin_start(8);
+        let footer = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        footer.add_css_class("grove-sidebar-footer");
+        footer.append(&footer_row(
+            "New worktree",
+            "list-add-symbolic",
+            "Ctrl+Shift+N",
+            "win.new-worktree",
+            "Create a branch with its own checkout (Ctrl+Shift+N)",
+        ));
+        let add = footer_row("Add repository", "folder-new-symbolic", "Ctrl+Shift+O", "win.add-repository", "Add a repository or folder (Ctrl+Shift+O)");
+        add.update_property(&[gtk::accessible::Property::Label("Add repository or folder")]);
+        footer.append(&add);
+        footer.append(&archived);
+        let side = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        side.add_css_class("grove-sidebar");
+        side.set_size_request(crate::style::SIDEBAR_WIDTH, -1);
         side.append(&search);
         side.append(&sidebar_scroll);
-        side.append(&archived);
+        side.append(&footer);
 
         // Heading and toolbar of the selected worktree.
         let branch = gtk::Label::builder().xalign(0.0).build();
@@ -306,7 +324,8 @@ impl Window {
         let notice = gtk::Label::builder().xalign(0.0).wrap(true).hexpand(true).build();
         let dismiss = icon_button("window-close-symbolic", "win.dismiss-notice", "Dismiss", "Dismiss notice");
         dismiss.set_has_frame(false);
-        let notice_bar = gtk::Box::builder().spacing(8).margin_start(12).margin_end(12).margin_top(4).margin_bottom(4).visible(false).build();
+        let notice_bar = gtk::Box::builder().spacing(8).visible(false).build();
+        notice_bar.add_css_class("grove-notice");
         notice_bar.append(&notice);
         notice_bar.append(&dismiss);
         let spinner = gtk::Spinner::new();
@@ -318,10 +337,12 @@ impl Window {
         progress_bar.append(&spinner);
         progress_bar.append(&progress);
         progress_bar.append(&cancel);
-        let persistent_notice =
-            gtk::Label::builder().visible(false).xalign(0.0).wrap(true).margin_start(12).margin_end(12).margin_top(4).margin_bottom(4).build();
-        persistent_notice.add_css_class("warning");
+        // Neutral, not orange: orange means only "waiting for input".
+        let persistent_notice = gtk::Label::builder().visible(false).xalign(0.0).wrap(true).build();
+        persistent_notice.add_css_class("grove-notice");
+        persistent_notice.add_css_class("persistent");
         let main = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        main.add_css_class("grove-main");
         main.append(&heading);
         main.append(&find_bar);
         main.append(&content);
@@ -333,11 +354,12 @@ impl Window {
             .orientation(gtk::Orientation::Horizontal)
             .start_child(&side)
             .end_child(&main)
-            .position(260)
+            .position(crate::style::SIDEBAR_WIDTH)
             .shrink_start_child(false)
             .resize_start_child(false)
             .shrink_end_child(false)
             .build();
+        window.add_css_class("grove-window");
         window.set_child(Some(&paned));
 
         let this = Rc::new(Window {
@@ -567,12 +589,38 @@ impl Window {
             let (stored, widgets) = &mut rows[index];
             if stored != row {
                 widgets.title.set_markup(&row.markup());
+                set_class(&widgets.title, "quiet", row.quiet());
+                if let Some((symbol, class)) = row.mark() {
+                    widgets.mark.set_label(symbol);
+                    replace_classes(&widgets.mark, &[class], "status-");
+                }
+                if let SidebarRow::Heading { collapsed, .. } = row {
+                    widgets.chevron.set_icon_name(Some(if *collapsed { "pan-end-symbolic" } else { "pan-down-symbolic" }));
+                }
                 let detail = row.detail();
                 widgets.detail.set_label(&detail);
                 widgets.detail.set_visible(!detail.is_empty());
-                let badge = row.badge_markup();
-                widgets.badge.set_markup(&badge);
-                widgets.badge.set_visible(!badge.is_empty());
+                match row.chip() {
+                    Some((text, class)) => {
+                        widgets.chip.set_label(text);
+                        replace_classes(&widgets.chip, &[class], "");
+                        widgets.chip.add_css_class("grove-chip");
+                        widgets.chip.set_visible(true);
+                    }
+                    None => widgets.chip.set_visible(false),
+                }
+                match row.badge() {
+                    Some((text, tone)) => {
+                        widgets.badge.set_label(&text);
+                        replace_classes(&widgets.badge, &[tone], "tone-");
+                        widgets.badge.set_visible(true);
+                    }
+                    None => widgets.badge.set_visible(false),
+                }
+                if let Some(count) = row.count() {
+                    widgets.count.set_label(&count.to_string());
+                }
+                set_class(&widgets.item, "compact", matches!(row, SidebarRow::Worktree { compact: true, .. }));
                 widgets.pin.set_visible(row.pinned());
                 widgets.item.set_tooltip_text(Some(&row.tooltip()));
                 widgets.item.update_property(&[gtk::accessible::Property::Label(&row.accessible_label())]);
@@ -657,33 +705,100 @@ impl Window {
 }
 
 fn row_widgets(row: &SidebarRow) -> RowWidgets {
-    let title = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+    let mark = gtk::Label::builder().visible(matches!(row, SidebarRow::Worktree { .. })).build();
+    mark.add_css_class("grove-mark");
+    let chevron = gtk::Image::builder().pixel_size(12).visible(matches!(row, SidebarRow::Heading { .. })).build();
+    chevron.add_css_class("grove-quiet");
+    let title = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
     let detail = gtk::Label::builder().visible(false).build();
-    detail.add_css_class("dim-label");
-    detail.add_css_class("monospace");
+    detail.add_css_class("grove-detail");
+    let spacer = gtk::Box::builder().hexpand(true).build();
+    let chip = gtk::Label::builder().visible(false).build();
     let badge = gtk::Label::builder().visible(false).build();
+    badge.add_css_class("grove-mono-sm");
+    let count = gtk::Label::builder().visible(matches!(row, SidebarRow::Heading { .. })).build();
+    count.add_css_class("grove-mono-sm");
+    count.add_css_class("grove-quiet");
     let pin = gtk::Image::from_icon_name("view-pin-symbolic");
+    pin.add_css_class("grove-pin");
+    pin.set_pixel_size(12);
     pin.set_visible(false);
     pin.set_tooltip_text(Some("Pinned"));
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    content.set_margin_start(if matches!(row, SidebarRow::Worktree { .. }) { 12 } else { 0 });
-    content.append(&title);
-    content.append(&detail);
-    content.append(&badge);
-    content.append(&pin);
+    for widget in [
+        mark.upcast_ref::<gtk::Widget>(),
+        chevron.upcast_ref(),
+        title.upcast_ref(),
+        detail.upcast_ref(),
+        spacer.upcast_ref(),
+        chip.upcast_ref(),
+        badge.upcast_ref(),
+        count.upcast_ref(),
+        pin.upcast_ref(),
+    ] {
+        content.append(widget);
+    }
     let item = gtk::ListBoxRow::builder().child(&content).build();
     match row {
         SidebarRow::Heading { .. } => {
+            title.add_css_class("grove-title");
+            title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            item.add_css_class("grove-heading");
             item.set_selectable(false);
             item.set_activatable(true);
         }
         SidebarRow::Empty { .. } => {
+            title.add_css_class("grove-quiet");
+            title.add_css_class("grove-body-sm");
+            title.set_wrap(true);
+            title.set_ellipsize(gtk::pango::EllipsizeMode::None);
             item.set_selectable(false);
             item.set_activatable(false);
         }
-        SidebarRow::Worktree { .. } => {}
+        SidebarRow::Worktree { .. } => title.add_css_class("grove-branch"),
     }
-    RowWidgets { item, title, detail, badge, pin }
+    RowWidgets { item, mark, chevron, title, detail, chip, badge, count, pin }
+}
+
+/// Adds or removes one CSS class.
+pub fn set_class(widget: &impl IsA<gtk::Widget>, class: &str, on: bool) {
+    if on {
+        widget.add_css_class(class);
+    } else {
+        widget.remove_css_class(class);
+    }
+}
+
+/// Removes the classes that start with `prefix` (every class when it is empty, except Grove's own), then adds `classes`.
+pub fn replace_classes(widget: &impl IsA<gtk::Widget>, classes: &[&str], prefix: &str) {
+    for class in widget.css_classes() {
+        let keep = if prefix.is_empty() { class.starts_with("grove-") } else { !class.starts_with(prefix) };
+        if !keep {
+            widget.remove_css_class(&class);
+        }
+    }
+    for class in classes {
+        widget.add_css_class(class);
+    }
+}
+
+/// A sidebar footer action: icon, label and its shortcut in a key chip.
+fn footer_row(label: &str, icon: &str, keys: &str, action: &str, tooltip: &str) -> gtk::Button {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    content.append(&gtk::Image::from_icon_name(icon));
+    content.append(&gtk::Label::builder().label(label).xalign(0.0).hexpand(true).build());
+    content.append(&key_chip(keys));
+    let button = gtk::Button::builder().child(&content).action_name(action).tooltip_text(tooltip).build();
+    button.add_css_class("grove-footer-row");
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button
+}
+
+/// A keyboard shortcut in a quiet monospace chip.
+pub fn key_chip(keys: &str) -> gtk::Label {
+    let chip = gtk::Label::new(Some(keys));
+    chip.add_css_class("grove-keychip");
+    chip
 }
 
 fn tab_label(path: &str, tab: &TabView) -> (gtk::Box, gtk::Label) {

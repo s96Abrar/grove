@@ -7,11 +7,11 @@ use crate::status::WorktreeStatus;
 use crate::workspace::Workspace;
 use std::path::Path;
 
-/// A pull request badge: symbol, colour, number and the sentence for tooltips.
+/// A pull request badge: symbol, tone (a CSS class), number and the sentence for tooltips.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Badge {
     pub symbol: &'static str,
-    pub colour: &'static str,
+    pub tone: &'static str,
     pub number: i64,
     pub summary: String,
 }
@@ -23,6 +23,8 @@ pub enum SidebarRow {
         root: String,
         name: String,
         collapsed: bool,
+        /// Worktrees listed under it (archived ones only while shown), whatever the search.
+        count: usize,
     },
     Worktree {
         path: String,
@@ -37,9 +39,7 @@ pub enum SidebarRow {
         compact: bool,
     },
     /// "No worktrees match …" while searching.
-    Empty {
-        text: String,
-    },
+    Empty { text: String },
 }
 
 impl SidebarRow {
@@ -52,17 +52,48 @@ impl SidebarRow {
         }
     }
 
-    /// Pango markup: a coloured status mark, then the branch (or the repository name).
+    /// Pango markup of the row's name: the repository, the branch (italic when archived) or the message.
     pub fn markup(&self) -> String {
         match self {
-            SidebarRow::Heading { name, collapsed, .. } => format!("{} <b>{}</b>", if *collapsed { "▸" } else { "▾" }, escape(name)),
-            SidebarRow::Worktree { branch, status, archived, compact, .. } => {
-                let (mark, colour) = status_mark(*status);
-                let name = if *archived { format!("<i>{}</i>", escape(branch)) } else { escape(branch) };
-                let size = if *compact { "small" } else { "medium" };
-                format!("<span size=\"{size}\"><span foreground=\"{colour}\">{mark}</span> {name}</span>")
+            SidebarRow::Heading { name, .. } => escape(name),
+            SidebarRow::Worktree { branch, archived, .. } => {
+                if *archived {
+                    format!("<i>{}</i>", escape(branch))
+                } else {
+                    escape(branch)
+                }
             }
-            SidebarRow::Empty { text } => format!("<i>{}</i>", escape(text)),
+            SidebarRow::Empty { text } => escape(text),
+        }
+    }
+
+    /// The status mark before a branch and its CSS class (colour), or None for other rows.
+    pub fn mark(&self) -> Option<(&'static str, &'static str)> {
+        match self {
+            SidebarRow::Worktree { status, .. } => Some((status.symbol(), status.css_class())),
+            _ => None,
+        }
+    }
+
+    /// The chip after a branch: "?" while waiting for input, "err" after a failure (the Mac's sidebar chips).
+    pub fn chip(&self) -> Option<(&'static str, &'static str)> {
+        match self {
+            SidebarRow::Worktree { status: WorktreeStatus::AwaitingInput, .. } => Some(("?", "attention")),
+            SidebarRow::Worktree { status: WorktreeStatus::Failed, .. } => Some(("err", "error")),
+            _ => None,
+        }
+    }
+
+    /// Idle and ended worktrees are drawn in the quieter colour.
+    pub fn quiet(&self) -> bool {
+        matches!(self, SidebarRow::Worktree { status: WorktreeStatus::Idle | WorktreeStatus::Ended, selected: false, .. })
+    }
+
+    /// The number shown beside a repository heading.
+    pub fn count(&self) -> Option<usize> {
+        match self {
+            SidebarRow::Heading { count, .. } => Some(*count),
+            _ => None,
         }
     }
 
@@ -80,13 +111,11 @@ impl SidebarRow {
         }
     }
 
-    /// Markup for the pull request badge, or "" without one.
-    pub fn badge_markup(&self) -> String {
+    /// The pull request badge text and its tone (a CSS class), or None without one.
+    pub fn badge(&self) -> Option<(String, &'static str)> {
         match self {
-            SidebarRow::Worktree { badge: Some(badge), .. } => {
-                format!("<span foreground=\"{}\" size=\"small\">{} #{}</span>", badge.colour, badge.symbol, badge.number)
-            }
-            _ => String::new(),
+            SidebarRow::Worktree { badge: Some(badge), .. } => Some((format!("{} #{}", badge.symbol, badge.number), badge.tone)),
+            _ => None,
         }
     }
 
@@ -148,18 +177,6 @@ pub fn same_rows(current: &[SidebarRow], desired: &[SidebarRow]) -> bool {
     current.len() == desired.len() && current.iter().zip(desired).all(|(a, b)| a.key() == b.key())
 }
 
-fn status_mark(status: WorktreeStatus) -> (&'static str, &'static str) {
-    match status {
-        WorktreeStatus::AwaitingInput => ("?", "#f0a030"),
-        WorktreeStatus::Failed => ("!", "#f06060"),
-        WorktreeStatus::Completed => ("✓", "#7bd88f"),
-        WorktreeStatus::Running => ("▶", "#b5e48c"),
-        WorktreeStatus::Idle => ("•", "#888888"),
-        WorktreeStatus::Ended => ("◦", "#888888"),
-        WorktreeStatus::Starting => ("◌", "#888888"),
-    }
-}
-
 pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
@@ -217,8 +234,9 @@ impl WindowState {
             let name = Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.clone());
             // While searching, every repository is expanded so matches are visible.
             let collapsed = search.is_empty() && workspace.is_collapsed(root);
-            sidebar.push(SidebarRow::Heading { root: root.clone(), name, collapsed });
-            for tree in workspace.visible_trees(root) {
+            let trees = workspace.visible_trees(root);
+            sidebar.push(SidebarRow::Heading { root: root.clone(), name, collapsed, count: trees.len() });
+            for tree in trees {
                 if !search.is_empty() && !tree.branch.to_lowercase().contains(&search) {
                     continue;
                 }
@@ -229,7 +247,7 @@ impl WindowState {
                 let selected = workspace.selected.as_ref().is_some_and(|current| current.path == tree.path);
                 let badge = options.pull_requests.then(|| workspace.pull_requests.get(&tree.path)).flatten().map(|summary| Badge {
                     symbol: summary.symbol(),
-                    colour: summary.colour(),
+                    tone: summary.tone(),
                     number: summary.number,
                     summary: summary.summary(),
                 });
@@ -354,6 +372,8 @@ mod tests {
         let row = tree_row("a<b");
         assert!(row.markup().contains("a&lt;b"));
         assert_eq!(row.accessible_label(), "a<b, Awaiting input");
+        assert_eq!(row.chip(), Some(("?", "attention")));
+        assert!(!row.quiet());
         let changed = tree_row("other");
         assert!(same_rows(std::slice::from_ref(&row), std::slice::from_ref(&changed)));
         assert!(!same_rows(std::slice::from_ref(&row), &[]));
@@ -362,7 +382,7 @@ mod tests {
     #[test]
     fn details_and_badges_describe_the_worktree() {
         let summary = DiffSummary { dirty: true, additions: 3, deletions: 1, has_line_counts: true };
-        let badge = Badge { symbol: "✓", colour: "#7bd88f", number: 7, summary: "Pull request #7, checks passing.".into() };
+        let badge = Badge { symbol: "✓", tone: "tone-success", number: 7, summary: "Pull request #7, checks passing.".into() };
         let row = SidebarRow::Worktree {
             path: "/r/a".into(),
             branch: "a".into(),
@@ -376,7 +396,9 @@ mod tests {
             compact: false,
         };
         assert_eq!(row.detail(), "+3 −1");
-        assert!(row.badge_markup().contains("#7"));
+        assert_eq!(row.badge(), Some(("✓ #7".to_string(), "tone-success")));
+        assert_eq!(row.mark(), Some(("•", "status-idle")));
+        assert!(row.chip().is_none());
         assert_eq!(row.accessible_label(), "a, Idle, uncommitted changes, Pull request #7, checks passing., pinned");
     }
 }

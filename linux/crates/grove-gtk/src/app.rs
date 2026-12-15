@@ -169,9 +169,7 @@ impl App {
                 _ => settings.reset_property("gtk-application-prefer-dark-theme"),
             }
         }
-        self.css.load_from_string(
-            ".grove-pane-focused { box-shadow: inset 0 0 0 2px #aee082; }\n.grove-pane-header { padding: 2px 8px; font-size: smaller; }\n.grove-pane-header button { min-height: 0; padding: 0 6px; }\n",
-        );
+        self.css.load_from_string(&crate::style::css(self.light_theme()));
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::style_context_add_provider_for_display(&display, &self.css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }

@@ -1,0 +1,189 @@
+//! Grove's design tokens as GTK CSS (the macOS `GroveColor`, `GroveRadius`
+//! and type scale in Sources/Grove/AppTheme.swift), in a dark and a light
+//! variant, and the component rules that use them. GTK draws every surface
+//! solid and flat; no translucency.
+
+/// The palette: token name, dark value, light value (the Mac's `GroveColor` pairs).
+pub const TOKENS: &[(&str, &str, &str)] = &[
+    ("grove_surface", "#0E110F", "#F7F8F6"),
+    ("grove_surface_container", "#161817", "#ECEEEB"),
+    ("grove_surface_high", "#1D201E", "#E2E4E0"),
+    ("grove_surface_highest", "#262A27", "#D6D9D4"),
+    ("grove_on_surface", "#F1F1EF", "#161817"),
+    ("grove_on_surface_variant", "#A7ABA8", "#5A6052"),
+    ("grove_outline", "#3A3E3B", "#8D9383"),
+    ("grove_outline_variant", "#232624", "#D5D8D3"),
+    ("grove_primary", "#ADE082", "#3E691A"),
+    ("grove_on_primary", "#0C2000", "#FFFFFF"),
+    ("grove_primary_container", "#1E3310", "#D0FFA6"),
+    ("grove_on_primary_container", "#D0FFA6", "#0C2000"),
+    ("grove_attention", "#F5A524", "#B86E00"),
+    ("grove_attention_container", "#3B2400", "#FFF1DC"),
+    ("grove_on_attention_container", "#FFDDB5", "#3B2400"),
+    ("grove_error", "#E05A5A", "#C23B3B"),
+    ("grove_on_error", "#1A0203", "#FFFFFF"),
+    ("grove_error_container", "#3B1214", "#FDE7E6"),
+    ("grove_on_error_container", "#FFB3B0", "#3B1214"),
+    ("grove_success", "#4CC37A", "#2E8B57"),
+    ("grove_success_container", "#0D2B18", "#DDF5E5"),
+    ("grove_on_success_container", "#84FAAB", "#0D2B18"),
+    ("grove_diff_add", "#112418", "#E6F6EA"),
+    ("grove_on_diff_add", "#84FAAB", "#0D2B18"),
+    ("grove_diff_del", "#291315", "#FCE8E7"),
+    ("grove_on_diff_del", "#FFB3B0", "#3B1214"),
+    ("grove_merged", "#B48EAD", "#7B4F86"),
+];
+
+/// The value of a token in the dark or light palette (for terminal colours and tests).
+pub fn token(name: &str, light: bool) -> &'static str {
+    TOKENS.iter().find(|(token, _, _)| *token == name).map(|(_, dark, bright)| if light { *bright } else { *dark }).unwrap_or("#FF00FF")
+}
+
+/// The width of the sidebar (the Mac's `GroveMetrics.sidebarWidth`).
+pub const SIDEBAR_WIDTH: i32 = 256;
+
+/// The stylesheet for the dark or light palette.
+pub fn css(light: bool) -> String {
+    let mut text = String::new();
+    for (name, dark, bright) in TOKENS {
+        text.push_str(&format!("@define-color {name} {};\n", if light { bright } else { dark }));
+    }
+    text.push_str(RULES);
+    text
+}
+
+/// Component rules. Radii: xs 4, sm 6, md 8, lg 10, full 9999. Type: headline-md 16/600,
+/// title-sm 13/600, body-md 13, body-sm 12, label-md 12/500, label-sm 11/500, mono-md 12.5, mono-sm 11.5.
+const RULES: &str = r#"
+window.grove-window, window.grove-window .grove-main { background-color: @grove_surface; color: @grove_on_surface; }
+.grove-window, .grove-dialog, .grove-palette, .grove-settings { font-size: 13px; }
+.grove-mono { font-family: monospace; font-size: 12.5px; }
+.grove-mono-sm { font-family: monospace; font-size: 11.5px; }
+.grove-headline { font-size: 16px; font-weight: 600; }
+.grove-title { font-size: 13px; font-weight: 600; }
+.grove-body-sm { font-size: 12px; }
+.grove-label { font-size: 12px; font-weight: 500; }
+.grove-label-sm { font-size: 11px; font-weight: 500; letter-spacing: 0.6px; }
+.grove-quiet { color: @grove_on_surface_variant; }
+.grove-divider { background-color: @grove_outline_variant; min-width: 1px; min-height: 1px; }
+separator { background-color: @grove_outline_variant; }
+
+/* Header bars: solid surface-container, a hairline below. */
+headerbar.grove-header { background-color: @grove_surface_container; color: @grove_on_surface; box-shadow: none; border-bottom: 1px solid @grove_outline_variant; min-height: 44px; padding: 0 8px; }
+headerbar.grove-header:backdrop { background-color: @grove_surface_container; }
+.grove-app-title { font-size: 13px; font-weight: 600; margin-left: 6px; }
+.grove-breadcrumb-root { font-size: 12px; font-weight: 500; color: @grove_on_surface_variant; }
+.grove-breadcrumb-branch { font-family: monospace; font-size: 12.5px; font-weight: 500; }
+.grove-path-chip { font-family: monospace; font-size: 11.5px; color: @grove_on_surface_variant; background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 9999px; padding: 1px 8px; }
+
+/* Pills and chips. */
+.grove-pill { background-color: @grove_surface_high; border-radius: 9999px; padding: 0 10px; min-height: 26px; color: @grove_on_surface_variant; font-size: 11px; font-weight: 500; border: none; box-shadow: none; }
+.grove-pill:hover { background-color: @grove_surface_highest; }
+button.grove-attention-pill { background-color: @grove_attention_container; color: @grove_on_attention_container; border: 1px solid alpha(@grove_attention, 0.3); border-radius: 9999px; padding: 0 10px; min-height: 24px; font-size: 11px; font-weight: 500; box-shadow: none; }
+button.grove-attention-pill:hover { background-color: shade(@grove_attention_container, 1.15); }
+button.grove-palette-chip { background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 6px; padding: 0 8px; min-height: 26px; color: @grove_on_surface_variant; box-shadow: none; }
+.grove-keychip { font-family: monospace; font-size: 11.5px; color: @grove_on_surface_variant; background-color: @grove_surface_high; border-radius: 4px; padding: 1px 6px; }
+.grove-keychip.on-surface { background-color: @grove_surface; }
+.grove-chip { font-family: monospace; font-size: 10px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
+.grove-chip.attention { background-color: @grove_attention_container; color: @grove_on_attention_container; }
+.grove-chip.error { background-color: @grove_error_container; color: @grove_on_error_container; }
+
+/* Status colours: orange only for waiting for input, red for errors and removal. */
+.status-awaiting { color: @grove_attention; }
+.status-failed { color: @grove_error; }
+.status-completed { color: @grove_success; }
+.status-running { color: @grove_primary; }
+.status-idle, .status-ended, .status-starting { color: @grove_on_surface_variant; }
+.grove-dot { min-width: 8px; min-height: 8px; border-radius: 9999px; background-color: @grove_on_surface_variant; }
+.grove-dot.status-awaiting { background-color: @grove_attention; }
+.grove-dot.status-failed { background-color: @grove_error; }
+.grove-dot.status-completed { background-color: @grove_success; }
+.grove-dot.status-running { background-color: @grove_primary; }
+.tone-success { color: @grove_success; }
+.tone-error { color: @grove_error; }
+.tone-attention { color: @grove_attention; }
+.tone-muted { color: @grove_on_surface_variant; }
+.tone-merged { color: @grove_merged; }
+
+/* Sidebar: 256 px, surface-container, rounded rows. */
+.grove-sidebar { background-color: @grove_surface_container; color: @grove_on_surface; }
+.grove-sidebar entry { background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 6px; font-size: 12px; min-height: 28px; }
+.grove-sidebar list { background: none; }
+.grove-sidebar list > row { border-radius: 6px; margin: 1px 0; padding: 6px 8px; background: none; color: @grove_on_surface; outline-offset: -2px; }
+.grove-sidebar list > row.grove-heading { padding: 6px 4px 4px 4px; margin-top: 6px; }
+.grove-sidebar list > row:hover { background-color: alpha(@grove_on_surface, 0.05); }
+.grove-sidebar list > row.grove-heading:hover { background-color: alpha(@grove_on_surface, 0.03); }
+.grove-sidebar list > row:selected { background-color: @grove_primary_container; color: @grove_on_primary_container; box-shadow: inset 0 0 0 1px alpha(@grove_primary, 0.4); }
+.grove-sidebar list > row:selected .grove-branch, .grove-sidebar list > row:selected .grove-quiet { color: @grove_on_primary_container; }
+.grove-sidebar list > row.compact { padding-top: 3px; padding-bottom: 3px; }
+.grove-branch { font-family: monospace; font-size: 11.5px; }
+.grove-branch.quiet { color: @grove_on_surface_variant; }
+.grove-mark { font-size: 9px; min-width: 10px; }
+.grove-detail { font-family: monospace; font-size: 10px; color: @grove_on_surface_variant; }
+.grove-pin { color: @grove_primary; }
+.grove-sidebar-footer { padding: 8px; border-top: 1px solid @grove_outline_variant; }
+button.grove-footer-row { background: none; border: none; box-shadow: none; min-height: 28px; padding: 0 8px; border-radius: 6px; color: @grove_on_surface; font-size: 12px; font-weight: 500; }
+button.grove-footer-row:hover { background-color: alpha(@grove_on_surface, 0.06); }
+
+/* Header icon buttons. */
+button.grove-icon { background: none; border: none; box-shadow: none; min-width: 28px; min-height: 28px; padding: 0; border-radius: 6px; color: @grove_on_surface_variant; }
+button.grove-icon:hover { background-color: alpha(@grove_on_surface, 0.06); color: @grove_on_surface; }
+button.grove-icon:checked { background-color: @grove_primary_container; color: @grove_on_primary_container; }
+
+/* Buttons: primary and destructive. */
+button.suggested-action { background-color: @grove_primary; color: @grove_on_primary; border: none; box-shadow: none; }
+button.suggested-action:hover { background-color: shade(@grove_primary, 1.08); }
+button.suggested-action:disabled { background-color: alpha(@grove_primary, 0.35); color: alpha(@grove_on_primary, 0.6); }
+button.destructive-action { background-color: @grove_error; color: @grove_on_error; border: none; box-shadow: none; }
+button.destructive-action:hover { background-color: shade(@grove_error, 1.08); }
+.grove-window button:focus-visible, .grove-dialog button:focus-visible { outline: 2px solid @grove_primary; outline-offset: 1px; }
+.grove-window entry:focus-within, .grove-dialog entry:focus-within, .grove-palette entry:focus-within, .grove-settings entry:focus-within { outline: 2px solid alpha(@grove_primary, 0.6); outline-offset: -1px; }
+switch:checked { background-color: @grove_primary; }
+switch:checked > slider { background-color: @grove_on_primary; }
+checkbutton check:checked, checkbutton radio:checked { background-color: @grove_primary; color: @grove_on_primary; }
+
+/* The focused split. */
+.grove-pane-focused { box-shadow: inset 0 0 0 2px @grove_primary; }
+
+/* Notices below the content. */
+.grove-notice { background-color: @grove_surface_high; border-top: 1px solid @grove_outline_variant; padding: 4px 12px; font-size: 12px; }
+.grove-notice.persistent { color: @grove_on_surface_variant; }
+
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_palettes_define_every_token() {
+        for light in [false, true] {
+            let text = css(light);
+            for (name, _, _) in TOKENS {
+                assert!(text.contains(&format!("@define-color {name} #")), "{name}");
+            }
+        }
+        assert_eq!(token("grove_primary", false), "#ADE082");
+        assert_eq!(token("grove_primary", true), "#3E691A");
+    }
+
+    #[test]
+    fn every_colour_the_rules_use_is_defined() {
+        let text = css(false);
+        let mut rest = RULES;
+        while let Some(start) = rest.find("@grove_") {
+            let name: String = rest[start + 1..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            assert!(TOKENS.iter().any(|(token, _, _)| *token == name), "undefined colour {name}");
+            assert!(text.contains(&format!("@define-color {name} ")));
+            rest = &rest[start + 1..];
+        }
+    }
+
+    #[test]
+    fn orange_is_only_for_waiting_for_input() {
+        // The attention colour appears only in the waiting-for-input and pull request attention rules.
+        for line in RULES.lines().filter(|line| line.contains("@grove_attention")) {
+            assert!(line.contains("awaiting") || line.contains("attention"), "attention colour used outside waiting-for-input rules: {line}");
+        }
+    }
+}

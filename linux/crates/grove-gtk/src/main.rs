@@ -7,6 +7,7 @@ mod files;
 mod instance;
 mod palette;
 mod settings_window;
+mod style;
 mod terminal;
 mod window;
 
