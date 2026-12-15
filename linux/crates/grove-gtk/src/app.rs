@@ -50,6 +50,10 @@ pub struct App {
     refresh_pending: Cell<bool>,
     showing_error: Cell<bool>,
     ticking: Cell<bool>,
+    /// Listings are numbered when they start; one older than the last applied is dropped, so a
+    /// slow listing cannot undo a worktree that was just created, selected or removed.
+    listings_started: Cell<u64>,
+    listing_applied: Cell<u64>,
     slow_running: Cell<bool>,
     polling_pull_requests: Cell<bool>,
     ticks: Cell<u64>,
@@ -101,6 +105,8 @@ impl App {
             refresh_pending: Cell::new(false),
             showing_error: Cell::new(false),
             ticking: Cell::new(false),
+            listings_started: Cell::new(0),
+            listing_applied: Cell::new(0),
             slow_running: Cell::new(false),
             polling_pull_requests: Cell::new(false),
             ticks: Cell::new(0),
@@ -304,8 +310,19 @@ impl App {
         self.focus_terminal_soon();
     }
 
-    /// Applies a listing. Panes of worktrees that vanished are stopped: their tmux sessions end and their terminals are dropped.
-    fn apply_listing_and_prune(self: &Rc<Self>, listing: grove_core::workspace::Listing) {
+    /// Numbers a listing that is about to start, for `apply_listing_and_prune`.
+    fn start_listing(&self) -> u64 {
+        let number = self.listings_started.get() + 1;
+        self.listings_started.set(number);
+        number
+    }
+
+    /// Applies a listing unless a newer one was applied already. Panes of worktrees that vanished are stopped: their tmux sessions end and their terminals are dropped.
+    fn apply_listing_and_prune(self: &Rc<Self>, number: u64, listing: grove_core::workspace::Listing) {
+        if number < self.listing_applied.get() {
+            return;
+        }
+        self.listing_applied.set(number);
         let dropped = self.workspace.borrow_mut().apply_listing(listing);
         if dropped.is_empty() {
             return;
@@ -319,8 +336,9 @@ impl App {
 
     async fn list_and_apply(self: &Rc<Self>) {
         let roots = self.workspace.borrow().roots().to_vec();
+        let number = self.start_listing();
         let listing = gio::spawn_blocking(move || Workspace::list_roots(&roots)).await.unwrap_or_default();
-        self.apply_listing_and_prune(listing);
+        self.apply_listing_and_prune(number, listing);
     }
 
     /// Lists every repository again and refreshes the Changes view.
@@ -1569,6 +1587,7 @@ impl App {
             return;
         }
         let roots = self.workspace.borrow().roots().to_vec();
+        let number = if active { self.start_listing() } else { 0 };
         let sessions: Vec<(Id, String)> = self.panes.borrow().values().filter_map(|p| p.session.clone().map(|s| (p.id, s))).collect();
         let tmux_path = match &self.available.backend {
             Backend::Tmux(path) if self.settings.borrow().detect_awaiting_input => Some(path.clone()),
@@ -1592,7 +1611,7 @@ impl App {
                 };
                 *app.captured.borrow_mut() = captured;
                 if let Some(listing) = listing {
-                    app.apply_listing_and_prune(listing);
+                    app.apply_listing_and_prune(number, listing);
                 }
                 let sample = app.sample();
                 app.workspace.borrow_mut().record_status_snapshot(&sample);
