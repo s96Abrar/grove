@@ -25,13 +25,14 @@ struct SettingsView: View {
                 Toggle("Keep terminal sessions alive with tmux", isOn: $model.persistent)
                 Text("New terminals use Grove’s own tmux server. Quit detaches; reopening restores sessions. Existing screen sessions stay attached until closed.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if PersistentTerminal.tmux == nil {
-                    Text("Install tmux for persistent terminals: brew install tmux").font(.caption).foregroundStyle(.orange).textSelection(.enabled)
+                    Text("Install tmux for persistent terminals: brew install tmux").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant).textSelection(.enabled)
                 }
                 TextField("New worktree base ref", text: $model.baseRef)
                 Toggle("Fetch before creating worktrees", isOn: $model.fetchBeforeCreate)
-                if model.workspaceStorageBlocked { Text("Workspace metadata needs recovery.").foregroundStyle(.orange) }
+                if model.workspaceStorageBlocked { Text("Workspace metadata needs recovery.").foregroundStyle(GroveColor.error) }
                 Button("Reset Workspace Metadata…", role: .destructive) { resetting = true }
                 Toggle("Sort worktrees by attention", isOn: $model.triageSort)
+                Toggle("Show archived worktrees", isOn: $model.showArchived)
                 Toggle("Show when a terminal program is waiting for input", isOn: $model.detectAwaitingInput)
                 Text("Every few seconds Grove reads the last lines of each terminal on this Mac to spot prompts such as “Do you want to proceed?” or “(y/n)”. Nothing is stored or sent.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Notify me when a worktree is waiting for input", isOn: Binding(get: { model.notifyAwaitingInput }, set: { value in
@@ -48,7 +49,8 @@ struct SettingsView: View {
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading).tabItem { Label("General", systemImage: "gear") }
             ScriptSettingsView().tabItem { Label("Scripts", systemImage: "play") }
             ShortcutsHelpView().tabItem { Label("Help", systemImage: "questionmark.circle") }
-        }.frame(minWidth: 660, idealWidth: 660, maxWidth: .infinity, minHeight: 640, idealHeight: 640, maxHeight: .infinity)
+        }.tint(GroveColor.primary)
+        .frame(minWidth: 660, idealWidth: 660, maxWidth: .infinity, minHeight: 640, idealHeight: 640, maxHeight: .infinity)
         .confirmationDialog("Reset saved repositories, scripts and terminal layouts?", isPresented: $resetting) {
             Button("Reset Workspace Metadata", role: .destructive) { model.resetWorkspaceMetadata() }
             if WorkspacePersistence.hasRecoveryCopy() {
@@ -73,7 +75,7 @@ struct PaletteView: View {
     @State private var keyMonitor: Any?
     @State private var paletteWindow = PaletteWindowReference()
     @FocusState private var queryFocused: Bool
-    struct Action: Identifiable { var id: String { actionID ?? name }; var actionID: String? = nil; var shortcut: String? = nil; let name: String; let icon: String; let run: () -> Void }
+    struct Action: Identifiable { var id: String { actionID ?? name }; var actionID: String? = nil; var shortcut: String? = nil; var subtitle: String? = nil; let name: String; let icon: String; let run: () -> Void }
     var actions: [Action] {
         var result = [
             Action(shortcut: "⇧⌘T", name: "New terminal tab", icon: "terminal", run: { model.addTab() }),
@@ -91,40 +93,36 @@ struct PaletteView: View {
             Action(shortcut: "⌘W", name: "Close pane or tab", icon: "xmark", run: { model.closeFocused() })
         ]
         for root in model.roots {
-            for tree in model.trees[root] ?? [] { result.append(Action(actionID: "worktree:" + tree.path, name: "Go to \(URL(fileURLWithPath: root).lastPathComponent) / \(tree.branch)", icon: "arrow.triangle.branch", run: { model.select(tree) })) }
+            for tree in model.trees[root] ?? [] { result.append(Action(actionID: "worktree:" + tree.path, subtitle: (tree.path as NSString).abbreviatingWithTildeInPath, name: "Go to \(URL(fileURLWithPath: root).lastPathComponent) / \(tree.branch)", icon: "arrow.triangle.branch", run: { model.select(tree) })) }
         }
         for script in model.availableScripts { result.append(Action(actionID: script.id.uuidString, name: "Run script: \(script.name)", icon: script.icon, run: { model.runScript(script) })) }
         return result.filter { query.isEmpty || Self.matches(query, in: $0.name) }
     }
     static func matches(_ needle: String, in haystack: String) -> Bool { PaletteSearch.matches(needle, in: haystack) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("Where do you want to go?", text: $query)
-                .accessibilityLabel("Search commands")
-                .font(.title3).textFieldStyle(.plain)
-                .focused($queryFocused)
-                .background(PaletteWindowReader(reference: paletteWindow).allowsHitTesting(false))
-                .onSubmit { executeSelection() }
-                .onChange(of: query) { _, _ in selection = 0 }
-            Divider()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "magnifyingglass").font(.system(size: 18)).foregroundStyle(GroveColor.primary)
+                TextField("Where do you want to go?", text: $query)
+                    .accessibilityLabel("Search commands")
+                    .font(.groveHeadlineMd).textFieldStyle(.plain)
+                    .focused($queryFocused)
+                    .background(PaletteWindowReader(reference: paletteWindow).allowsHitTesting(false))
+                    .onSubmit { executeSelection() }
+                    .onChange(of: query) { _, _ in selection = 0 }
+                KeyChip(text: "ESC")
+            }.padding(.horizontal, 16).padding(.vertical, 12).background(GroveColor.surfaceHigh)
+            GroveDivider()
+            Text("WORKTREES & ACTIONS").font(.groveLabelSm).tracking(0.6).foregroundStyle(GroveColor.onSurfaceVariant).padding(8)
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 4) {
                     ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
-                        Button { execute(action) } label: {
-                            HStack {
-                                Label(action.name, systemImage: action.icon)
-                                Spacer()
-                                if let shortcut = action.shortcut {
-                                    Text(shortcut).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                                }
-                                if index == selection { Image(systemName: "return") }
-                            }.padding(10).contentShape(Rectangle())
-                            .background(index == selection ? Color.primary.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                        }.buttonStyle(.plain).id(action.id)
+                        Button { execute(action) } label: { row(action, selected: index == selection) }
+                        .buttonStyle(.plain).id(action.id)
                         .accessibilityAddTraits(index == selection ? .isSelected : [])
                     }
-                }
+                }.padding(.horizontal, 8)
             }
             // Keep the highlighted row visible while arrowing past the edge.
             .onChange(of: selection) { _, index in
@@ -133,22 +131,31 @@ struct PaletteView: View {
                 proxy.scrollTo(visible[index].id, anchor: nil)
             }
             }
-            if creating {
-                TextField("New branch name", text: $branch).accessibilityLabel("New branch name")
-                if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(.red) }
-                Button("Create worktree") { Task { await model.create(branch) }; model.palette = false }.disabled(branch.isEmpty || Git.branchNameProblem(branch) != nil || model.busy)
-            }
-            if cloning {
-                TextField("HTTPS or SSH Git URL", text: $cloneURL).accessibilityLabel("Git repository URL")
-                if let problem = Workspace.cloneURLProblem(cloneURL) { Text(problem).font(.caption).foregroundStyle(.red) }
-                Button("Choose destination and clone…") {
-                    let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true
-                    if panel.runModal() == .OK, let parent = panel.url { Task { await model.clone(cloneURL, to: parent) }; model.palette = false }
-                }.disabled(cloneURL.isEmpty || Workspace.cloneURLProblem(cloneURL) != nil || model.cloneInProgress != nil)
-            }
-            if !model.pullRequest.isEmpty { ScrollView { Text(model.pullRequest).font(.system(size: 11, design: .monospaced)).textSelection(.enabled) }.frame(height: 100) }
-            HStack { Text("GROVE COMMANDS").font(.caption2).foregroundStyle(.secondary); Spacer(); Text("↑↓ navigate · Return run · Esc back/clear/close").font(.caption2).foregroundStyle(.secondary) }
-        }.padding(20).frame(width: 560, height: 420)
+            VStack(alignment: .leading, spacing: 12) {
+                if creating {
+                    TextField("New branch name", text: $branch).accessibilityLabel("New branch name")
+                    if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(GroveColor.error) }
+                    Button("Create worktree") { Task { await model.create(branch) }; model.palette = false }.disabled(branch.isEmpty || Git.branchNameProblem(branch) != nil || model.busy)
+                }
+                if cloning {
+                    TextField("HTTPS or SSH Git URL", text: $cloneURL).accessibilityLabel("Git repository URL")
+                    if let problem = Workspace.cloneURLProblem(cloneURL) { Text(problem).font(.caption).foregroundStyle(GroveColor.error) }
+                    Button("Choose destination and clone…") {
+                        let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true
+                        if panel.runModal() == .OK, let parent = panel.url { Task { await model.clone(cloneURL, to: parent) }; model.palette = false }
+                    }.disabled(cloneURL.isEmpty || Workspace.cloneURLProblem(cloneURL) != nil || model.cloneInProgress != nil)
+                }
+                if !model.pullRequest.isEmpty { ScrollView { Text(model.pullRequest).font(.system(size: 11, design: .monospaced)).textSelection(.enabled) }.frame(height: 100) }
+            }.padding(.horizontal, creating || cloning || !model.pullRequest.isEmpty ? 16 : 0).padding(.vertical, creating || cloning || !model.pullRequest.isEmpty ? 12 : 0)
+            GroveDivider()
+            HStack {
+                Text("↑↓ Navigate · ↵ Open")
+                Spacer()
+                Text("Esc back/clear/close · ⌘K")
+            }.font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+            .padding(.horizontal, 16).padding(.vertical, 8).background(GroveColor.surfaceHigh)
+        }.frame(width: 576, height: 440)
+        .presentationBackground(GroveColor.surfaceContainer)
         .onAppear {
             queryFocused = true
             // Arrow-key navigation: the query field is first responder, so
@@ -177,6 +184,33 @@ struct PaletteView: View {
             }
         }
         .onDisappear { if let monitor = keyMonitor { NSEvent.removeMonitor(monitor) }; keyMonitor = nil; paletteWindow.window = nil }
+    }
+    private func row(_ action: Action, selected: Bool) -> some View {
+        let waiting = action.actionID?.hasPrefix("worktree:") == true
+            && model.stableStatus(for: String(action.actionID!.dropFirst("worktree:".count))) == .awaitingInput
+        return HStack(spacing: 12) {
+            Group {
+                if waiting {
+                    Text("?").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(GroveColor.onAttentionContainer)
+                        .frame(width: 16, height: 16).background(GroveColor.attentionContainer, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
+                        .accessibilityLabel("Awaiting input")
+                } else {
+                    Image(systemName: action.icon).font(.system(size: 14)).foregroundStyle(GroveColor.onSurfaceVariant)
+                }
+            }.frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(action.name).font(.groveLabelMd).foregroundStyle(selected ? GroveColor.onPrimaryContainer : GroveColor.onSurface)
+                if let subtitle = action.subtitle {
+                    Text(subtitle).font(.groveMonoSm).opacity(0.8).foregroundStyle(GroveColor.onSurfaceVariant)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+            }
+            Spacer()
+            if let shortcut = action.shortcut { KeyChip(text: shortcut, onSurface: selected) }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
+        .background(selected ? GroveColor.primaryContainer : Color.clear, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.sm).strokeBorder(selected ? GroveColor.primary.opacity(0.4) : Color.clear, lineWidth: 1))
     }
     func execute(_ action: Action) {
         action.run()
@@ -257,7 +291,10 @@ struct ShortcutsHelpView: View {
     private func shortcut(_ action: String, _ keys: String) -> some View {
         GridRow {
             Text(action)
-            Text(keys).font(.system(.body, design: .monospaced)).gridColumnAlignment(.trailing)
+            Text(keys).font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
+                .gridColumnAlignment(.trailing)
         }
     }
 }

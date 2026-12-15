@@ -21,7 +21,7 @@ struct OpenMenu: View {
                 }.disabled(target != .finder && applications[target] == nil)
             }
         } label: {
-            Label("Open", systemImage: primary.symbol)
+            Label("Open in \(primary.title)", systemImage: primary.symbol)
         } primaryAction: {
             open(primary)
         }

@@ -169,7 +169,7 @@ struct ScriptSettingsView: View {
                     ForEach(importPreview) { script in
                         VStack(alignment: .leading) {
                             Text(script.name).bold()
-                            if script.kind == "setup" { Label("Runs automatically on new worktrees", systemImage: "bolt.fill").font(.caption).foregroundStyle(.orange) }
+                            if script.kind == "setup" { Label("Runs automatically on new worktrees", systemImage: "bolt.fill").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant) }
                             Text(script.command.isEmpty ? "(command not configured)" : script.command).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                         }.padding(.bottom, 8)
                     }

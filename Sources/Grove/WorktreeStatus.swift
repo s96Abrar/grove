@@ -17,6 +17,11 @@ enum WorktreeStatus: Int {
         }
     }
 
+    /// The most attention-worthy status of a set (by `sortRank`); `.idle` when empty.
+    static func rollup(_ statuses: [WorktreeStatus]) -> WorktreeStatus {
+        statuses.min { $0.sortRank < $1.sortRank } ?? .idle
+    }
+
     var symbol: String {
         switch self {
         case .awaitingInput: return "questionmark.circle.fill"
@@ -31,13 +36,13 @@ enum WorktreeStatus: Int {
 
     var color: Color {
         switch self {
-        case .awaitingInput: return .orange
-        case .failed: return .red
-        case .completed: return .green
-        case .running: return Color(red: 0.68, green: 0.88, blue: 0.51)
-        case .idle: return .secondary
-        case .ended: return .secondary
-        case .starting: return .secondary
+        case .awaitingInput: return GroveColor.attention
+        case .failed: return GroveColor.error
+        case .completed: return GroveColor.success
+        case .running: return GroveColor.primary
+        case .idle: return GroveColor.onSurfaceVariant
+        case .ended: return GroveColor.onSurfaceVariant
+        case .starting: return GroveColor.onSurfaceVariant
         }
     }
 
@@ -51,6 +56,14 @@ enum WorktreeStatus: Int {
         case .ended: return "Ended"
         case .starting: return "Starting"
         }
+    }
+
+    /// Headline for the inline error banner; nil unless `state` is a failure.
+    static func failureTitle(_ state: String) -> String? {
+        guard parse(state) == .failed else { return nil }
+        if state.hasPrefix("Launch failed") { return "Terminal failed to start" }
+        if state == "Exited signal" { return "Session ended by a signal" }
+        return "Session ended with exit code \(state.dropFirst("Exited ".count))"
     }
 
     /// Exhaustive mapping of every `Session.state` string value.

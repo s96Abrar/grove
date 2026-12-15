@@ -2,11 +2,35 @@ import SwiftUI
 
 // MARK: - GitHub-style changes view (unified / split, colored)
 
+/// File-list sections of the Changes view.
+enum ChangeGroup: Int, CaseIterable {
+    case modified, added, deleted, renamed
+    static func of(_ f: DiffFile) -> ChangeGroup { f.newFile ? .added : f.deletedFile ? .deleted : f.renamed ? .renamed : .modified }
+    var title: String {
+        switch self {
+        case .modified: return "Modified"
+        case .added: return "Added"
+        case .deleted: return "Deleted"
+        case .renamed: return "Renamed"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .modified: return GroveColor.attention
+        case .added: return GroveColor.success
+        case .deleted: return GroveColor.error
+        case .renamed: return GroveColor.onSurfaceVariant
+        }
+    }
+}
+
 struct ChangesDiffView: View {
     let statusText: String
     let diffText: String
+    let onRefresh: () -> Void
     @State private var split = false
     @State private var collapsed: Set<String> = []
+    @State private var selectedFile: String?
     /// Memoized parse: body evaluations (poll ticks, pane updates) must not
     /// re-parse the full diff text on the main thread; only a changed
     /// diffText triggers a re-parse. A heap cache avoids mutating @State
@@ -14,48 +38,128 @@ struct ChangesDiffView: View {
     private final class ParseCache {
         var key: String?
         var files: [DiffFile] = []
+        var groups: [(group: ChangeGroup, files: [DiffFile])] = []
     }
     @State private var cache = ParseCache()
     private var files: [DiffFile] {
         if cache.key != diffText {
             cache.key = diffText
             cache.files = GitDiffParser.parse(diffText)
+            cache.groups = ChangeGroup.allCases.compactMap { group in
+                let members = cache.files.filter { ChangeGroup.of($0) == group }
+                return members.isEmpty ? nil : (group, members)
+            }
         }
         return cache.files
     }
+    /// `git diff HEAD` leaves untracked files out, so list them from the status text.
+    private var untracked: [String] {
+        statusText.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("??") }
+            .map { String($0.dropFirst(3)).trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+    }
+    private var summary: String {
+        let total = statusText.split(whereSeparator: \.isNewline).count
+        return total == 1 ? "1 change" : "\(total) changes"
+    }
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(statusText.isEmpty ? "Working tree is clean." : statusText)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                Spacer()
-                Picker("Diff layout", selection: $split) {
-                    Text("Unified").tag(false)
-                    Text("Split").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
-                    .accessibilityLabel("Diff layout")
-            }.padding(.horizontal, 22).padding(.vertical, 10)
-            Divider()
-            if files.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(diffText.isEmpty ? "No tracked changes. Untracked files appear above; add them with Git to include them in the diff." : diffText)
-                        .font(.system(size: 12, design: .monospaced))
-                        .textSelection(.enabled)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
-                        ForEach(files) { file in
-                            DiffFileView(file: file, split: split,
-                                         collapsed: Binding(get: { collapsed.contains(file.id) },
-                                                            set: { if $0 { collapsed.insert(file.id) } else { collapsed.remove(file.id) } }))
+        let files = files
+        let untracked = untracked
+        ScrollViewReader { proxy in
+            HStack(spacing: 0) {
+                if !files.isEmpty || !untracked.isEmpty {
+                    fileList(files, untracked: untracked, proxy: proxy)
+                    GroveDivider(vertical: true)
+                }
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        Text(statusText.isEmpty ? "Working tree is clean." : summary)
+                            .font(.groveMonoSm)
+                            .foregroundStyle(GroveColor.onSurfaceVariant)
+                            .lineLimit(1)
+                        Spacer()
+                        Picker("Diff layout", selection: $split) {
+                            Text("Unified").tag(false)
+                            Text("Split").tag(true)
+                        }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
+                            .accessibilityLabel("Diff layout")
+                        Button("Refresh", action: onRefresh)
+                    }.padding(.horizontal, 16).padding(.vertical, 8)
+                    GroveDivider()
+                    if files.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(diffText.isEmpty ? "No tracked changes. Untracked files are listed on the left; add them with Git to include them in the diff." : diffText)
+                                .font(.groveMonoMd)
+                                .textSelection(.enabled)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 16) {
+                                ForEach(files) { file in
+                                    DiffFileView(file: file, split: split,
+                                                 collapsed: Binding(get: { collapsed.contains(file.id) },
+                                                                    set: { if $0 { collapsed.insert(file.id) } else { collapsed.remove(file.id) } }))
+                                    .id(file.id)
+                                }
+                            }.padding(16)
                         }
-                    }.padding(22)
+                    }
                 }
             }
         }.frame(maxHeight: .infinity, alignment: .top)
+    }
+    private func fileList(_ files: [DiffFile], untracked: [String], proxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("\(files.count) changed files").font(.groveTitleSm)
+                Spacer()
+                Text("+\(files.reduce(0) { $0 + $1.additions })").font(.groveMonoSm).foregroundStyle(GroveColor.success)
+                Text("−\(files.reduce(0) { $0 + $1.deletions })").font(.groveMonoSm).foregroundStyle(GroveColor.error)
+            }.padding(.horizontal, 16).padding(.vertical, 12)
+            GroveDivider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(cache.groups, id: \.group) { section in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(section.group.title.uppercased()).font(.groveLabelSm).tracking(0.6).foregroundStyle(section.group.color)
+                                Text("\(section.files.count)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                            }.padding(.horizontal, 8)
+                            ForEach(section.files) { file in
+                                Button {
+                                    selectedFile = file.id
+                                    collapsed.remove(file.id)
+                                    proxy.scrollTo(file.id, anchor: .top)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text(file.path).font(.groveMonoSm).lineLimit(1).truncationMode(.middle)
+                                            .foregroundStyle(selectedFile == file.id ? GroveColor.onPrimaryContainer : GroveColor.onSurface)
+                                        Spacer(minLength: 0)
+                                        Text("+\(file.additions) −\(file.deletions)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                                    }
+                                    .padding(.horizontal, 8).padding(.vertical, 4).contentShape(Rectangle())
+                                    .background(selectedFile == file.id ? GroveColor.primaryContainer : Color.clear, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
+                                }.buttonStyle(.plain)
+                                .accessibilityLabel("File \(file.path), \(file.additions) additions, \(file.deletions) deletions")
+                            }
+                        }
+                    }
+                    if !untracked.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("UNTRACKED").font(.groveLabelSm).tracking(0.6).foregroundStyle(GroveColor.onSurfaceVariant)
+                                Text("\(untracked.count)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                            }.padding(.horizontal, 8)
+                            ForEach(untracked, id: \.self) { path in
+                                Text(path).font(.groveMonoSm).lineLimit(1).truncationMode(.middle)
+                                    .foregroundStyle(GroveColor.onSurfaceVariant)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .accessibilityLabel("Untracked file \(path)")
+                            }
+                        }
+                    }
+                }.padding(8)
+            }
+        }.frame(width: 288).background(GroveColor.surfaceContainer)
     }
 }
 
@@ -72,41 +176,42 @@ struct DiffFileView: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { collapsed.toggle() } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-                    if file.newFile { Text("NEW").font(.system(size: 8, weight: .bold)).foregroundStyle(.green) }
-                    if file.deletedFile { Text("DELETED").font(.system(size: 8, weight: .bold)).foregroundStyle(.red) }
-                    if file.renamed { Text("RENAMED").font(.system(size: 8, weight: .bold)).foregroundStyle(.orange) }
-                    if file.binary { Text("BINARY").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary) }
+                    Image(systemName: collapsed ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(GroveColor.onSurfaceVariant)
+                    if file.newFile { Text("NEW").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.success) }
+                    if file.deletedFile { Text("DELETED").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.error) }
+                    if file.renamed { Text("RENAMED").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.onSurfaceVariant) }
+                    if file.binary { Text("BINARY").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.onSurfaceVariant) }
                     Text(title)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.groveMonoMd)
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Text("+\(file.additions)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.green)
-                    Text("−\(file.deletions)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.red)
-                }
+                    Text("+\(file.additions)").font(.system(size: 11).monospacedDigit()).foregroundStyle(GroveColor.success)
+                    Text("−\(file.deletions)").font(.system(size: 11).monospacedDigit()).foregroundStyle(GroveColor.error)
+                }.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity).contentShape(Rectangle())
             }.buttonStyle(.plain)
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+            .background(GroveColor.surfaceHigh)
             .help(collapsed ? "Show changes" : "Hide changes")
             .accessibilityLabel("File \(title), \(file.additions) additions, \(file.deletions) deletions\(collapsed ? ", collapsed" : "")")
             .accessibilityHint(collapsed ? "Shows this file's changes" : "Hides this file's changes")
             if !collapsed {
                 if file.binary {
-                    Text("Binary file not shown.").font(.caption).foregroundStyle(.secondary).padding(10)
+                    Text("Binary file not shown.").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant).padding(12)
                 } else if file.hunks.isEmpty {
                     Text(file.metadata.isEmpty ? "No text changes." : file.metadata.joined(separator: "\n"))
-                        .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).padding(10)
+                        .font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant).padding(12)
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(file.hunks) { hunk in
                             if split { SplitHunkView(hunk: hunk) } else { UnifiedHunkView(hunk: hunk) }
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.08)))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
             }
-        }.textSelection(.enabled)
+        }
+        .background(GroveColor.surfaceContainer)
+        .clipShape(RoundedRectangle(cornerRadius: GroveRadius.lg))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.lg).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
+        .textSelection(.enabled)
     }
 }
 
@@ -115,8 +220,8 @@ struct DiffFileView: View {
 struct UnifiedHunkView: View {
     let hunk: DiffHunk
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DiffRowBar(text: hunk.header, color: Color.blue.opacity(0.10))
+        LazyVStack(alignment: .leading, spacing: 0) {
+            DiffRowBar(text: hunk.header, color: GroveColor.surfaceHigh)
             ForEach(hunk.lines) { line in
                 UnifiedLineRow(line: line)
             }
@@ -129,13 +234,13 @@ struct UnifiedLineRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             Text(line.oldNumber.map(String.init) ?? "")
-                .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .trailing).padding(.horizontal, 4)
+                .font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                .frame(width: 48, alignment: .trailing).padding(.horizontal, 4)
             Text(line.newNumber.map(String.init) ?? "")
-                .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .trailing).padding(.horizontal, 4)
+                .font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                .frame(width: 48, alignment: .trailing).padding(.horizontal, 4)
             Text(prefix + line.text)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.groveMonoMd)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 8)
         }
@@ -143,7 +248,7 @@ struct UnifiedLineRow: View {
         .background(background)
         .overlay(alignment: .leading) {
             if line.kind == .addition || line.kind == .deletion {
-                Rectangle().fill(line.kind == .addition ? Color.green : Color.red).frame(width: 2)
+                Rectangle().fill(line.kind == .addition ? GroveColor.success : GroveColor.error).frame(width: 2)
             }
         }
         .accessibilityElement(children: .combine)
@@ -159,16 +264,18 @@ struct UnifiedLineRow: View {
     }
     private var textColor: Color {
         switch line.kind {
-        case .hunkHeader: return .blue
+        case .hunkHeader: return GroveColor.onSurfaceVariant
         case .meta: return .secondary
+        case .addition: return GroveColor.onDiffAdd
+        case .deletion: return GroveColor.onDiffDel
         default: return .primary
         }
     }
     private var background: Color {
         switch line.kind {
-        case .addition: return Color.green.opacity(0.16)
-        case .deletion: return Color.red.opacity(0.16)
-        case .hunkHeader: return Color.blue.opacity(0.10)
+        case .addition: return GroveColor.diffAdd
+        case .deletion: return GroveColor.diffDel
+        case .hunkHeader: return GroveColor.surfaceHigh
         default: return .clear
         }
     }
@@ -185,8 +292,8 @@ struct UnifiedLineRow: View {
 
 func DiffRowBar(text: String, color: Color) -> some View {
     Text(text)
-        .font(.system(size: 11, design: .monospaced))
-        .foregroundStyle(Color.blue)
+        .font(.groveMonoSm)
+        .foregroundStyle(GroveColor.onSurfaceVariant)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(4)
         .background(color)
@@ -198,15 +305,15 @@ struct SplitHunkView: View {
     let hunk: DiffHunk
     private var rows: [SplitRow] { GitDiffParser.splitRows(hunk.lines) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DiffRowBar(text: hunk.header, color: Color.blue.opacity(0.10))
+        LazyVStack(alignment: .leading, spacing: 0) {
+            DiffRowBar(text: hunk.header, color: GroveColor.surfaceHigh)
             ForEach(rows) { row in
                 if row.left?.kind == .hunkHeader || row.left?.kind == .meta {
                     DiffRowBar(text: row.left?.text ?? "", color: .clear)
                 } else {
                     HStack(alignment: .top, spacing: 0) {
                         SplitCell(line: row.left, oldSide: true)
-                        Rectangle().fill(Color.primary.opacity(0.10)).frame(width: 1)
+                        Rectangle().fill(GroveColor.outlineVariant).frame(width: 1)
                         SplitCell(line: row.right, oldSide: false)
                     }
                 }
@@ -222,10 +329,10 @@ struct SplitCell: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             Text(lineNumber.map(String.init) ?? "")
-                .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
-                .frame(width: 40, alignment: .trailing).padding(.horizontal, 4)
+                .font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                .frame(width: 48, alignment: .trailing).padding(.horizontal, 4)
             Text(prefix + (line?.text ?? ""))
-                .font(.system(size: 11, design: .monospaced))
+                .font(.groveMonoMd)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 6)
         }
@@ -233,7 +340,7 @@ struct SplitCell: View {
         .background(background)
         .overlay(alignment: .leading) {
             if line?.kind == .addition || line?.kind == .deletion {
-                Rectangle().fill(line?.kind == .addition ? Color.green : Color.red).frame(width: 2)
+                Rectangle().fill(line?.kind == .addition ? GroveColor.success : GroveColor.error).frame(width: 2)
             }
         }
         .frame(minHeight: 20)
@@ -250,14 +357,19 @@ struct SplitCell: View {
     }
     private var textColor: Color {
         guard let line else { return .secondary }
-        return line.kind == .hunkHeader ? .blue : .primary
+        switch line.kind {
+        case .hunkHeader: return GroveColor.onSurfaceVariant
+        case .addition: return GroveColor.onDiffAdd
+        case .deletion: return GroveColor.onDiffDel
+        default: return .primary
+        }
     }
     private var background: Color {
         guard let line else { return Color.primary.opacity(0.03) }
         switch line.kind {
-        case .addition: return Color.green.opacity(0.16)
-        case .deletion: return Color.red.opacity(0.16)
-        case .hunkHeader: return Color.blue.opacity(0.10)
+        case .addition: return GroveColor.diffAdd
+        case .deletion: return GroveColor.diffDel
+        case .hunkHeader: return GroveColor.surfaceHigh
         default: return .clear
         }
     }

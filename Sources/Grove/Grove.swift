@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 @main struct GroveApp: App {
     @StateObject private var workspace = Workspace()
@@ -98,82 +99,256 @@ struct SidebarView: View {
     @Binding var renamedBranch: String
     @State private var search = ""
     @State private var searchCollapsedRoots = Set<String>()
-    private let accent = Color(red: 0.68, green: 0.88, blue: 0.51)
     private var theme: AppTheme {
         AppTheme.resolved(tier: profile.effectiveTier, animationsEnabled: profile.animationsEnabled,
                           scheme: colorScheme, reduceTransparency: reduceTransparency, reduceMotion: reduceMotion)
     }
+    private func visibleMatches(_ root: String) -> [Worktree] {
+        model.visibleTrees(root).filter { search.isEmpty || $0.branch.localizedCaseInsensitiveContains(search) }
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Image(systemName: "leaf.fill").foregroundStyle(accent).font(.title2)
-                Text("grove").font(.system(size: 25, weight: .semibold, design: .rounded))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Grove").font(.groveTitleSm)
                 Spacer()
-                Text("LOCAL").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
-            }.padding(.top, 24)
-            Text("A little space for big ideas.").font(.caption).foregroundStyle(.secondary)
-            TextField("Find a worktree…", text: $search).textFieldStyle(.roundedBorder).accessibilityLabel("Search worktrees")
-            HStack { Text("REPOSITORIES").font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary); Spacer(); Button { model.open() } label: { Image(systemName: "plus").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("Add repository").help("Add repository") }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(model.roots, id: \.self) { root in
-                        DisclosureGroup(isExpanded: Binding(
-                            get: { search.isEmpty ? model.saved.collapsedRoots?.contains(root) != true : !searchCollapsedRoots.contains(root) },
-                            set: { expanded in
-                                if search.isEmpty {
-                                    var collapsed = model.saved.collapsedRoots ?? []
-                                    if expanded { collapsed.remove(root) } else { collapsed.insert(root) }
-                                    model.saved.collapsedRoots = collapsed; model.save()
-                                } else {
-                                    if expanded { searchCollapsedRoots.remove(root) } else { searchCollapsedRoots.insert(root) }
-                                }
-                            }
-                        )) {
-                            ForEach(model.visibleTrees(root).filter { search.isEmpty || $0.branch.localizedCaseInsensitiveContains(search) }) { tree in
-                                WorktreeRow(tree: tree, isSelected: model.selected == tree, accent: accent)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { model.select(tree) }
-                                    .contextMenu {
-                                        Button(model.saved.pinned.contains(tree.path) ? "Unpin" : "Pin") { model.pin(tree) }
-                                        Button(model.saved.archived.contains(tree.path) ? "Unarchive" : "Archive") { model.archive(tree) }
-                                        if model.notifyAwaitingInput {
-                                            Button(model.isMuted(tree) ? "Unmute Notifications" : "Mute Notifications") { model.toggleMute(tree) }
-                                        }
-                                        if let link = model.pullRequests[tree.path]?.url, link.hasPrefix("https://"), let url = URL(string: link) {
-                                            Button("Open Pull Request") { NSWorkspace.shared.open(url) }
-                                        }
-                                        Button("Rename branch…") { renamedBranch = tree.branch; model.requestRename(tree) }
-                                        Button("Remove worktree…", role: .destructive) { model.requestRemove(tree) }.disabled(tree.path == root || model.isFolder(root))
-                                        Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: tree.path) }
+                Button { model.snapshotFocus(); model.showCreateSheet = true } label: {
+                    Image(systemName: "plus").frame(width: 28, height: 28).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(model.selected == nil || model.busy)
+                    .help("New worktree").accessibilityLabel("New worktree")
+            }.padding(.leading, 78).padding(.trailing, 16).frame(height: GroveMetrics.headerHeight)
+            GroveDivider()
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Find a worktree…", text: $search).textFieldStyle(.roundedBorder).font(.groveBodySm).accessibilityLabel("Search worktrees")
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(model.roots, id: \.self) { root in
+                            DisclosureGroup(isExpanded: Binding(
+                                get: { search.isEmpty ? model.saved.collapsedRoots?.contains(root) != true : !searchCollapsedRoots.contains(root) },
+                                set: { expanded in
+                                    if search.isEmpty {
+                                        var collapsed = model.saved.collapsedRoots ?? []
+                                        if expanded { collapsed.remove(root) } else { collapsed.insert(root) }
+                                        model.saved.collapsedRoots = collapsed; model.save()
+                                    } else {
+                                        if expanded { searchCollapsedRoots.remove(root) } else { searchCollapsedRoots.insert(root) }
                                     }
-                            }
-                        } label: {
-                            Label(URL(fileURLWithPath: root).lastPathComponent, systemImage: "folder")
-                                .font(.system(size: 13, weight: .semibold))
+                                }
+                            )) {
+                                ForEach(visibleMatches(root)) { tree in
+                                    WorktreeRow(tree: tree, isSelected: model.selected == tree)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { model.select(tree) }
+                                        .contextMenu {
+                                            Button(model.saved.pinned.contains(tree.path) ? "Unpin" : "Pin") { model.pin(tree) }
+                                            Button(model.saved.archived.contains(tree.path) ? "Unarchive" : "Archive") { model.archive(tree) }
+                                            if model.notifyAwaitingInput {
+                                                Button(model.isMuted(tree) ? "Unmute Notifications" : "Mute Notifications") { model.toggleMute(tree) }
+                                            }
+                                            if let link = model.pullRequests[tree.path]?.url, link.hasPrefix("https://"), let url = URL(string: link) {
+                                                Button("Open Pull Request") { NSWorkspace.shared.open(url) }
+                                            }
+                                            Button("Rename branch…") { renamedBranch = tree.branch; model.requestRename(tree) }
+                                            Button("Remove worktree…", role: .destructive) { model.requestRemove(tree) }.disabled(tree.path == root || model.isFolder(root))
+                                            Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: tree.path) }
+                                        }
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(URL(fileURLWithPath: root).lastPathComponent).font(.groveTitleSm).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text("\(model.visibleTrees(root).count)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                                }
                                 .contextMenu {
                                     Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: root) }
                                     Button("Remove from Grove…", role: .destructive) { model.requestRemoveRoot(root) }
                                 }
+                            }
                         }
-                    }
-                    if !search.isEmpty && !model.roots.contains(where: { root in model.visibleTrees(root).contains { $0.branch.localizedCaseInsensitiveContains(search) } }) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("No worktrees match “\(search)”.").font(.caption).foregroundStyle(.secondary)
-                            Button("Clear search") { search = "" }.controlSize(.small)
+                        if !search.isEmpty && !model.roots.contains(where: { !visibleMatches($0).isEmpty }) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("No worktrees match “\(search)”.").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant)
+                                Button("Clear search") { search = "" }.controlSize(.small)
+                            }
                         }
                     }
                 }
-            }
-            Spacer(minLength: 0)
-            Button { model.snapshotFocus(); model.showCreateSheet = true } label: { Label("New worktree", systemImage: "plus").frame(maxWidth: .infinity).padding(7) }
-                .buttonStyle(.bordered).disabled(model.selected == nil || model.busy)
-            Toggle("Show archived", isOn: $model.showArchived).font(.caption)
-            PerformancePill(profile: profile, accent: accent)
-            Button("Command palette  ⌘K") { model.snapshotFocus(); model.palette = true }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
-        }.padding(20).frame(width: 245)
+            }.padding(8).frame(maxHeight: .infinity)
+            GroveDivider()
+            VStack(alignment: .leading, spacing: 4) {
+                SidebarFooterRow(title: "New worktree", symbol: "plus.circle", key: "⌘N") { model.snapshotFocus(); model.showCreateSheet = true }
+                    .disabled(model.selected == nil || model.busy)
+                SidebarFooterRow(title: "Add repository", symbol: "folder.badge.plus", key: "⌘O") { model.open() }
+            }.padding(8)
+        }.frame(width: GroveMetrics.sidebarWidth)
             .background(theme.material.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.sidebarBackground))
             .environment(\.appTheme, theme)
             .onChange(of: search) { _, _ in searchCollapsedRoots.removeAll() }
+    }
+}
+
+/// One-pixel separator in the design's outline colour.
+struct GroveDivider: View {
+    var vertical = false
+    var body: some View {
+        Rectangle().fill(GroveColor.outlineVariant)
+            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+    }
+}
+
+/// Keyboard-shortcut chip. Set `onSurface` where it sits on a surface fill.
+struct KeyChip: View {
+    let text: String
+    var onSurface = false
+    var body: some View {
+        Text(text).font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(onSurface ? GroveColor.surface : GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
+    }
+}
+
+struct SidebarFooterRow: View {
+    let title: String
+    let symbol: String
+    let key: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).frame(width: 16)
+                Text(title).font(.groveLabelMd)
+                Spacer()
+                KeyChip(text: key)
+            }.padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
+// MARK: - Shared dialog shape
+
+/// Header, body and footer (on a raised surface) shared by Grove's sheets.
+struct GroveDialog<Content: View, Footer: View>: View {
+    let title: String
+    var subtitle: String?
+    var icon: String?
+    var iconColor: Color
+    let width: CGFloat
+    let content: Content
+    let footer: Footer
+    init(title: String, subtitle: String? = nil, icon: String? = nil, iconColor: Color = GroveColor.primary, width: CGFloat,
+         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.title = title; self.subtitle = subtitle; self.icon = icon; self.iconColor = iconColor; self.width = width
+        self.content = content(); self.footer = footer()
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                if let icon { Image(systemName: icon).font(.system(size: 18)).foregroundStyle(iconColor) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.groveHeadlineMd)
+                    if let subtitle { Text(subtitle).font(.groveBodySm).foregroundStyle(GroveColor.onSurfaceVariant) }
+                }
+                Spacer(minLength: 0)
+            }.padding(16)
+            GroveDivider()
+            VStack(alignment: .leading, spacing: 16) { content }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            GroveDivider()
+            HStack { Spacer(); footer }.padding(.horizontal, 16).padding(.vertical, 12).background(GroveColor.surfaceHigh)
+        }
+        .frame(width: width).background(GroveColor.surfaceContainer)
+        .presentationBackground(GroveColor.surfaceContainer)
+    }
+}
+
+// MARK: - Main header
+
+struct WorktreeHeader: View {
+    @EnvironmentObject var model: Workspace
+    @ObservedObject private var profile = PerformanceProfileManager.shared
+    @Binding var reviewing: Bool
+    @Binding var browsing: Bool
+    private var attentionCount: Int {
+        model.roots.flatMap { model.visibleTrees($0) }
+            .filter { [WorktreeStatus.failed, .awaitingInput].contains(model.stableStatus(for: $0.path)) }.count
+    }
+    private var changeCount: Int { model.status.split(whereSeparator: \.isNewline).count }
+    var body: some View {
+        let attention = attentionCount
+        HStack(spacing: 8) {
+            if let tree = model.selected {
+                if let root = model.root(for: tree) {
+                    Text(URL(fileURLWithPath: root).lastPathComponent).font(.groveLabelMd).foregroundStyle(GroveColor.onSurfaceVariant).lineLimit(1)
+                    Text("›").font(.groveLabelMd).foregroundStyle(GroveColor.onSurfaceVariant)
+                }
+                Text(tree.branch).font(.groveMonoMd.weight(.medium)).foregroundStyle(GroveColor.onSurface).lineLimit(1).truncationMode(.middle)
+                Text((tree.path as NSString).abbreviatingWithTildeInPath)
+                    .font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                    .lineLimit(1).truncationMode(.middle)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(GroveColor.surfaceHigh, in: Capsule())
+                    .overlay(Capsule().strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
+                    .help(tree.path)
+                    .layoutPriority(-1)
+            }
+            Spacer(minLength: 8)
+            if attention > 0 {
+                Button { model.jumpToNextAttention() } label: {
+                    HStack(spacing: 6) {
+                        Text("\(attention) need attention").font(.groveLabelSm)
+                        Text("⌘⇧A").font(.groveMonoSm).opacity(0.8)
+                    }
+                    .foregroundStyle(GroveColor.onAttentionContainer)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(GroveColor.attentionContainer, in: Capsule())
+                    .overlay(Capsule().strokeBorder(GroveColor.attention.opacity(0.3), lineWidth: 1))
+                }.buttonStyle(.plain).fixedSize()
+            }
+            Button { model.snapshotFocus(); model.palette = true } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass")
+                    Text("⌘K").font(.groveMonoSm)
+                }
+                .foregroundStyle(GroveColor.onSurfaceVariant)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
+                .overlay(RoundedRectangle(cornerRadius: GroveRadius.sm).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
+            }.buttonStyle(.plain).fixedSize().help("Command palette").accessibilityLabel("Command palette")
+            PerformancePill(profile: profile, arrowEdge: .bottom).fixedSize()
+            if let tree = model.selected {
+                HStack(spacing: 0) {
+                    segment("Terminal", count: 0, selected: !reviewing) { reviewing = false }
+                    segment("Changes", count: changeCount, selected: reviewing) {
+                        reviewing = true
+                        Task { await model.reload(); await model.refreshChanges() }
+                    }
+                }
+                .padding(2).background(GroveColor.surfaceHigh, in: Capsule()).fixedSize()
+                Button { browsing.toggle() } label: {
+                    Image(systemName: "sidebar.right").frame(width: 28, height: 28).contentShape(Rectangle())
+                        .foregroundStyle(browsing ? GroveColor.onPrimaryContainer : GroveColor.onSurfaceVariant)
+                        .background(browsing ? GroveColor.primaryContainer : Color.clear, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
+                }.buttonStyle(.plain).help("Browse files").accessibilityLabel("Browse files")
+                Button { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: tree.path) } label: {
+                    Image(systemName: "folder").frame(width: 28, height: 28).contentShape(Rectangle())
+                }.buttonStyle(.plain).foregroundStyle(GroveColor.onSurfaceVariant).help("Reveal in Finder").accessibilityLabel("Reveal in Finder")
+                OpenMenu(path: tree.path).fixedSize()
+            }
+        }
+        .padding(.horizontal, 16).frame(height: GroveMetrics.headerHeight)
+        .background(GroveColor.surfaceContainer)
+    }
+    private func segment(_ title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title)
+                if count > 0 { Text("\(count)").font(.groveMonoSm) }
+            }
+            .font(.groveLabelMd)
+            .foregroundStyle(selected ? GroveColor.onPrimaryContainer : GroveColor.onSurfaceVariant)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(selected ? GroveColor.primaryContainer : Color.clear, in: Capsule())
+            .contentShape(Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -190,10 +365,15 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var profile = PerformanceProfileManager.shared
-    private let accent = Color(red: 0.68, green: 0.88, blue: 0.51)
     private var theme: AppTheme {
         AppTheme.resolved(tier: profile.effectiveTier, animationsEnabled: profile.animationsEnabled,
                           scheme: colorScheme, reduceTransparency: reduceTransparency, reduceMotion: reduceMotion)
+    }
+    /// "HEAD" alone does not say which branch a new worktree starts from; name the main checkout's.
+    private var baseBranchSuffix: String {
+        guard model.baseRef == "HEAD", let tree = model.selected, let root = model.root(for: tree),
+              let branch = model.trees[root]?.first(where: { $0.path == root })?.branch, !branch.isEmpty else { return "" }
+        return " (\(branch))"
     }
     private var urlActionTitle: String {
         switch model.pendingURLAction {
@@ -218,34 +398,23 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 0) {
             SidebarView(renamedBranch: $renamedBranch)
-            Divider()
+            GroveDivider(vertical: true)
             VStack(spacing: 0) {
+                WorktreeHeader(reviewing: $reviewing, browsing: $browsing)
+                GroveDivider()
                 if let tree = model.selected {
-                    HStack(spacing: 12) {
-                        Image(systemName: "arrow.triangle.branch").foregroundStyle(accent)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(tree.branch).font(.system(size: 15, weight: .semibold))
-                            Text(tree.path).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        }
-                        Spacer()
-                        Button { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: tree.path) } label: { Image(systemName: "folder") }.help("Reveal in Finder").accessibilityLabel("Reveal in Finder")
-                        Button { model.terminal() } label: { Label("New tab", systemImage: "plus") }.help("Add an embedded interactive terminal")
-                        Button { browsing.toggle() } label: { Image(systemName: "sidebar.right") }.help("Browse files").accessibilityLabel("Browse files")
-                        Button { reviewing.toggle(); Task { await model.reload(); await model.refreshChanges() } } label: { Label("Changes", systemImage: "square.stack.3d.up") }
-                    }.buttonStyle(.bordered).padding(22)
-                    Divider()
                     if reviewing {
-                        HStack { Label("WORKING TREE", systemImage: "arrow.triangle.branch"); Spacer(); Button("Refresh") { Task { await model.reload(); await model.refreshChanges() } } }.font(.caption).padding()
-                        ChangesDiffView(statusText: model.status, diffText: model.diff)
+                        ChangesDiffView(statusText: model.status, diffText: model.diff,
+                                        onRefresh: { Task { await model.reload(); await model.refreshChanges() } })
                     } else { HSplitView { SessionTabs(path: tree.path).id(tree.path); if browsing { FileBrowser(root: tree.path).id(tree.path) } } }
                 } else {
                     Spacer()
-                    Image(systemName: "leaf").font(.system(size: 56, weight: .ultraLight)).foregroundStyle(accent)
-                    Text("Room to branch out.").font(.system(size: 30, weight: .medium, design: .rounded)).padding(.top, 12)
-                    Text("One repository. Independent worktrees.\nA focused space for every coding task.").multilineTextAlignment(.center).foregroundStyle(.secondary).padding(10)
-                    Button("Add your first repository…") { model.open() }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black).padding()
+                    Image(systemName: "leaf").font(.system(size: 56, weight: .ultraLight)).foregroundStyle(GroveColor.primary)
+                    Text("Room to branch out.").font(.system(size: 20, weight: .semibold)).padding(.top, 12)
+                    Text("One repository. Independent worktrees.\nA focused space for every coding task.").multilineTextAlignment(.center).foregroundStyle(GroveColor.onSurfaceVariant).padding(10)
+                    Button("Add your first repository…") { model.open() }.buttonStyle(.borderedProminent).tint(GroveColor.primary).foregroundStyle(GroveColor.onPrimary).padding()
                     Spacer()
-                    Text("GROVE  /  A LOCAL CODING WORKSPACE").font(.system(size: 10)).tracking(2).foregroundStyle(.secondary).padding(30)
+                    Text("GROVE  /  A LOCAL CODING WORKSPACE").font(.groveLabelSm).tracking(2).foregroundStyle(GroveColor.onSurfaceVariant).padding(30)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.material.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.mainBackground))
@@ -268,6 +437,7 @@ struct ContentView: View {
         }
         .animation(theme.animationsEnabled ? .easeInOut(duration: 0.15) : nil, value: profile.effectiveTier)
         .environment(\.appTheme, theme)
+        .tint(GroveColor.primary)
         .onReceive(NotificationCenter.default.publisher(for: NSWorkspace.didWakeNotification)) { _ in
             Task { await model.reload() }
         }
@@ -294,10 +464,12 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: Binding(get: { model.pendingRename != nil }, set: { if !$0 { model.pendingRename = nil } }), onDismiss: { model.restoreFocus() }) {
-            VStack(spacing: 20) { Text("Rename branch").font(.headline); TextField("Branch name", text: $renamedBranch).accessibilityLabel("Branch name")
-                HStack { Button("Cancel") { model.pendingRename = nil }.keyboardShortcut(.cancelAction)
-                    Button("Rename") { if let tree = model.pendingRename { Task { await model.rename(tree, branch: renamedBranch) } }; model.pendingRename = nil }.keyboardShortcut(.defaultAction) } }
-            .padding(30).frame(width: 350)
+            GroveDialog(title: "Rename branch", width: 360) {
+                TextField("Branch name", text: $renamedBranch).textFieldStyle(.roundedBorder).font(.groveMonoMd).accessibilityLabel("Branch name")
+            } footer: {
+                Button("Cancel") { model.pendingRename = nil }.keyboardShortcut(.cancelAction)
+                Button("Rename") { if let tree = model.pendingRename { Task { await model.rename(tree, branch: renamedBranch) } }; model.pendingRename = nil }.keyboardShortcut(.defaultAction)
+            }
             .onAppear { renamedBranch = model.pendingRename?.branch ?? "" }
         }
         .sheet(isPresented: Binding(get: { model.pendingRemove != nil }, set: { if !$0 { model.pendingRemove = nil } }), onDismiss: { model.restoreFocus() }) {
@@ -305,15 +477,22 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.palette, onDismiss: { model.restoreFocus() }) { PaletteView() }
         .sheet(isPresented: $model.showCreateSheet, onDismiss: { model.restoreFocus() }) {
-            VStack(alignment: .leading, spacing: 18) {
-                Label("A fresh branch, a focused task.", systemImage: "arrow.triangle.branch").font(.title2)
-                Text("Creates a new branch from the configured base reference in a sibling .grove-worktrees directory. Your current files stay in place.").foregroundStyle(.secondary)
-                TextField("feature/my-next-idea", text: $branch).textFieldStyle(.roundedBorder).accessibilityLabel("New branch name").onSubmit { create() }
-                if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(.red) }
-                if model.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Creating worktree…").font(.caption).foregroundStyle(.secondary) } }
-                HStack { Spacer(); Button("Cancel") { model.showCreateSheet = false }.keyboardShortcut(.cancelAction)
-                    Button("Create worktree") { create() }.buttonStyle(.borderedProminent).disabled(branch.isEmpty || Git.branchNameProblem(branch) != nil || model.busy) }
-            }.padding(30).frame(width: 460)
+            GroveDialog(title: "New worktree",
+                        subtitle: "Repository: \(model.selected.flatMap { model.root(for: $0) }.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "")",
+                        width: 448) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Branch name").font(.groveLabelMd)
+                    TextField("feature/my-next-idea", text: $branch).textFieldStyle(.roundedBorder).font(.groveMonoMd).accessibilityLabel("New branch name").onSubmit { create() }
+                }
+                Text("Creates a new branch from the configured base reference in a sibling .grove-worktrees directory. Your current files stay in place.").font(.groveBodySm).foregroundStyle(GroveColor.onSurfaceVariant)
+                Text("Base: \(model.baseRef)\(baseBranchSuffix)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(GroveColor.error) }
+                if model.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Creating worktree…").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant) } }
+            } footer: {
+                Button("Cancel") { model.showCreateSheet = false }.keyboardShortcut(.cancelAction)
+                Button("Create worktree") { create() }.buttonStyle(.borderedProminent).tint(GroveColor.primary).foregroundStyle(GroveColor.onPrimary)
+                    .disabled(branch.isEmpty || Git.branchNameProblem(branch) != nil || model.busy)
+            }
         }
         .alert("Grove needs your attention", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button("OK") { model.error = nil } } message: { Text(ErrorExplainer.explain(model.error ?? "")) }
         .alert(urlActionTitle, isPresented: Binding(get: { model.pendingURLAction != nil }, set: { if !$0 { model.pendingURLAction = nil; model.restoreFocus() } })) {
@@ -357,26 +536,27 @@ struct SessionTabs: View {
     var active: TabRecord? { tabs.first(where: { $0.id == model.saved.activeTabs?[path] }) ?? tabs.last }
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                ScrollView(.horizontal) {
-                    HStack {
+            HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
                         ForEach(tabs) { tab in
-                            HStack(spacing: 8) {
-                                Button { model.saved.activeTabs = model.saved.activeTabs ?? [:]; model.saved.activeTabs?[path] = tab.id; model.save() } label: { Label(tab.name, systemImage: "terminal") }.buttonStyle(.plain)
-                                Button { model.snapshotFocus(); model.pendingClose = Workspace.CloseRequest(path: path, tab: tab.id, pane: nil) } label: { Image(systemName: "xmark").font(.system(size: 8)) }.buttonStyle(.plain).frame(width: 18, height: 18).contentShape(Rectangle()).help("Close tab").accessibilityLabel("Close tab")
-                            }.contextMenu {
+                            TabChip(tab: tab, isActive: active?.id == tab.id,
+                                    select: { model.saved.activeTabs = model.saved.activeTabs ?? [:]; model.saved.activeTabs?[path] = tab.id; model.save() },
+                                    close: { model.snapshotFocus(); model.pendingClose = Workspace.CloseRequest(path: path, tab: tab.id, pane: nil) })
+                            .contextMenu {
                                 Button("Rename…") { tabName = tab.name; renaming = tab }
                                 Button("Move left") { model.moveTab(tab.id, offset: -1) }
                                 Button("Move right") { model.moveTab(tab.id, offset: 1) }
-                            }.padding(10).background(active?.id == tab.id ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            }
                         }
                     }
                 }
-                Button { model.addTab() } label: { Image(systemName: "plus") }.help("New tab").accessibilityLabel("New tab")
-                Menu {
-                    Button("Split left / right") { if let active { model.split(tab: active.id, vertical: true) } }
-                    Button("Split top / bottom") { if let active { model.split(tab: active.id, vertical: false) } }
-                } label: { Image(systemName: "rectangle.split.2x1") }.help("Split pane").accessibilityLabel("Split pane")
+                Button { model.addTab() } label: {
+                    HStack(spacing: 4) { Image(systemName: "plus"); KeyChip(text: "⇧⌘T") }
+                        .foregroundStyle(GroveColor.onSurfaceVariant).contentShape(Rectangle())
+                }.buttonStyle(.plain).help("New tab").accessibilityLabel("New tab")
+                splitButton("rectangle.split.2x1", "Split left / right", vertical: true)
+                splitButton("rectangle.split.1x2", "Split top / bottom", vertical: false)
                 if let active, active.scriptID != nil {
                     Button("Stop") { Task { await model.stopScript(active) } }.help("End this script tab's processes")
                     Button("Restart") { Task { await model.restartScript(active) } }.help("Run the saved command again")
@@ -387,9 +567,9 @@ struct SessionTabs: View {
                     }
                     Button("Manage scripts…") { openSettings() }
                 }
-                OpenMenu(path: path)
-            }.font(.system(size: 11)).padding(10)
-            Divider()
+            }.font(.system(size: 11)).padding(.horizontal, 12).frame(height: GroveMetrics.tabBarHeight)
+            .background(GroveColor.surfaceContainer)
+            GroveDivider()
             if let active {
                 if let layout = active.layout { splitView(layout, panes: active.panes) }
                 else if active.vertical { HSplitView { ForEach(active.panes) { pane in paneView(pane).frame(minWidth: 180) } } }
@@ -397,7 +577,12 @@ struct SessionTabs: View {
             }
         }
         .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            VStack(spacing: 20) { Text("Rename terminal tab").font(.headline); TextField("Tab name", text: $tabName).accessibilityLabel("Tab name"); HStack { Button("Cancel") { renaming = nil }.keyboardShortcut(.cancelAction); Button("Save") { if let renaming { model.renameTab(renaming.id, name: tabName) }; renaming = nil }.keyboardShortcut(.defaultAction) } }.padding(30).frame(width: 350)
+            GroveDialog(title: "Rename terminal tab", width: 360) {
+                TextField("Tab name", text: $tabName).textFieldStyle(.roundedBorder).accessibilityLabel("Tab name")
+            } footer: {
+                Button("Cancel") { renaming = nil }.keyboardShortcut(.cancelAction)
+                Button("Save") { if let renaming { model.renameTab(renaming.id, name: tabName) }; renaming = nil }.keyboardShortcut(.defaultAction)
+            }
         }
         .alert(closingPane == nil ? "Close this tab?" : "Close this split?", isPresented: Binding(get: { model.pendingClose != nil }, set: { if !$0 { model.pendingClose = nil } })) {
             Button("Cancel", role: .cancel) { model.pendingClose = nil }
@@ -414,6 +599,11 @@ struct SessionTabs: View {
         }
     }
     private var closingPane: UUID? { model.pendingClose?.pane }
+    private func splitButton(_ symbol: String, _ label: String, vertical: Bool) -> some View {
+        Button { if let active { model.split(tab: active.id, vertical: vertical) } } label: {
+            Image(systemName: symbol).frame(width: 24, height: 24).contentShape(Rectangle())
+        }.buttonStyle(.plain).foregroundStyle(GroveColor.onSurfaceVariant).help(label).accessibilityLabel(label)
+    }
     func splitView(_ node: SplitNode, panes: [PaneRecord]) -> AnyView {
         switch node {
         case .pane(let id):
@@ -434,7 +624,62 @@ struct SessionTabs: View {
     func paneView(_ record: PaneRecord) -> some View {
         TerminalPane(session: model.session(record), path: path, onClose: (active?.panes.count ?? 0) > 1 ? {
             if let active { model.snapshotFocus(); model.pendingClose = Workspace.CloseRequest(path: path, tab: active.id, pane: record.id) }
+        } : nil, onRetry: active?.scriptID != nil ? {
+            if let active { Task { await model.restartScript(active) } }
         } : nil)
+    }
+}
+
+/// One tab in the tab bar: status dot, name and close button.
+struct TabChip: View {
+    @EnvironmentObject var model: Workspace
+    let tab: TabRecord
+    let isActive: Bool
+    let select: () -> Void
+    let close: () -> Void
+    @State private var status = WorktreeStatus.starting
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: select) {
+                HStack(spacing: 6) {
+                    TabStatusDot(panes: tab.panes, status: $status)
+                    Text(tab.name).font(.groveLabelMd).lineLimit(1)
+                }
+            }.buttonStyle(.plain)
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: 9)) }
+                .buttonStyle(.plain).frame(width: 18, height: 18).contentShape(Rectangle()).help("Close tab").accessibilityLabel("Close tab")
+        }
+        .foregroundStyle(isActive ? GroveColor.onSurface : GroveColor.onSurfaceVariant)
+        .padding(.horizontal, 12).padding(.vertical, 4)
+        .background(isActive ? GroveColor.surface : Color.clear, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.sm)
+            .strokeBorder(isActive ? (status == .failed ? GroveColor.error.opacity(0.4) : GroveColor.outlineVariant) : Color.clear, lineWidth: 1))
+    }
+}
+
+/// Rollup status of a tab's panes as a dot. Reads only sessions that already
+/// exist (never `model.session(_:)`, which would create and launch one), so a
+/// tab that was never opened shows Starting.
+struct TabStatusDot: View {
+    @EnvironmentObject var model: Workspace
+    let panes: [PaneRecord]
+    @Binding var status: WorktreeStatus
+    private var existing: [Session] { panes.compactMap { model.sessions[$0.id] } }
+    private func current() -> WorktreeStatus {
+        WorktreeStatus.rollup(panes.map { pane in
+            guard let session = model.sessions[pane.id] else { return .starting }
+            return session.awaitingInput ? .awaitingInput : WorktreeStatus.parse(session.state)
+        })
+    }
+    var body: some View {
+        Circle().fill(status.color).frame(width: 8, height: 8)
+            .id(existing.count)  // resubscribe once a pane's session appears
+            .accessibilityLabel(status.accessibilityLabel)
+            .onAppear { status = current() }
+            .onReceive(Publishers.MergeMany(existing.map(\.objectWillChange) + [model.objectWillChange]).receive(on: DispatchQueue.main)) { _ in
+                let next = current()
+                if next != status { status = next }
+            }
     }
 }
 
@@ -444,30 +689,65 @@ struct TerminalPane: View {
     @ObservedObject var session: Session
     let path: String
     var onClose: (() -> Void)? = nil
+    /// Set for script tabs: reruns the saved command from the failure banner.
+    var onRetry: (() -> Void)? = nil
     private var isFocused: Bool { model.focusedPaneID == session.id }
+    private var barColor: Color { status == .failed ? GroveColor.error : isFocused ? GroveColor.primary : .clear }
+    private var stateColor: Color {
+        switch status {
+        case .running: return GroveColor.success
+        case .failed: return GroveColor.error
+        default: return GroveColor.onSurfaceVariant
+        }
+    }
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Image(systemName: status.symbol)
                     .foregroundStyle(status.color)
                     .accessibilityLabel(status.accessibilityLabel)
-                Text(session.title).lineLimit(1)
+                Text(session.title).font(.groveMonoSm).lineLimit(1)
+                    .foregroundStyle(isFocused ? GroveColor.onPrimaryContainer : GroveColor.onSurface)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(isFocused ? GroveColor.primaryContainer : GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
                 Spacer()
-                Text(session.state).foregroundStyle(.secondary)
+                Text(session.state).font(.groveMonoSm).foregroundStyle(stateColor)
                 Button("⌃C") { session.interrupt() }.buttonStyle(.plain).help("Send interrupt")
                 if let onClose {
                     Button(action: onClose) { Image(systemName: "xmark") }
                         .buttonStyle(.plain).help("Close split").accessibilityLabel("Close split")
                 }
-            }.font(.system(size: 10)).padding(8)
+            }.font(.system(size: 10)).padding(.horizontal, 8).padding(.vertical, 4).frame(height: 28)
+            GroveDivider()
+            if let title = WorktreeStatus.failureTitle(session.state) { failureBanner(title) }
             EmbeddedTerminal(session: session, path: path, fontName: model.fontName, fontSize: model.fontSize, persistent: model.usePersistentTerminals, background: theme.terminalBackground, steadyCursor: theme.steadyCursor)
         }
-        .overlay(
-            RoundedRectangle(cornerRadius: 0)
-                .strokeBorder(isFocused ? theme.accent : Color.clear, lineWidth: 1)
-        )
+        .overlay(alignment: .top) { Rectangle().fill(barColor).frame(height: 2) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(isFocused ? "Focused terminal: \(session.title)" : "Terminal: \(session.title)")
+    }
+    private func failureBanner(_ title: String) -> some View {
+        let detail = session.state.hasPrefix("Launch failed")
+            ? ErrorExplainer.explain(String(session.state.dropFirst("Launch failed: ".count)))
+            : "The terminal process exited. Its output stays below."
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "xmark.octagon.fill").font(.system(size: 18)).foregroundStyle(GroveColor.error)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.groveTitleSm).foregroundStyle(GroveColor.onErrorContainer)
+                Text(detail).font(.groveBodySm).foregroundStyle(GroveColor.onErrorContainer)
+                HStack(spacing: 8) {
+                    if let onRetry { Button("Restart script", action: onRetry).buttonStyle(.borderedProminent).tint(GroveColor.primary).foregroundStyle(GroveColor.onPrimary) }
+                    Button("New terminal tab") { model.addTab() }.buttonStyle(.bordered)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(GroveColor.errorContainer, in: RoundedRectangle(cornerRadius: GroveRadius.lg))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.lg).strokeBorder(GroveColor.error.opacity(0.4), lineWidth: 1))
+        .padding(12)
+        .accessibilityElement(children: .contain)
+        .onAppear { AccessibilityNotification.Announcement(title).post() }
     }
     private var status: WorktreeStatus { session.awaitingInput ? .awaitingInput : WorktreeStatus.parse(session.state) }
 }
@@ -478,32 +758,41 @@ struct WorktreeRow: View {
     @EnvironmentObject var model: Workspace
     let tree: Worktree
     let isSelected: Bool
-    let accent: Color
     var body: some View {
         let status = model.stableStatus(for: tree.path)
         let summary = model.diffStats[tree.path]
         let compact = model.compactSidebar
+        let quiet = status == .idle || status == .ended
         HStack(spacing: 6) {
             Image(systemName: status.symbol)
                 .foregroundStyle(status.color)
-                .font(.system(size: compact ? 9 : 10))
+                .font(.system(size: 9))
                 .accessibilityLabel(status.accessibilityLabel)
             Text(tree.branch)
-                .font(.system(size: compact ? 11 : 12, design: .monospaced))
-                .lineLimit(1)
+                .font(.groveMonoSm)
+                .foregroundStyle(isSelected ? GroveColor.onPrimaryContainer : quiet ? GroveColor.onSurfaceVariant : GroveColor.onSurface)
+                .lineLimit(1).truncationMode(.middle)
             if let summary, summary.dirty {
                 Text(compact || !summary.hasLineCounts ? "•" : "+\(summary.additions) −\(summary.deletions)")
                     .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(GroveColor.onSurfaceVariant)
             }
-            Spacer()
+            Spacer(minLength: 0)
+            if status == .awaitingInput { chip("?", GroveColor.attentionContainer, GroveColor.onAttentionContainer) }
+            if status == .failed { chip("err", GroveColor.errorContainer, GroveColor.onErrorContainer) }
             if let pr = pullRequest { PullRequestBadge(summary: pr) }
-            if model.saved.pinned.contains(tree.path) { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(accent) }
+            if model.saved.pinned.contains(tree.path) { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(GroveColor.primary) }
         }
-        .padding(compact ? 4 : 10)
-        .background(isSelected ? accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+        .padding(.horizontal, 8).padding(.vertical, compact ? 4 : 8)
+        .background(isSelected ? GroveColor.primaryContainer : Color.clear, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.sm).strokeBorder(isSelected ? GroveColor.primary.opacity(0.4) : Color.clear, lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Worktree \(tree.branch), \(status.accessibilityLabel)\(summary?.dirty == true ? ", uncommitted changes" : "")\(pullRequest.map { ", " + $0.summary } ?? "")")
+    }
+    private func chip(_ text: String, _ fill: Color, _ ink: Color) -> some View {
+        Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(ink)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(fill, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
     }
     private var pullRequest: PullRequestSummary? {
         model.githubEnabled && model.showPullRequestStatus ? model.pullRequests[tree.path] : nil
@@ -514,7 +803,7 @@ struct WorktreeRow: View {
 
 struct PerformancePill: View {
     @ObservedObject var profile: PerformanceProfileManager
-    let accent: Color
+    var arrowEdge: Edge = .trailing
     @State private var showPopover = false
     var body: some View {
         Button {
@@ -527,12 +816,12 @@ struct PerformancePill: View {
             }
             .font(.system(size: 10, weight: .medium))
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Color.primary.opacity(0.06), in: Capsule())
+            .background(GroveColor.surfaceHigh, in: Capsule())
         }
         .buttonStyle(.plain)
         .help("Performance profile")
-        .popover(isPresented: $showPopover, arrowEdge: .trailing) {
-            PerformancePopover(profile: profile, accent: accent).frame(width: 300)
+        .popover(isPresented: $showPopover, arrowEdge: arrowEdge) {
+            PerformancePopover(profile: profile).frame(width: 300)
         }
         .accessibilityLabel("Performance profile: \(profile.effectiveTier == .efficient ? "Efficient" : "High Performance")")
     }
@@ -541,7 +830,6 @@ struct PerformancePill: View {
 struct PerformancePopover: View {
     @ObservedObject var profile: PerformanceProfileManager
     @EnvironmentObject var model: Workspace
-    let accent: Color
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Performance").font(.headline)
@@ -552,7 +840,7 @@ struct PerformancePopover: View {
             Text("Efficient uses opaque surfaces and fewer visual effects. Auto adapts to Low Power Mode and sustained thermal pressure.").font(.caption).foregroundStyle(.secondary)
             if !profile.activeTriggers.isEmpty {
                 Label(profile.activeTriggers.joined(separator: ", "), systemImage: "bolt.badge.clock")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(.caption).foregroundStyle(GroveColor.onSurfaceVariant)
             }
             Divider()
             // Metrics computed on open; never a continuously published loop.
@@ -580,14 +868,15 @@ struct NoticeBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: style == .warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(style == .warning ? Color.orange : Color.green)
+                .foregroundStyle(style == .warning ? GroveColor.error : GroveColor.success)
             Text(text).font(.caption).lineLimit(2)
             Spacer()
             Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 8)) }
                 .buttonStyle(.plain).accessibilityLabel("Dismiss notice")
         }
         .padding(10)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.md))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.md).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
         .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
         .padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
@@ -608,7 +897,8 @@ struct CloneProgressBanner: View {
             Button("Cancel", action: cancel).controlSize(.small)
         }
         .padding(10)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.md))
+        .overlay(RoundedRectangle(cornerRadius: GroveRadius.md).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
         .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
         .padding(.horizontal, 16)
         .accessibilityElement(children: .contain)
@@ -626,40 +916,41 @@ struct RemoveWorktreeDialog: View {
     @State private var deleteBranch = false
     private var hasBranch: Bool { tree.map { $0.branch != "detached HEAD" } ?? false }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("Remove worktree?", systemImage: "trash").font(.headline)
+        GroveDialog(title: "Remove worktree?", icon: "exclamationmark.triangle.fill", iconColor: GroveColor.error, width: 448) {
             Text(tree.map { "Remove worktree \"\(URL(fileURLWithPath: $0.path).lastPathComponent)\" (\($0.branch))?" } ?? "").font(.callout)
-            VStack(alignment: .leading, spacing: 6) {
-                if deleteBranch && hasBranch {
-                    Text("The checkout and the branch \(tree.map { "\"\($0.branch)\"" } ?? "") are deleted. If the branch has commits that are not merged, Git keeps it and Grove tells you.").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text("The checkout is deleted. The branch \(tree.map { "\"\($0.branch)\"" } ?? "and its commits") and its commits are kept.").font(.caption).foregroundStyle(.secondary)
+            if deleteBranch && hasBranch {
+                Text("The checkout and the branch \(tree.map { "\"\($0.branch)\"" } ?? "") are deleted. If the branch has commits that are not merged, Git keeps it and Grove tells you.").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant)
+            } else {
+                Text("The checkout is deleted. The branch \(tree.map { "\"\($0.branch)\"" } ?? "and its commits") and its commits are kept.").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant)
+            }
+            if (unpushedCount ?? 0) > 0 || runningPanes > 0 {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let unpushedCount, unpushedCount > 0 {
+                        Label(deleteBranch ? "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — the branch will be kept because it is not merged." : "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — branch is kept, but not backed up remotely.", systemImage: "arrow.up.circle")
+                            .font(.caption)
+                    }
+                    if runningPanes > 0 {
+                        Label("\(runningPanes) pane\(runningPanes == 1 ? " has" : "s have") a running program — its session will be terminated.", systemImage: "bolt.fill")
+                            .font(.caption)
+                    }
                 }
-                if let unpushedCount, unpushedCount > 0 {
-                    Label(deleteBranch ? "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — the branch will be kept because it is not merged." : "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — branch is kept, but not backed up remotely.", systemImage: "arrow.up.circle")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-                if runningPanes > 0 {
-                    Label("\(runningPanes) pane\(runningPanes == 1 ? " has" : "s have") a running program — its session will be terminated.", systemImage: "bolt.fill")
-                        .font(.caption).foregroundStyle(.orange)
-                }
+                .foregroundStyle(GroveColor.onErrorContainer)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(GroveColor.errorContainer, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
             }
             if hasBranch {
                 Toggle("Also delete the branch if it is merged", isOn: $deleteBranch)
                     .font(.callout)
                     .help("Runs git branch -d after removing the worktree. A branch with unmerged commits is always kept.")
             }
-            Text("Uncommitted files block removal and are never deleted.").font(.caption2).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Remove Worktree", role: .destructive) {
-                    if let tree { let delete = deleteBranch && hasBranch; Task { await model.remove(tree, deleteBranch: delete) } }
-                    dismiss()
-                }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
-            }
+            Text("Uncommitted files block removal and are never deleted.").font(.caption2).foregroundStyle(GroveColor.onSurfaceVariant)
+        } footer: {
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Remove Worktree", role: .destructive) {
+                if let tree { let delete = deleteBranch && hasBranch; Task { await model.remove(tree, deleteBranch: delete) } }
+                dismiss()
+            }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent).tint(GroveColor.error).foregroundStyle(GroveColor.onError)
         }
-        .padding(24).frame(width: 430)
         .task { await gatherRisks() }
     }
     private var runningPanes: Int {
@@ -709,11 +1000,11 @@ struct PullRequestBadge: View {
     private var color: Color {
         switch summary.state {
         case .merged: return .purple
-        case .closed: return .secondary
+        case .closed: return GroveColor.onSurfaceVariant
         case .open:
-            if summary.checks == .failing { return .red }
-            if summary.needsAttention { return .orange }
-            return summary.checks == .pending || summary.isDraft ? .secondary : .green
+            if summary.checks == .failing { return GroveColor.error }
+            if summary.needsAttention { return GroveColor.attention }
+            return summary.checks == .pending || summary.isDraft ? GroveColor.onSurfaceVariant : GroveColor.success
         }
     }
 }
