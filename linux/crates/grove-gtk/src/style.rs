@@ -163,7 +163,7 @@ button.destructive-action { background-image: none; background-color: @grove_err
 button.destructive-action:hover { background-image: none; background-color: shade(@grove_error, 1.08); }
 button.destructive-action:active { background-image: none; background-color: shade(@grove_error, 0.92); }
 .grove-window button:focus-visible, .grove-dialog button:focus-visible { outline: 2px solid @grove_primary; outline-offset: 1px; }
-.grove-window entry:focus-within, .grove-dialog entry:focus-within, .grove-palette entry:focus-within, .grove-settings entry:focus-within { outline: 2px solid alpha(@grove_primary, 0.6); outline-offset: -1px; }
+.grove-window entry:focus-within, .grove-dialog entry:focus-within, .grove-settings entry:focus-within { outline: 2px solid alpha(@grove_primary, 0.6); outline-offset: -1px; }
 switch:checked { background-color: @grove_primary; }
 switch:checked > slider { background-color: @grove_on_primary; }
 checkbutton check:checked, checkbutton radio:checked { background-color: @grove_primary; color: @grove_on_primary; }
@@ -206,6 +206,19 @@ window.grove-settings, window.grove-settings > contents { background-color: @gro
 .grove-card-row.blocked .grove-quiet { color: @grove_error; }
 .grove-settings entry, .grove-settings spinbutton, .grove-settings textview { border-radius: 6px; }
 .grove-settings list.boxed-list { background-color: @grove_surface_container; border: 1px solid @grove_outline_variant; border-radius: 10px; }
+/* Command palette. */
+window.grove-palette, window.grove-palette > contents { background-color: @grove_surface_container; color: @grove_on_surface; }
+.grove-palette-search { background-color: @grove_surface_high; padding: 10px 16px; }
+.grove-palette-search entry { background: none; border: none; box-shadow: none; outline: none; font-size: 16px; font-weight: 600; min-height: 32px; }
+.grove-palette-search entry > image { color: @grove_primary; -gtk-icon-size: 18px; }
+.grove-palette-section { padding: 10px 16px 4px 16px; }
+.grove-palette list { background: none; padding: 0 8px 8px 8px; }
+.grove-palette list > row { border-radius: 6px; padding: 8px 12px; margin: 2px 0; border: 1px solid transparent; }
+.grove-palette list > row:selected { background-color: @grove_primary_container; color: @grove_on_primary_container; border-color: alpha(@grove_primary, 0.4); }
+.grove-palette list > row:selected .grove-quiet { color: @grove_on_primary_container; }
+.grove-palette list > row:selected .grove-keychip { background-color: alpha(@grove_on_primary_container, 0.1); color: @grove_on_primary_container; }
+.grove-palette-footer { background-color: @grove_surface_high; padding: 8px 16px; }
+
 /* First-launch empty state. */
 .grove-empty-icon { color: @grove_primary; background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 16px; padding: 16px; }
 .grove-empty-title { font-size: 20px; font-weight: 600; }

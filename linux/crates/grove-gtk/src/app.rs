@@ -1252,14 +1252,22 @@ impl App {
         ];
         {
             let workspace = self.workspace.borrow();
+            let home = glib::home_dir().to_string_lossy().into_owned();
             for root in workspace.roots() {
                 let name = Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.clone());
                 for tree in workspace.trees.get(root).into_iter().flatten() {
-                    items.push(palette::Item::with_target(format!("Go to {name} / {}", tree.branch), "win.select-path", tree.path.to_variant()));
+                    let mut item = palette::Item::with_target(format!("Go to {name} / {}", tree.branch), "win.select-path", tree.path.to_variant());
+                    item.subtitle = Some(grove_core::window_state::abbreviate_home(&tree.path, &home));
+                    item.waiting = workspace.stable_status(&tree.path) == grove_core::status::WorktreeStatus::AwaitingInput;
+                    items.push(item);
                 }
             }
             for script in workspace.available_scripts() {
-                items.push(palette::Item::with_target(format!("Run script: {}", script.name), "win.run-script", script.id.upper().to_variant()));
+                let mut item = palette::Item::with_target(format!("Run script: {}", script.name), "win.run-script", script.id.upper().to_variant());
+                if let Some((_, _, icon)) = grove_core::scripts::ICONS.iter().find(|(symbol, _, _)| *symbol == script.icon) {
+                    item.icon = icon.to_string();
+                }
+                items.push(item);
             }
         }
         palette::open(&window.window, items);
