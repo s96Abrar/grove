@@ -10,7 +10,7 @@ import AppKit
     @Published var status = ""
     @Published var diff = ""
     @Published var pullRequest = ""
-    @Published var showArchived = false
+    @AppStorage("showArchived") var showArchived = false
     @Published var palette = false
     @Published var backgroundError: String?
     @Published var transientNotice: String?

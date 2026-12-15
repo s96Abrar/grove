@@ -178,8 +178,6 @@ struct SidebarView: View {
                 SidebarFooterRow(title: "New worktree", symbol: "plus.circle", key: "⌘N") { model.snapshotFocus(); model.showCreateSheet = true }
                     .disabled(model.selected == nil || model.busy)
                 SidebarFooterRow(title: "Add repository", symbol: "folder.badge.plus", key: "⌘O") { model.open() }
-                Toggle("Show archived", isOn: $model.showArchived).font(.groveLabelSm).padding(.horizontal, 8)
-                PerformancePill(profile: profile).padding(.horizontal, 8)
             }.padding(8)
         }.frame(width: GroveMetrics.sidebarWidth)
             .background(theme.material.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.sidebarBackground))
@@ -266,6 +264,7 @@ struct GroveDialog<Content: View, Footer: View>: View {
 
 struct WorktreeHeader: View {
     @EnvironmentObject var model: Workspace
+    @ObservedObject private var profile = PerformanceProfileManager.shared
     @Binding var reviewing: Bool
     @Binding var browsing: Bool
     private var attentionCount: Int {
@@ -304,6 +303,17 @@ struct WorktreeHeader: View {
                     .overlay(Capsule().strokeBorder(GroveColor.attention.opacity(0.3), lineWidth: 1))
                 }.buttonStyle(.plain).fixedSize()
             }
+            Button { model.snapshotFocus(); model.palette = true } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass")
+                    Text("⌘K").font(.groveMonoSm)
+                }
+                .foregroundStyle(GroveColor.onSurfaceVariant)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
+                .overlay(RoundedRectangle(cornerRadius: GroveRadius.sm).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
+            }.buttonStyle(.plain).fixedSize().help("Command palette").accessibilityLabel("Command palette")
+            PerformancePill(profile: profile, arrowEdge: .bottom).fixedSize()
             if let tree = model.selected {
                 HStack(spacing: 0) {
                     segment("Terminal", count: 0, selected: !reviewing) { reviewing = false }
@@ -323,16 +333,6 @@ struct WorktreeHeader: View {
                 }.buttonStyle(.plain).foregroundStyle(GroveColor.onSurfaceVariant).help("Reveal in Finder").accessibilityLabel("Reveal in Finder")
                 OpenMenu(path: tree.path).fixedSize()
             }
-            Button { model.snapshotFocus(); model.palette = true } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "magnifyingglass")
-                    Text("⌘K").font(.groveMonoSm)
-                }
-                .foregroundStyle(GroveColor.onSurfaceVariant)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
-                .overlay(RoundedRectangle(cornerRadius: GroveRadius.sm).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
-            }.buttonStyle(.plain).help("Command palette").accessibilityLabel("Command palette")
         }
         .padding(.horizontal, 16).frame(height: GroveMetrics.headerHeight)
         .background(GroveColor.surfaceContainer)
@@ -368,6 +368,12 @@ struct ContentView: View {
     private var theme: AppTheme {
         AppTheme.resolved(tier: profile.effectiveTier, animationsEnabled: profile.animationsEnabled,
                           scheme: colorScheme, reduceTransparency: reduceTransparency, reduceMotion: reduceMotion)
+    }
+    /// "HEAD" alone does not say which branch a new worktree starts from; name the main checkout's.
+    private var baseBranchSuffix: String {
+        guard model.baseRef == "HEAD", let tree = model.selected, let root = model.root(for: tree),
+              let branch = model.trees[root]?.first(where: { $0.path == root })?.branch, !branch.isEmpty else { return "" }
+        return " (\(branch))"
     }
     private var urlActionTitle: String {
         switch model.pendingURLAction {
@@ -479,7 +485,7 @@ struct ContentView: View {
                     TextField("feature/my-next-idea", text: $branch).textFieldStyle(.roundedBorder).font(.groveMonoMd).accessibilityLabel("New branch name").onSubmit { create() }
                 }
                 Text("Creates a new branch from the configured base reference in a sibling .grove-worktrees directory. Your current files stay in place.").font(.groveBodySm).foregroundStyle(GroveColor.onSurfaceVariant)
-                Text("Base: \(model.baseRef)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                Text("Base: \(model.baseRef)\(baseBranchSuffix)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
                 if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(GroveColor.error) }
                 if model.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Creating worktree…").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant) } }
             } footer: {
@@ -797,6 +803,7 @@ struct WorktreeRow: View {
 
 struct PerformancePill: View {
     @ObservedObject var profile: PerformanceProfileManager
+    var arrowEdge: Edge = .trailing
     @State private var showPopover = false
     var body: some View {
         Button {
@@ -813,7 +820,7 @@ struct PerformancePill: View {
         }
         .buttonStyle(.plain)
         .help("Performance profile")
-        .popover(isPresented: $showPopover, arrowEdge: .trailing) {
+        .popover(isPresented: $showPopover, arrowEdge: arrowEdge) {
             PerformancePopover(profile: profile).frame(width: 300)
         }
         .accessibilityLabel("Performance profile: \(profile.effectiveTier == .efficient ? "Efficient" : "High Performance")")

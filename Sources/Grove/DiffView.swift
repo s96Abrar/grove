@@ -52,20 +52,30 @@ struct ChangesDiffView: View {
         }
         return cache.files
     }
+    /// `git diff HEAD` leaves untracked files out, so list them from the status text.
+    private var untracked: [String] {
+        statusText.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("??") }
+            .map { String($0.dropFirst(3)).trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+    }
+    private var summary: String {
+        let total = statusText.split(whereSeparator: \.isNewline).count
+        return total == 1 ? "1 change" : "\(total) changes"
+    }
     var body: some View {
         let files = files
+        let untracked = untracked
         ScrollViewReader { proxy in
             HStack(spacing: 0) {
-                if !files.isEmpty {
-                    fileList(files, proxy: proxy)
+                if !files.isEmpty || !untracked.isEmpty {
+                    fileList(files, untracked: untracked, proxy: proxy)
                     GroveDivider(vertical: true)
                 }
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
-                        Text(statusText.isEmpty ? "Working tree is clean." : statusText)
+                        Text(statusText.isEmpty ? "Working tree is clean." : summary)
                             .font(.groveMonoSm)
                             .foregroundStyle(GroveColor.onSurfaceVariant)
-                            .lineLimit(2)
+                            .lineLimit(1)
                         Spacer()
                         Picker("Diff layout", selection: $split) {
                             Text("Unified").tag(false)
@@ -77,7 +87,7 @@ struct ChangesDiffView: View {
                     GroveDivider()
                     if files.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(diffText.isEmpty ? "No tracked changes. Untracked files appear above; add them with Git to include them in the diff." : diffText)
+                            Text(diffText.isEmpty ? "No tracked changes. Untracked files are listed on the left; add them with Git to include them in the diff." : diffText)
                                 .font(.groveMonoMd)
                                 .textSelection(.enabled)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
@@ -97,7 +107,7 @@ struct ChangesDiffView: View {
             }
         }.frame(maxHeight: .infinity, alignment: .top)
     }
-    private func fileList(_ files: [DiffFile], proxy: ScrollViewProxy) -> some View {
+    private func fileList(_ files: [DiffFile], untracked: [String], proxy: ScrollViewProxy) -> some View {
         VStack(spacing: 0) {
             HStack {
                 Text("\(files.count) changed files").font(.groveTitleSm)
@@ -130,6 +140,20 @@ struct ChangesDiffView: View {
                                     .background(selectedFile == file.id ? GroveColor.primaryContainer : Color.clear, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
                                 }.buttonStyle(.plain)
                                 .accessibilityLabel("File \(file.path), \(file.additions) additions, \(file.deletions) deletions")
+                            }
+                        }
+                    }
+                    if !untracked.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("UNTRACKED").font(.groveLabelSm).tracking(0.6).foregroundStyle(GroveColor.onSurfaceVariant)
+                                Text("\(untracked.count)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
+                            }.padding(.horizontal, 8)
+                            ForEach(untracked, id: \.self) { path in
+                                Text(path).font(.groveMonoSm).lineLimit(1).truncationMode(.middle)
+                                    .foregroundStyle(GroveColor.onSurfaceVariant)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .accessibilityLabel("Untracked file \(path)")
                             }
                         }
                     }
@@ -176,7 +200,7 @@ struct DiffFileView: View {
                     Text(file.metadata.isEmpty ? "No text changes." : file.metadata.joined(separator: "\n"))
                         .font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant).padding(12)
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(file.hunks) { hunk in
                             if split { SplitHunkView(hunk: hunk) } else { UnifiedHunkView(hunk: hunk) }
                         }
@@ -196,7 +220,7 @@ struct DiffFileView: View {
 struct UnifiedHunkView: View {
     let hunk: DiffHunk
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             DiffRowBar(text: hunk.header, color: GroveColor.surfaceHigh)
             ForEach(hunk.lines) { line in
                 UnifiedLineRow(line: line)
@@ -281,7 +305,7 @@ struct SplitHunkView: View {
     let hunk: DiffHunk
     private var rows: [SplitRow] { GitDiffParser.splitRows(hunk.lines) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             DiffRowBar(text: hunk.header, color: GroveColor.surfaceHigh)
             ForEach(rows) { row in
                 if row.left?.kind == .hunkHeader || row.left?.kind == .meta {

@@ -32,6 +32,7 @@ struct SettingsView: View {
                 if model.workspaceStorageBlocked { Text("Workspace metadata needs recovery.").foregroundStyle(GroveColor.error) }
                 Button("Reset Workspace Metadata…", role: .destructive) { resetting = true }
                 Toggle("Sort worktrees by attention", isOn: $model.triageSort)
+                Toggle("Show archived worktrees", isOn: $model.showArchived)
                 Toggle("Show when a terminal program is waiting for input", isOn: $model.detectAwaitingInput)
                 Text("Every few seconds Grove reads the last lines of each terminal on this Mac to spot prompts such as “Do you want to proceed?” or “(y/n)”. Nothing is stored or sent.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Notify me when a worktree is waiting for input", isOn: Binding(get: { model.notifyAwaitingInput }, set: { value in
