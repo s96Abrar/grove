@@ -217,6 +217,8 @@ pub struct TabView {
     pub panes: Vec<Id>,
     pub layout: SplitNode,
     pub script: Option<Id>,
+    /// The rollup of the tab's panes, shown as a dot: orange only while waiting for input.
+    pub status: WorktreeStatus,
 }
 
 /// The toolbar of the selected worktree.
@@ -316,6 +318,7 @@ impl WindowState {
                             panes: tab.panes.iter().map(|pane| pane.id).collect(),
                             layout: tab.effective_layout()?,
                             script: tab.script_id,
+                            status: workspace.tab_status(tab.id),
                         })
                     })
                     .collect();

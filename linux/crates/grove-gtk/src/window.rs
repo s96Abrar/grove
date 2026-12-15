@@ -5,6 +5,7 @@ use crate::changes::ChangesView;
 use crate::files::FileBrowser;
 use grove_core::performance::Tier;
 use grove_core::state::{Id, SplitNode};
+use grove_core::status::WorktreeStatus;
 use grove_core::window_state::{abbreviate_home, change_count_label, plan_pages, reorder, same_rows, PageOp, SidebarRow, TabView, WindowState};
 use gtk::gio;
 use gtk::glib;
@@ -18,6 +19,8 @@ pub struct TabPage {
     pub container: gtk::Box,
     layout: Option<SplitNode>,
     label: gtk::Label,
+    dot: gtk::Box,
+    status: Option<WorktreeStatus>,
 }
 
 pub struct Notebook {
@@ -968,10 +971,10 @@ impl Window {
                     let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
                     container.set_hexpand(true);
                     container.set_vexpand(true);
-                    let (label_box, label) = tab_label(path, tab);
+                    let (label_box, label, dot) = tab_label(path, tab);
                     notebook.widget.append_page(&container, Some(&label_box));
                     notebook.pages.push(id);
-                    notebook.tabs.insert(id, TabPage { container, layout: None, label });
+                    notebook.tabs.insert(id, TabPage { container, layout: None, label, dot, status: None });
                 }
             }
         }
@@ -985,6 +988,10 @@ impl Window {
             let Some(page_state) = notebook.tabs.get_mut(&tab.id) else { continue };
             if page_state.label.label() != tab.name {
                 page_state.label.set_label(&tab.name);
+            }
+            if page_state.status != Some(tab.status) {
+                page_state.status = Some(tab.status);
+                apply_tab_status(&page_state.dot, tab.status);
             }
             if page_state.layout.as_ref() != Some(&tab.layout) {
                 // Missing pane widgets (not spawned yet) are filled in on the next refresh.
@@ -1099,12 +1106,23 @@ pub fn key_chip(keys: &str) -> gtk::Label {
     chip
 }
 
-fn tab_label(path: &str, tab: &TabView) -> (gtk::Box, gtk::Label) {
+/// The tab's status dot: its colour, its accessible name, and the failed outline on the tab itself.
+fn apply_tab_status(dot: &gtk::Box, status: WorktreeStatus) {
+    replace_classes(dot, &[status.css_class()], "status-");
+    dot.set_tooltip_text(Some(status.label()));
+    dot.update_property(&[gtk::accessible::Property::Label(status.label())]);
+    // The label box sits in the notebook's tab node once the page is added.
+    if let Some(tab) = dot.parent().and_then(|content| content.parent()) {
+        set_class(&tab, "failed", status == WorktreeStatus::Failed);
+    }
+}
+
+fn tab_label(path: &str, tab: &TabView) -> (gtk::Box, gtk::Label, gtk::Box) {
     let target = (path.to_string(), tab.id.upper()).to_variant();
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    if let Some(_script) = tab.script {
-        content.append(&gtk::Image::from_icon_name("media-playback-start-symbolic"));
-    }
+    let dot = gtk::Box::builder().valign(gtk::Align::Center).accessible_role(gtk::AccessibleRole::Img).build();
+    dot.add_css_class("grove-dot");
+    content.append(&dot);
     let label = gtk::Label::new(Some(&tab.name));
     content.append(&label);
     let close = gtk::Button::from_icon_name("window-close-symbolic");
@@ -1134,7 +1152,7 @@ fn tab_label(path: &str, tab: &TabView) -> (gtk::Box, gtk::Label) {
         popover.popup();
     });
     content.add_controller(click);
-    (content, label)
+    (content, label, dot)
 }
 
 /// Takes a pane's page out of whatever split or box holds it.

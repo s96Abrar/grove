@@ -121,13 +121,13 @@ fn general(app: &Rc<App>) -> gtk::Box {
 
     let base = gtk::Entry::builder().text(&current.base_ref).width_chars(20).build();
     base.update_property(&[gtk::accessible::Property::Label("New worktree base reference")]);
-    let base_problem = gtk::Label::builder().xalign(0.0).visible(false).build();
+    let base_problem = crate::dialogs::problem_label();
     let weak = Rc::downgrade(app);
     let problem = base_problem.clone();
     base.connect_changed(move |entry| {
         let text = entry.text().to_string();
         let issue = settings::base_ref_problem(&text);
-        problem.set_markup(&crate::dialogs::problem_markup(issue.unwrap_or("")));
+        problem.set_label(issue.unwrap_or(""));
         problem.set_visible(issue.is_some());
         if let (Some(app), None) = (weak.upgrade(), issue) {
             app.update_settings(|settings| settings.base_ref = text);
@@ -182,7 +182,7 @@ fn general(app: &Rc<App>) -> gtk::Box {
     page.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     if app.workspace.borrow().storage_blocked() {
         let blocked = gtk::Label::builder().label("The saved workspace needs recovery.").xalign(0.0).build();
-        blocked.add_css_class("warning");
+        blocked.add_css_class("tone-error");
         page.append(&blocked);
     }
     let reset = gtk::Button::with_label("Reset Workspace Metadata…");

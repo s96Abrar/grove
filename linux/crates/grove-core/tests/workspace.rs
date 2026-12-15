@@ -5,7 +5,7 @@ use grove_core::paths;
 use grove_core::rows::rewrap;
 use grove_core::settings::{self, Settings};
 use grove_core::state::{Id, Store, TabRecord};
-use grove_core::status::{PaneSample, TerminalState};
+use grove_core::status::{PaneSample, TerminalState, WorktreeStatus};
 use grove_core::tmux::{self, Backend};
 use grove_core::window_state::{plan_pages, PageOp, SidebarRow, WindowState};
 use grove_core::workspace::{RemoveOutcome, Workspace, MAX_TABS_PER_WORKTREE};
@@ -288,8 +288,11 @@ fn window_state_shows_the_title_rows_notice_and_waiting_worktree() {
             PaneSample { state: None, prompt_on_screen: false }
         }
     };
+    let tab = workspace.tabs(&root)[0].id;
+    assert_eq!(workspace.tab_status(tab), WorktreeStatus::Starting, "no sample yet");
     workspace.record_status_snapshot(&waiting);
     assert_eq!(workspace.title(), "Grove", "one sample is not enough");
+    assert_eq!(workspace.tab_status(tab), WorktreeStatus::AwaitingInput, "the tab dot follows the latest sample");
     workspace.record_status_snapshot(&waiting);
     let state = WindowState::from(&workspace);
     assert_eq!(state.title, "Grove (1 waiting)");
@@ -298,6 +301,7 @@ fn window_state_shows_the_title_rows_notice_and_waiting_worktree() {
     assert_eq!(row.accessible_label(), "main, Awaiting input");
     assert_eq!(state.header.as_ref().map(|(branch, _)| branch.as_str()), Some("main"));
     assert!(state.notebooks.iter().any(|(path, tabs, active)| path == &root && tabs.len() == 1 && *active == Some(0)));
+    assert!(state.notebooks.iter().any(|(_, tabs, _)| tabs.iter().any(|t| t.status == WorktreeStatus::AwaitingInput)));
     workspace.notice = Some("Restored 1 saved terminal".into());
     assert_eq!(WindowState::from(&workspace).notice.as_deref(), Some("Restored 1 saved terminal"));
 }

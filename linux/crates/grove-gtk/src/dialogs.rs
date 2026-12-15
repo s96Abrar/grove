@@ -30,9 +30,11 @@ pub async fn error(parent: &gtk::Window, title: &str, detail: &str) {
     let _ = dialog.choose_future(Some(parent)).await;
 }
 
-/// Markup for a validation problem: a light colour that reads on the dark theme.
-pub fn problem_markup(message: &str) -> String {
-    format!("<span foreground=\"#ffb4a2\">{}</span>", gtk::glib::markup_escape_text(message))
+/// A hidden label for a validation problem, in the error colour of the current theme.
+pub fn problem_label() -> gtk::Label {
+    let label = gtk::Label::builder().xalign(0.0).wrap(true).visible(false).build();
+    label.add_css_class("tone-error");
+    label
 }
 
 fn modal(parent: &gtk::Window, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
@@ -106,7 +108,7 @@ pub fn text_entry(parent: &gtk::Window, spec: Entry<'_>, validate: Validator, on
     let intro = gtk::Label::builder().label(spec.intro).xalign(0.0).wrap(true).build();
     let entry = gtk::Entry::builder().placeholder_text(spec.placeholder).text(spec.initial).activates_default(true).build();
     entry.update_property(&[gtk::accessible::Property::Label(spec.accessible)]);
-    let problem = gtk::Label::builder().xalign(0.0).wrap(true).visible(false).build();
+    let problem = problem_label();
     let (row, cancel, submit_button) = buttons("Cancel", spec.button, false);
     content.append(&intro);
     content.append(&entry);
@@ -119,7 +121,7 @@ pub fn text_entry(parent: &gtk::Window, spec: Entry<'_>, validate: Validator, on
         move || {
             let text = entry.text().to_string();
             let message = validate(&text);
-            problem.set_markup(&problem_markup(message.as_deref().unwrap_or("")));
+            problem.set_label(message.as_deref().unwrap_or(""));
             problem.set_visible(message.is_some());
             submit_button.set_sensitive(!text.trim().is_empty() && message.is_none());
         }
@@ -180,7 +182,8 @@ pub fn remove_worktree(parent: &gtk::Window, removal: Removal, on_confirm: impl 
     content.append(&explanation);
     let warning = |text: String| {
         let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true).build();
-        label.add_css_class("warning");
+        // Red: removal ends sessions and can lose work. Orange means only "waiting for input".
+        label.add_css_class("tone-error");
         label
     };
     let unpushed = removal.unpushed.filter(|count| *count > 0);
@@ -272,7 +275,7 @@ pub fn import_review(parent: &gtk::Window, root: &str, scripts: Vec<ScriptRecord
         list.append(&name);
         if script.kind == "setup" {
             let automatic = gtk::Label::builder().label("Runs automatically on new worktrees").xalign(0.0).build();
-            automatic.add_css_class("warning");
+            automatic.add_css_class("grove-label-sm");
             list.append(&automatic);
         }
         let command = gtk::Label::builder()
@@ -305,16 +308,4 @@ pub fn import_review(parent: &gtk::Window, root: &str, scripts: Vec<ScriptRecord
     window.set_default_height(460);
     window.present();
     cancel.grab_focus();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn problem_text_is_light_and_escaped() {
-        let markup = problem_markup("Use <letters> only.");
-        assert!(markup.contains("#ffb4a2"));
-        assert!(markup.contains("&lt;letters&gt;"));
-    }
 }
