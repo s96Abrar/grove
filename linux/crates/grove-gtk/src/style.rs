@@ -69,16 +69,38 @@ window.grove-window, window.grove-window .grove-main { background-color: @grove_
 separator { background-color: @grove_outline_variant; }
 
 /* Header bars: solid surface-container, a hairline below. */
-headerbar.grove-header { background-color: @grove_surface_container; color: @grove_on_surface; box-shadow: none; border-bottom: 1px solid @grove_outline_variant; min-height: 44px; padding: 0 8px; }
-headerbar.grove-header:backdrop { background-color: @grove_surface_container; }
+.grove-header { background-color: @grove_surface_container; color: @grove_on_surface; border-bottom: 1px solid @grove_outline_variant; min-height: 44px; padding: 0 8px; }
+.grove-sidebar .grove-header { padding-left: 4px; }
+
+.grove-header button { font-size: 12px; }
+.grove-header .linked > button, .grove-header .linked > menubutton > button { min-height: 28px; padding: 0 10px; }
+.grove-rotate { -gtk-icon-transform: rotate(90deg); }
+.grove-header windowcontrols button { min-width: 24px; min-height: 24px; padding: 2px; }
 .grove-app-title { font-size: 13px; font-weight: 600; margin-left: 6px; }
 .grove-breadcrumb-root { font-size: 12px; font-weight: 500; color: @grove_on_surface_variant; }
 .grove-breadcrumb-branch { font-family: monospace; font-size: 12.5px; font-weight: 500; }
 .grove-path-chip { font-family: monospace; font-size: 11.5px; color: @grove_on_surface_variant; background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 9999px; padding: 1px 8px; }
 
+/* Segmented Terminal | Changes switch and Files toggle. */
+.grove-switcher { background-color: @grove_surface_high; border-radius: 9999px; padding: 2px; }
+.grove-switcher > button, .grove-switcher > togglebutton, button.grove-segment { background: none; border: none; box-shadow: none; min-height: 24px; padding: 0 10px; border-radius: 9999px; color: @grove_on_surface_variant; font-size: 12px; font-weight: 500; }
+.grove-switcher > button:checked, button.grove-segment:checked { background-color: @grove_primary_container; color: @grove_on_primary_container; }
+.grove-switcher > button:hover:not(:checked), button.grove-segment:hover:not(:checked) { background-color: alpha(@grove_on_surface, 0.06); }
+.grove-count { font-family: monospace; font-size: 11.5px; }
+
+/* Tab bar: surface-container, rounded tabs, the active one on the main surface. */
+notebook.grove-tabs > header { background-color: @grove_surface_container; border-bottom: 1px solid @grove_outline_variant; box-shadow: none; padding: 0 8px; min-height: 36px; }
+notebook.grove-tabs > header > tabs > tab { min-height: 26px; padding: 0 10px; margin: 4px 2px; border-radius: 6px; border: 1px solid transparent; color: @grove_on_surface_variant; font-size: 12px; font-weight: 500; box-shadow: none; }
+notebook.grove-tabs > header > tabs > tab:checked { background-color: @grove_surface; border-color: @grove_outline_variant; color: @grove_on_surface; }
+notebook.grove-tabs > header > tabs > tab.failed:checked { border-color: alpha(@grove_error, 0.4); }
+notebook.grove-tabs > header > tabs > tab:hover:not(:checked) { background-color: alpha(@grove_on_surface, 0.05); }
+notebook.grove-tabs > stack { background-color: @grove_surface; }
+notebook.grove-tabs > header > tabs > tab button { min-width: 18px; min-height: 18px; padding: 0; }
+.grove-tab-tools button { min-height: 24px; min-width: 24px; padding: 0 4px; }
+
 /* Pills and chips. */
-.grove-pill { background-color: @grove_surface_high; border-radius: 9999px; padding: 0 10px; min-height: 26px; color: @grove_on_surface_variant; font-size: 11px; font-weight: 500; border: none; box-shadow: none; }
-.grove-pill:hover { background-color: @grove_surface_highest; }
+menubutton.grove-pill > button { background-color: @grove_surface_high; border-radius: 9999px; padding: 0 10px; min-height: 26px; color: @grove_on_surface_variant; font-size: 11px; font-weight: 500; border: none; box-shadow: none; }
+menubutton.grove-pill > button:hover, menubutton.grove-pill > button:checked { background-color: @grove_surface_highest; }
 button.grove-attention-pill { background-color: @grove_attention_container; color: @grove_on_attention_container; border: 1px solid alpha(@grove_attention, 0.3); border-radius: 9999px; padding: 0 10px; min-height: 24px; font-size: 11px; font-weight: 500; box-shadow: none; }
 button.grove-attention-pill:hover { background-color: shade(@grove_attention_container, 1.15); }
 button.grove-palette-chip { background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 6px; padding: 0 8px; min-height: 26px; color: @grove_on_surface_variant; box-shadow: none; }

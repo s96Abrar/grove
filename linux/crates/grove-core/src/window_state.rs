@@ -177,6 +177,33 @@ pub fn same_rows(current: &[SidebarRow], desired: &[SidebarRow]) -> bool {
     current.len() == desired.len() && current.iter().zip(desired).all(|(a, b)| a.key() == b.key())
 }
 
+/// The last component of a path (the whole path when it has none).
+pub fn display_name(path: &str) -> String {
+    Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string())
+}
+
+/// `path` with the home folder shown as `~` (the Mac's `abbreviatingWithTildeInPath`).
+pub fn abbreviate_home(path: &str, home: &str) -> String {
+    let home = home.trim_end_matches('/');
+    if home.is_empty() {
+        return path.to_string();
+    }
+    match path.strip_prefix(home) {
+        Some("") => "~".into(),
+        Some(rest) if rest.starts_with('/') => format!("~{rest}"),
+        _ => path.to_string(),
+    }
+}
+
+/// "1 change" / "N changes" (the Changes view's summary).
+pub fn change_count_label(count: usize) -> String {
+    if count == 1 {
+        "1 change".into()
+    } else {
+        format!("{count} changes")
+    }
+}
+
 pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
@@ -212,6 +239,12 @@ pub struct WindowState {
     pub selected: Option<String>,
     /// Branch and full path of the selected worktree.
     pub header: Option<(String, String)>,
+    /// The selected worktree's repository or folder name, for the header breadcrumb.
+    pub breadcrumb: Option<String>,
+    /// Lines of `git status --short` of the selected worktree (the Changes switch's count).
+    pub changes: usize,
+    /// Visible worktrees that failed or wait for input (the "N need attention" pill).
+    pub attention: usize,
     pub toolbar: Toolbar,
     pub notice: Option<String>,
     pub persistent_notice: Option<String>,
@@ -231,7 +264,7 @@ impl WindowState {
         let mut sidebar = Vec::new();
         let mut matched = false;
         for root in workspace.roots() {
-            let name = Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.clone());
+            let name = display_name(root);
             // While searching, every repository is expanded so matches are visible.
             let collapsed = search.is_empty() && workspace.is_collapsed(root);
             let trees = workspace.visible_trees(root);
@@ -304,6 +337,14 @@ impl WindowState {
             notebooks,
             selected: workspace.selected.as_ref().map(|tree| tree.path.clone()),
             header: workspace.selected.as_ref().map(|tree| (tree.branch.clone(), tree.path.clone())),
+            breadcrumb: workspace.selected.as_ref().and_then(|tree| workspace.root_for(tree)).map(|root| display_name(&root)),
+            changes: if workspace.selected.is_some() { workspace.status_text.lines().filter(|line| !line.trim().is_empty()).count() } else { 0 },
+            attention: workspace
+                .roots()
+                .iter()
+                .flat_map(|root| workspace.visible_trees(root))
+                .filter(|tree| matches!(workspace.stable_status(&tree.path), WorktreeStatus::Failed | WorktreeStatus::AwaitingInput))
+                .count(),
             toolbar,
             notice: workspace.notice.clone().or_else(|| workspace.background_error.clone()),
             persistent_notice: workspace.persistent_notice.clone(),
@@ -357,6 +398,16 @@ mod tests {
             badge: None,
             compact: false,
         }
+    }
+
+    #[test]
+    fn home_is_abbreviated_only_at_a_component_boundary() {
+        assert_eq!(abbreviate_home("/home/ana/src/app", "/home/ana"), "~/src/app");
+        assert_eq!(abbreviate_home("/home/ana", "/home/ana/"), "~");
+        assert_eq!(abbreviate_home("/home/anabel/x", "/home/ana"), "/home/anabel/x");
+        assert_eq!(abbreviate_home("/srv/x", ""), "/srv/x");
+        assert_eq!(change_count_label(1), "1 change");
+        assert_eq!(change_count_label(0), "0 changes");
     }
 
     #[test]

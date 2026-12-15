@@ -9,6 +9,7 @@ use grove_core::deeplink;
 use grove_core::git::{self, Worktree};
 use grove_core::open_target::{self, Target};
 use grove_core::paths;
+use grove_core::performance::{self, Profile, Tier};
 use grove_core::process::{self, Cancel};
 use grove_core::rows::scan_window;
 use grove_core::scripts;
@@ -30,9 +31,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use vte::prelude::*;
-
-/// Background work runs every this many ticks (5 s): diff stats and the Changes text.
-const SLOW_TICKS: u64 = 5;
 
 pub struct App {
     pub application: gtk::Application,
@@ -65,6 +63,10 @@ pub struct App {
     sent_notifications: RefCell<Vec<String>>,
     /// The result of the last terminal search, for the verification snapshot.
     last_find: Cell<Option<bool>>,
+    /// The system's power saver mode (Auto's trigger), and the tier last applied.
+    power_saver: Cell<bool>,
+    applied_tier: Cell<Option<Tier>>,
+    power_monitor: RefCell<Option<gio::PowerProfileMonitor>>,
 }
 
 impl App {
@@ -109,6 +111,9 @@ impl App {
             css: gtk::CssProvider::new(),
             sent_notifications: RefCell::new(Vec::new()),
             last_find: Cell::new(None),
+            power_saver: Cell::new(false),
+            applied_tier: Cell::new(None),
+            power_monitor: RefCell::new(None),
         });
         app.update_persistence_notice();
         app
@@ -147,7 +152,7 @@ impl App {
 
     fn look(&self) -> Look {
         let settings = self.settings.borrow();
-        Look { font: settings.font_description(), scale: settings.font_scale, light: self.light_theme() }
+        Look { font: settings.font_description(), scale: settings.font_scale, light: self.light_theme(), steady_cursor: !self.tier().animations() }
     }
 
     fn light_theme(&self) -> bool {
@@ -172,6 +177,55 @@ impl App {
         self.css.load_from_string(&crate::style::css(self.light_theme()));
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::style_context_add_provider_for_display(&display, &self.css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        }
+    }
+
+    /// Auto's active triggers (the system's power saver mode).
+    pub fn performance_triggers(&self) -> Vec<&'static str> {
+        if self.power_saver.get() {
+            vec![performance::POWER_SAVER]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The tier in effect: the saved profile, and for Auto the power saver mode.
+    pub fn tier(&self) -> Tier {
+        Profile::from_id(&self.settings.borrow().performance_profile).tier(&self.performance_triggers())
+    }
+
+    /// Follows the system's power saver mode for Auto (GLib's power profile monitor).
+    pub fn watch_power_saver(self: &Rc<Self>) {
+        let monitor = gio::PowerProfileMonitor::get_default();
+        self.power_saver.set(monitor.is_power_saver_enabled());
+        let weak = Rc::downgrade(self);
+        monitor.connect_notify_local(Some("power-saver-enabled"), move |monitor, _| {
+            if let Some(app) = weak.upgrade() {
+                app.power_saver.set(monitor.is_power_saver_enabled());
+                app.apply_tier();
+                app.changed();
+            }
+        });
+        *self.power_monitor.borrow_mut() = Some(monitor);
+        self.apply_tier();
+    }
+
+    /// Applies the tier's effects when it changes: steady cursors and no GTK animations when Efficient.
+    pub fn apply_tier(&self) {
+        let tier = self.tier();
+        if self.applied_tier.replace(Some(tier)) == Some(tier) {
+            return;
+        }
+        if let Some(settings) = gtk::Settings::default() {
+            if tier.animations() {
+                settings.reset_property("gtk-enable-animations");
+            } else {
+                settings.set_gtk_enable_animations(false);
+            }
+        }
+        let look = self.look();
+        for pane in self.panes.borrow().values() {
+            pane.apply_look(&look);
         }
     }
 
@@ -933,7 +987,9 @@ impl App {
     // MARK: Changes and files
 
     pub fn set_changes_visible(self: &Rc<Self>, visible: bool) {
-        self.changes_visible.set(visible);
+        if self.changes_visible.replace(visible) == visible {
+            return;
+        }
         if let Some(window) = self.main_window() {
             window.show_changes(visible);
         }
@@ -981,12 +1037,13 @@ impl App {
             return;
         }
         let paths = self.workspace.borrow().visible_paths();
+        let line_counts = self.tier().line_counts();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = app)]
             self,
             async move {
                 let stats = gio::spawn_blocking(move || {
-                    paths.iter().filter_map(|path| git::diff_summary(path, true).map(|summary| (path.clone(), summary))).collect::<BTreeMap<_, _>>()
+                    paths.iter().filter_map(|path| git::diff_summary(path, line_counts).map(|summary| (path.clone(), summary))).collect::<BTreeMap<_, _>>()
                 })
                 .await
                 .unwrap_or_default();
@@ -1111,6 +1168,10 @@ impl App {
         }
         if before.appearance != after.appearance {
             self.apply_theme();
+        }
+        if before.performance_profile != after.performance_profile {
+            self.apply_tier();
+            self.refresh_diff_stats();
         }
         let look = self.look();
         for pane in self.panes.borrow().values() {
@@ -1342,6 +1403,10 @@ impl App {
         let extras = Extras {
             notifications: self.settings.borrow().notifications_enabled(),
             open_title: self.open_title(),
+            changes_visible: self.changes_visible.get(),
+            tier: Some(self.tier()),
+            triggers: self.performance_triggers().into_iter().map(String::from).collect(),
+            home: glib::home_dir().to_string_lossy().into_owned(),
             links: self
                 .workspace
                 .borrow()
@@ -1475,7 +1540,7 @@ impl App {
         let count = self.ticks.get() + 1;
         self.ticks.set(count);
         let active = self.main_window().is_some_and(|w| w.window.is_active()) || self.verification.is_some();
-        if active && count.is_multiple_of(SLOW_TICKS) {
+        if active && count.is_multiple_of(self.tier().slow_ticks()) {
             self.refresh_diff_stats();
             self.refresh_changes();
         }

@@ -39,6 +39,8 @@ pub struct Settings {
     pub show_pull_request_status: bool,
     /// The preferred "Open in" target (open_target ids).
     pub open_application: String,
+    /// "auto", "highPerformance" or "efficient" (the Mac's `performanceProfile`).
+    pub performance_profile: String,
 }
 
 impl Default for Settings {
@@ -58,6 +60,7 @@ impl Default for Settings {
             github_enabled: false,
             show_pull_request_status: false,
             open_application: "vscode".into(),
+            performance_profile: "auto".into(),
         }
     }
 }
@@ -80,6 +83,7 @@ impl Settings {
             self.base_ref = defaults.base_ref;
         }
         self.base_ref = self.base_ref.trim().to_string();
+        self.performance_profile = crate::performance::Profile::from_id(&self.performance_profile).id().to_string();
         self
     }
 
@@ -157,5 +161,7 @@ mod tests {
         assert_eq!(Settings::default().font_description(), "Monospace 11");
         assert_eq!(base_ref_problem("--all"), Some("A base reference cannot start with a hyphen."));
         assert_eq!(base_ref_problem("origin/main"), None);
+        let profile = Settings { performance_profile: "turbo".into(), ..Settings::default() }.sanitized();
+        assert_eq!(profile.performance_profile, "auto");
     }
 }

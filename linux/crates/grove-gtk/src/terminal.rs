@@ -34,6 +34,8 @@ pub struct Look {
     pub font: String,
     pub scale: f64,
     pub light: bool,
+    /// The Efficient profile keeps the cursor steady; programs still choose its shape.
+    pub steady_cursor: bool,
 }
 
 pub struct Pane {
@@ -225,6 +227,7 @@ impl Pane {
     pub fn apply_look(&self, look: &Look) {
         self.terminal.set_font(Some(&gtk::pango::FontDescription::from_string(&look.font)));
         self.terminal.set_font_scale(look.scale);
+        self.terminal.set_cursor_blink_mode(if look.steady_cursor { vte::CursorBlinkMode::Off } else { vte::CursorBlinkMode::System });
         // The main surface of the palette; text a step softer than the chrome in the dark theme.
         let parse = |hex: &str| gtk::gdk::RGBA::parse(hex).unwrap_or(gtk::gdk::RGBA::BLACK);
         let background = parse(crate::style::token("grove_surface", look.light));

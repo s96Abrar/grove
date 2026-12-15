@@ -10,6 +10,7 @@ pub mod git;
 pub mod open_target;
 pub mod palette;
 pub mod paths;
+pub mod performance;
 pub mod process;
 pub mod pull_request;
 pub mod rows;
