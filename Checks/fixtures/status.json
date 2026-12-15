@@ -28,7 +28,8 @@
     {
       "state": "Launch failed: no such file",
       "status": "failed",
-      "rank": 0
+      "rank": 0,
+      "failureTitle": "Terminal failed to start"
     },
     {
       "state": "Exited",
@@ -43,22 +44,26 @@
     {
       "state": "Exited 1",
       "status": "failed",
-      "rank": 0
+      "rank": 0,
+      "failureTitle": "Session ended with exit code 1"
     },
     {
       "state": "Exited 130",
       "status": "failed",
-      "rank": 0
+      "rank": 0,
+      "failureTitle": "Session ended with exit code 130"
     },
     {
       "state": "Exited signal",
       "status": "failed",
-      "rank": 0
+      "rank": 0,
+      "failureTitle": "Session ended by a signal"
     },
     {
       "state": "Exited -1",
       "status": "failed",
-      "rank": 0
+      "rank": 0,
+      "failureTitle": "Session ended with exit code -1"
     },
     {
       "state": "Exited 00",
@@ -68,7 +73,8 @@
     {
       "state": "Exited x",
       "status": "failed",
-      "rank": 0
+      "rank": 0,
+      "failureTitle": "Session ended with exit code x"
     },
     {
       "state": "",

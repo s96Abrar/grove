@@ -522,11 +522,11 @@ impl App {
         let weak = Rc::downgrade(self);
         let spec = dialogs::Entry {
             title: "Rename terminal tab",
-            intro: "A name for this tab.",
             placeholder: "Tab name",
             initial: &current,
             button: "Save",
             accessible: "Tab name",
+            ..Default::default()
         };
         dialogs::text_entry(
             &self.gtk_window(),
@@ -560,8 +560,12 @@ impl App {
             return;
         }
         let weak = Rc::downgrade(self);
-        let base = self.settings.borrow().base_ref.clone();
-        dialogs::branch_entry(&self.gtk_window(), &base, move |branch| {
+        let (repository, base) = {
+            let workspace = self.workspace.borrow();
+            let repository = workspace.selected_root().map(|root| grove_core::window_state::display_name(&root)).unwrap_or_default();
+            (repository, workspace.base_label(&self.settings.borrow().base_ref))
+        };
+        dialogs::branch_entry(&self.gtk_window(), &repository, &base, move |branch| {
             if let Some(app) = weak.upgrade() {
                 app.create_worktree(branch);
             }
@@ -727,11 +731,12 @@ impl App {
         let weak = Rc::downgrade(self);
         let spec = dialogs::Entry {
             title: "Rename branch",
-            intro: "A new name for this worktree's branch.",
+            subtitle: Some(format!("Worktree: {}", grove_core::window_state::display_name(&path))),
             placeholder: "branch-name",
             initial: &tree.branch,
             button: "Rename",
             accessible: "Branch name",
+            ..Default::default()
         };
         dialogs::text_entry(&self.gtk_window(), spec, Rc::new(git::branch_name_problem), move |branch| {
             let Some(app) = weak.upgrade() else { return };
@@ -779,6 +784,7 @@ impl App {
             initial: "",
             button: "Choose Destination…",
             accessible: "Git repository URL",
+            ..Default::default()
         };
         dialogs::text_entry(&self.gtk_window(), spec, Rc::new(git::clone_url_problem), move |url| {
             let Some(app) = weak.upgrade() else { return };

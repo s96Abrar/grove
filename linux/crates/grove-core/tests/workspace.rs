@@ -300,6 +300,8 @@ fn window_state_shows_the_title_rows_notice_and_waiting_worktree() {
     let row = state.sidebar.iter().find(|row| matches!(row, SidebarRow::Worktree { selected: true, .. })).expect("selected row");
     assert_eq!(row.accessible_label(), "main, Awaiting input");
     assert_eq!(state.header.as_ref().map(|(branch, _)| branch.as_str()), Some("main"));
+    assert_eq!(workspace.base_label("HEAD"), "HEAD (main)", "the New worktree dialog names the main checkout's branch");
+    assert_eq!(workspace.base_label("origin/main"), "origin/main");
     assert!(state.notebooks.iter().any(|(path, tabs, active)| path == &root && tabs.len() == 1 && *active == Some(0)));
     assert!(state.notebooks.iter().any(|(_, tabs, _)| tabs.iter().any(|t| t.status == WorktreeStatus::AwaitingInput)));
     workspace.notice = Some("Restored 1 saved terminal".into());

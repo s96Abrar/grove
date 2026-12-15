@@ -61,6 +61,7 @@ window.grove-window, window.grove-window .grove-main { background-color: @grove_
 .grove-mono-sm { font-family: monospace; font-size: 11.5px; }
 .grove-headline { font-size: 16px; font-weight: 600; }
 .grove-title { font-size: 13px; font-weight: 600; }
+.grove-body { font-size: 13px; }
 .grove-body-sm { font-size: 12px; }
 .grove-label { font-size: 12px; font-weight: 500; }
 .grove-label-sm { font-size: 11px; font-weight: 500; letter-spacing: 0.6px; }
@@ -164,8 +165,31 @@ switch:checked { background-color: @grove_primary; }
 switch:checked > slider { background-color: @grove_on_primary; }
 checkbutton check:checked, checkbutton radio:checked { background-color: @grove_primary; color: @grove_on_primary; }
 
-/* The focused split. */
-.grove-pane-focused { box-shadow: inset 0 0 0 2px @grove_primary; }
+/* Panes: the split header with a 2 px bar (primary when focused, red when failed), and the failure banner. */
+.grove-pane-header { background-color: @grove_surface_container; padding: 0 8px; min-height: 28px; border-bottom: 1px solid @grove_outline_variant; box-shadow: inset 0 2px transparent; }
+.grove-pane-focused .grove-pane-header { box-shadow: inset 0 2px @grove_primary; }
+.grove-pane-failed .grove-pane-header { box-shadow: inset 0 2px @grove_error; }
+.grove-pane-title { font-family: monospace; font-size: 11px; background-color: @grove_surface_high; border-radius: 4px; padding: 1px 8px; }
+.grove-pane-focused .grove-pane-title { background-color: @grove_primary_container; color: @grove_on_primary_container; }
+.grove-pane-state { font-family: monospace; font-size: 11px; color: @grove_on_surface_variant; }
+.grove-pane-state.status-running, .grove-pane-state.status-completed { color: @grove_success; }
+.grove-pane-state.status-failed { color: @grove_error; }
+.grove-pane-header button { min-height: 0; min-width: 0; padding: 0 6px; font-size: 11px; }
+.grove-banner-error { background-color: @grove_error_container; color: @grove_on_error_container; border: 1px solid alpha(@grove_error, 0.4); border-radius: 10px; padding: 16px; margin: 12px; }
+.grove-banner-error .grove-banner-icon { color: @grove_error; }
+.grove-hint { color: @grove_on_surface_variant; font-size: 12px; padding: 4px 12px; }
+
+/* Dialogs: header, body and a raised footer on surface-container. */
+window.grove-dialog, window.grove-dialog > contents { background-color: @grove_surface_container; color: @grove_on_surface; }
+.grove-dialog-header { padding: 16px; }
+.grove-dialog-body { padding: 16px; }
+.grove-dialog-footer { background-color: @grove_surface_high; padding: 12px 16px; }
+.grove-dialog-icon { color: @grove_primary; }
+.grove-dialog-icon.error { color: @grove_error; }
+.grove-dialog entry { background-color: @grove_surface; border: 1px solid @grove_outline_variant; border-radius: 6px; font-family: monospace; }
+.grove-dialog entry:focus-within { border-color: @grove_primary; }
+.grove-error-box { background-color: @grove_error_container; color: @grove_on_error_container; border-radius: 6px; padding: 12px; }
+.grove-script-card { background-color: @grove_surface; border: 1px solid @grove_outline_variant; border-radius: 6px; padding: 10px 12px; }
 
 /* Notices below the content. */
 .grove-notice { background-color: @grove_surface_high; border-top: 1px solid @grove_outline_variant; padding: 4px 12px; font-size: 12px; }

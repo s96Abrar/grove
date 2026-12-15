@@ -65,6 +65,20 @@ impl WorktreeStatus {
     }
 }
 
+/// The headline of a pane's inline error banner (WorktreeStatus.failureTitle); None unless `state` failed.
+pub fn failure_title(state: &str) -> Option<String> {
+    if parse(state) != WorktreeStatus::Failed {
+        return None;
+    }
+    if state.starts_with("Launch failed") {
+        return Some("Terminal failed to start".into());
+    }
+    if state == "Exited signal" {
+        return Some("Session ended by a signal".into());
+    }
+    Some(format!("Session ended with exit code {}", state.strip_prefix("Exited ").unwrap_or(state)))
+}
+
 /// Maps every Mac `Session.state` string to a status (WorktreeStatus.parse).
 pub fn parse(state: &str) -> WorktreeStatus {
     match state {

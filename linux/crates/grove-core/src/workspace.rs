@@ -820,6 +820,19 @@ impl Workspace {
         self.trees.values().flatten().find(|tree| tree.path == path).cloned()
     }
 
+    /// The New worktree dialog's base line: `base_ref`, and with HEAD the main checkout's branch ("HEAD (main)").
+    pub fn base_label(&self, base_ref: &str) -> String {
+        let branch = (base_ref == "HEAD")
+            .then(|| self.selected_root())
+            .flatten()
+            .and_then(|root| self.trees.get(&root).and_then(|trees| trees.iter().find(|tree| tree.path == root)).map(|tree| tree.branch.clone()))
+            .filter(|branch| !branch.is_empty());
+        match branch {
+            Some(branch) => format!("{base_ref} ({branch})"),
+            None => base_ref.to_string(),
+        }
+    }
+
     /// The repository or folder of the selected worktree.
     pub fn selected_root(&self) -> Option<String> {
         self.selected.as_ref().and_then(|tree| self.root_for(tree))
