@@ -85,6 +85,7 @@ impl App {
         workspace.base_ref = settings.base_ref.clone();
         workspace.fetch_before_create = settings.fetch_before_create;
         workspace.triage_sort = settings.triage_sort;
+        workspace.show_archived = settings.show_archived;
         let app = Rc::new(App {
             application: application.clone(),
             workspace: RefCell::new(workspace),
@@ -405,8 +406,10 @@ impl App {
         self.changed();
     }
 
+    /// Shows or hides archived worktrees, and remembers it in settings.json (Settings → General).
     pub fn set_show_archived(self: &Rc<Self>, show: bool) {
         self.workspace.borrow_mut().show_archived = show;
+        self.update_settings(|settings| settings.show_archived = show);
         self.changed();
     }
 
@@ -1188,6 +1191,7 @@ impl App {
             workspace.base_ref = after.base_ref.clone();
             workspace.fetch_before_create = after.fetch_before_create;
             workspace.triage_sort = after.triage_sort;
+            workspace.show_archived = after.show_archived;
             if !after.pull_requests_enabled() {
                 workspace.forget_pull_requests();
             }

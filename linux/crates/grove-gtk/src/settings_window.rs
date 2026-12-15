@@ -1,8 +1,11 @@
-//! Settings (Ctrl+,): General preferences, saved Scripts with presets and the
-//! reviewed grove.json import, and the shortcut list. Every change is saved at
-//! once through `App::update_settings` or the workspace.
+//! Settings (Ctrl+,): a section list (General, Appearance, Terminal, Scripts,
+//! Performance, Shortcuts) beside the section's cards. Every change is saved
+//! at once through `App::update_settings`, the workspace, or the main window's
+//! actions (Show archived worktrees and the performance profile, so the header
+//! and the menus stay in step).
 use crate::app::App;
 use grove_core::open_target;
+use grove_core::performance::{self, PROFILES};
 use grove_core::scripts::{self, ICONS, KINDS, PRESETS, TINTS};
 use grove_core::settings::{self, APPEARANCES, MAX_FONT_SIZE, MIN_FONT_SIZE};
 use grove_core::state::{Id, ScriptRecord};
@@ -11,32 +14,86 @@ use gtk::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// The sections, in order: name, icon and the line under the page title.
+const SECTIONS: [(&str, &str, &str); 6] = [
+    ("General", "preferences-system-symbolic", "Worktrees, the sidebar, waiting-for-input alerts and GitHub."),
+    ("Appearance", "applications-graphics-symbolic", "The colour theme of the window and terminals."),
+    ("Terminal", "utilities-terminal-symbolic", "The terminal font, and sessions that outlive Grove."),
+    ("Scripts", "media-playback-start-symbolic", "Saved commands for the Scripts menu, and Setup scripts for new worktrees."),
+    ("Performance", "power-profile-balanced-symbolic", "How often Grove looks at your worktrees, and how much it animates."),
+    ("Shortcuts", "input-keyboard-symbolic", "Every keyboard shortcut."),
+];
+pub const GENERAL: u32 = 0;
+pub const SCRIPTS: u32 = 3;
+
 thread_local! {
-    static OPEN: RefCell<Option<(glib::WeakRef<gtk::Window>, glib::WeakRef<gtk::Notebook>)>> = const { RefCell::new(None) };
+    static OPEN: RefCell<Option<(glib::WeakRef<gtk::Window>, glib::WeakRef<gtk::ListBox>)>> = const { RefCell::new(None) };
 }
 
-/// Opens Settings on `page` (0 General, 1 Scripts, 2 Help), or brings the open window forward.
+/// Opens Settings on section `page` (see `SECTIONS`), or brings the open window forward.
 pub fn open(app: &Rc<App>, page: u32) {
-    let existing = OPEN.with(|open| open.borrow().as_ref().and_then(|(window, notebook)| Some((window.upgrade()?, notebook.upgrade()?))));
-    if let Some((window, notebook)) = existing {
-        notebook.set_current_page(Some(page));
+    let existing = OPEN.with(|open| open.borrow().as_ref().and_then(|(window, nav)| Some((window.upgrade()?, nav.upgrade()?))));
+    if let Some((window, nav)) = existing {
+        nav.select_row(nav.row_at_index(page as i32).as_ref());
         window.present();
         return;
     }
-    let window = gtk::Window::builder().transient_for(&app.gtk_window()).title("Settings").default_width(700).default_height(680).build();
-    let notebook = gtk::Notebook::new();
-    notebook.append_page(&scrolled(&general(app)), Some(&gtk::Label::new(Some("General"))));
-    notebook.append_page(&scripts_page(app), Some(&gtk::Label::new(Some("Scripts"))));
-    notebook.append_page(&scrolled(&help()), Some(&gtk::Label::new(Some("Help"))));
-    notebook.set_current_page(Some(page));
-    window.set_child(Some(&notebook));
+    let parent = app.gtk_window();
+    let window = gtk::Window::builder().transient_for(&parent).title("Settings").default_width(820).default_height(640).build();
+    window.add_css_class("grove-settings");
+    // The main window's actions, so Show archived worktrees and the profile stay in step with it.
+    if let Some(main) = parent.downcast_ref::<gtk::ApplicationWindow>() {
+        window.insert_action_group("win", Some(main));
+    }
+    let stack = gtk::Stack::builder().hexpand(true).transition_type(gtk::StackTransitionType::None).build();
+    let pages: [gtk::Box; 6] = [general(app), appearance(app), terminal(app), scripts_page(app), performance_page(), help()];
+    let nav = gtk::ListBox::new();
+    nav.update_property(&[gtk::accessible::Property::Label("Settings sections")]);
+    for (index, ((name, icon, description), content)) in SECTIONS.iter().zip(pages).enumerate() {
+        let page = page_box();
+        let title = gtk::Label::builder().label(*name).xalign(0.0).build();
+        title.add_css_class("grove-headline");
+        page.append(&title);
+        page.append(&note(description));
+        page.append(&content);
+        let scroller = scrolled(&page);
+        stack.add_named(&scroller, Some(&index.to_string()));
+        let row_content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        row_content.append(&gtk::Image::from_icon_name(icon));
+        row_content.append(&gtk::Label::new(Some(name)));
+        nav.append(&gtk::ListBoxRow::builder().child(&row_content).build());
+    }
+    {
+        let stack = stack.clone();
+        nav.connect_row_selected(move |_, row| {
+            if let Some(row) = row {
+                stack.set_visible_child_name(&row.index().to_string());
+            }
+        });
+    }
+    nav.select_row(nav.row_at_index(page as i32).as_ref());
+    let heading = gtk::Label::builder().label("Preferences").xalign(0.0).build();
+    heading.add_css_class("grove-title");
+    heading.add_css_class("grove-settings-heading");
+    let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    side.add_css_class("grove-settings-nav");
+    side.set_size_request(208, -1);
+    side.append(&heading);
+    side.append(&nav);
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    content.append(&side);
+    content.append(&stack);
+    window.set_child(Some(&content));
     let shortcuts = gtk::ShortcutController::new();
     if let Some(trigger) = gtk::ShortcutTrigger::parse_string("Escape") {
         shortcuts.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(gtk::NamedAction::new("window.close"))));
     }
     window.add_controller(shortcuts);
-    OPEN.with(|open| *open.borrow_mut() = Some((window.downgrade(), notebook.downgrade())));
+    OPEN.with(|open| *open.borrow_mut() = Some((window.downgrade(), nav.downgrade())));
     window.present();
+    if let Some(row) = nav.row_at_index(page as i32) {
+        row.grab_focus();
+    }
 }
 
 fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
@@ -44,25 +101,61 @@ fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
 }
 
 fn page_box() -> gtk::Box {
-    gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).margin_start(24).margin_end(24).margin_top(20).margin_bottom(20).build()
+    gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(32).margin_end(32).margin_top(24).margin_bottom(24).build()
 }
 
 fn note(text: &str) -> gtk::Label {
     let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true).build();
-    label.add_css_class("dim-label");
-    label.add_css_class("caption");
+    label.add_css_class("grove-body-sm");
+    label.add_css_class("grove-quiet");
     label
 }
 
-fn row(label: &str, widget: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    row.append(&gtk::Label::builder().label(label).xalign(0.0).hexpand(true).build());
-    row.append(widget);
-    row
+/// A group of rows on a raised card, with an optional small heading above it.
+fn card(heading: Option<&str>, rows: &[gtk::Widget]) -> gtk::Box {
+    let group = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    if let Some(heading) = heading {
+        let label = gtk::Label::builder().label(heading.to_uppercase()).xalign(0.0).build();
+        label.add_css_class("grove-label-sm");
+        label.add_css_class("grove-quiet");
+        group.append(&label);
+    }
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    card.add_css_class("grove-card");
+    for row in rows {
+        card.append(row);
+    }
+    group.append(&card);
+    group
 }
 
-fn switch(app: &Rc<App>, value: bool, label: &str, set: impl Fn(&mut settings::Settings, bool) + 'static) -> (gtk::Box, gtk::Switch) {
-    let toggle = gtk::Switch::builder().active(value).valign(gtk::Align::Center).build();
+/// A card row: a title with an optional explanation under it, and the control at the end.
+fn row(label: &str, subtitle: Option<&str>, widget: &impl IsA<gtk::Widget>) -> gtk::Widget {
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    text.set_hexpand(true);
+    text.set_valign(gtk::Align::Center);
+    let title = gtk::Label::builder().label(label).xalign(0.0).wrap(true).build();
+    title.add_css_class("grove-body");
+    text.append(&title);
+    if let Some(subtitle) = subtitle {
+        text.append(&note(subtitle));
+    }
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    row.add_css_class("grove-card-row");
+    row.append(&text);
+    widget.set_valign(gtk::Align::Center);
+    row.append(widget);
+    row.upcast()
+}
+
+fn switch(
+    app: &Rc<App>,
+    value: bool,
+    label: &str,
+    subtitle: Option<&str>,
+    set: impl Fn(&mut settings::Settings, bool) + 'static,
+) -> (gtk::Widget, gtk::Switch) {
+    let toggle = gtk::Switch::builder().active(value).build();
     toggle.update_property(&[gtk::accessible::Property::Label(label)]);
     let weak = Rc::downgrade(app);
     toggle.connect_active_notify(move |toggle| {
@@ -71,57 +164,38 @@ fn switch(app: &Rc<App>, value: bool, label: &str, set: impl Fn(&mut settings::S
             app.update_settings(|settings| set(settings, active));
         }
     });
-    (row(label, &toggle), toggle)
+    (row(label, subtitle, &toggle), toggle)
 }
 
 fn general(app: &Rc<App>) -> gtk::Box {
     let current = app.settings.borrow().clone();
-    let page = page_box();
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 20);
 
-    let appearance = gtk::DropDown::from_strings(&APPEARANCES.map(|(_, label)| label));
-    appearance.set_selected(APPEARANCES.iter().position(|(id, _)| *id == current.appearance).unwrap_or(0) as u32);
-    let weak = Rc::downgrade(app);
-    appearance.connect_selected_notify(move |dropdown| {
-        if let (Some(app), Some((id, _))) = (weak.upgrade(), APPEARANCES.get(dropdown.selected() as usize)) {
-            app.update_settings(|settings| settings.appearance = id.to_string());
-        }
-    });
-    page.append(&row("Appearance", &appearance));
+    // Remembered in settings.json; the action keeps the sidebar and this switch in step.
+    let archived = gtk::Switch::builder().action_name("win.show-archived").build();
+    archived.update_property(&[gtk::accessible::Property::Label("Show archived worktrees")]);
+    let (triage, _) = switch(
+        app,
+        current.triage_sort,
+        "Sort worktrees by attention",
+        Some("Failed and waiting worktrees first, then completed and running ones."),
+        |s, v| s.triage_sort = v,
+    );
+    let (compact, _) = switch(app, current.compact_sidebar, "Compact sidebar", Some("Smaller rows without the change counts."), |s, v| s.compact_sidebar = v);
+    page.append(&card(
+        Some("Sidebar"),
+        &[
+            row("Show archived worktrees", Some("List archived worktrees in the sidebar, marked as archived. Grove remembers this."), &archived),
+            triage,
+            compact,
+        ],
+    ));
 
-    let font_dialog = gtk::FontDialog::builder().title("Terminal font").modal(true).build();
-    let font = gtk::FontDialogButton::new(Some(font_dialog));
-    font.set_level(gtk::FontLevel::Family);
-    font.set_use_font(true);
-    let family = if current.font_family.is_empty() { "Monospace".to_string() } else { current.font_family.clone() };
-    font.set_font_desc(&gtk::pango::FontDescription::from_string(&family));
-    let weak = Rc::downgrade(app);
-    font.connect_font_desc_notify(move |button| {
-        if let (Some(app), Some(description)) = (weak.upgrade(), button.font_desc()) {
-            let family = description.family().map(|family| family.to_string()).unwrap_or_default();
-            app.update_settings(|settings| settings.font_family = if family == "Monospace" { String::new() } else { family });
-        }
-    });
-    page.append(&row("Terminal font", &font));
-    let size = gtk::SpinButton::with_range(MIN_FONT_SIZE, MAX_FONT_SIZE, 1.0);
-    size.set_value(current.font_size);
-    size.update_property(&[gtk::accessible::Property::Label("Terminal font size")]);
-    let weak = Rc::downgrade(app);
-    size.connect_value_changed(move |spin| {
-        if let Some(app) = weak.upgrade() {
-            let value = spin.value();
-            app.update_settings(|settings| settings.font_size = value);
-        }
-    });
-    page.append(&row("Terminal font size (points)", &size));
-    page.append(&note("Ctrl+= and Ctrl+- zoom on top of this size; Ctrl+0 resets the zoom."));
-
-    let (persistent, _) = switch(app, current.persistent_terminals, "Keep terminal sessions alive with tmux", |s, v| s.persistent_terminals = v);
-    page.append(&persistent);
-    page.append(&note("New terminals use Grove's own tmux server. Quitting detaches; reopening restores the sessions. Terminals already open keep their kind. GROVE_TMUX=none turns tmux off for a run."));
-
-    let base = gtk::Entry::builder().text(&current.base_ref).width_chars(20).build();
+    let base = gtk::Entry::builder().text(&current.base_ref).width_chars(18).build();
+    base.add_css_class("grove-mono");
     base.update_property(&[gtk::accessible::Property::Label("New worktree base reference")]);
     let base_problem = crate::dialogs::problem_label();
+    base_problem.add_css_class("grove-body-sm");
     let weak = Rc::downgrade(app);
     let problem = base_problem.clone();
     base.connect_changed(move |entry| {
@@ -133,36 +207,16 @@ fn general(app: &Rc<App>) -> gtk::Box {
             app.update_settings(|settings| settings.base_ref = text);
         }
     });
-    page.append(&row("New worktree base reference", &base));
-    page.append(&base_problem);
-    let (fetch, _) = switch(app, current.fetch_before_create, "Fetch before creating worktrees", |s, v| s.fetch_before_create = v);
-    page.append(&fetch);
-    page.append(&note("Runs git fetch --prune first; a stalled transfer (below 1 KB/s for a minute) stops, and Cancel stops it at once."));
-
-    let (triage, _) = switch(app, current.triage_sort, "Sort worktrees by attention", |s, v| s.triage_sort = v);
-    page.append(&triage);
-    let (detect, detect_switch) =
-        switch(app, current.detect_awaiting_input, "Show when a terminal program is waiting for input", |s, v| s.detect_awaiting_input = v);
-    page.append(&detect);
-    page.append(&note("Every second Grove reads the last lines of each terminal on this computer to spot prompts such as “Do you want to proceed?” or “(y/n)”. Nothing is stored or sent."));
-    let (notify, notify_switch) =
-        switch(app, current.notify_awaiting_input, "Notify me when a worktree is waiting for input", |s, v| s.notify_awaiting_input = v);
-    notify_switch.set_sensitive(current.detect_awaiting_input);
-    detect_switch.connect_active_notify(move |toggle| notify_switch.set_sensitive(toggle.is_active()));
-    page.append(&notify);
-    page.append(&note("A desktop notification names the branch and repository, never terminal text. It is not shown for the worktree in front of you. Mute a worktree from its sidebar menu."));
-    let (compact, _) = switch(app, current.compact_sidebar, "Compact sidebar", |s, v| s.compact_sidebar = v);
-    page.append(&compact);
-
-    let (github, github_switch) = switch(app, current.github_enabled, "Enable GitHub CLI integration", |s, v| s.github_enabled = v);
-    page.append(&github);
-    let (pull_requests, pull_switch) =
-        switch(app, current.show_pull_request_status, "Show pull request status in the sidebar", |s, v| s.show_pull_request_status = v);
-    pull_switch.set_sensitive(current.github_enabled);
-    github_switch.connect_active_notify(move |toggle| pull_switch.set_sensitive(toggle.is_active()));
-    page.append(&pull_requests);
-    page.append(&note("Runs gh pr view for each worktree's branch about every five minutes while Grove is active. Results stay in memory. Uses your local gh sign-in; Grove has no account, analytics, telemetry or activation."));
-
+    let base_field = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    base_field.append(&base);
+    base_field.append(&base_problem);
+    let (fetch, _) = switch(
+        app,
+        current.fetch_before_create,
+        "Fetch before creating worktrees",
+        Some("Runs git fetch --prune first; a stalled transfer (below 1 KB/s for a minute) stops, and Cancel stops it at once."),
+        |s, v| s.fetch_before_create = v,
+    );
     let path = std::env::var("PATH").unwrap_or_default();
     let labels: Vec<String> = open_target::ALL
         .iter()
@@ -170,6 +224,7 @@ fn general(app: &Rc<App>) -> gtk::Box {
         .collect();
     let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
     let open_in = gtk::DropDown::from_strings(&label_refs);
+    open_in.update_property(&[gtk::accessible::Property::Label("Open worktrees in")]);
     open_in.set_selected(open_target::ALL.iter().position(|target| target.id() == current.open_application).unwrap_or(0) as u32);
     let weak = Rc::downgrade(app);
     open_in.connect_selected_notify(move |dropdown| {
@@ -177,17 +232,47 @@ fn general(app: &Rc<App>) -> gtk::Box {
             app.update_settings(|settings| settings.open_application = target.id().to_string());
         }
     });
-    page.append(&row("Open worktrees in", &open_in));
+    page.append(&card(
+        Some("Worktrees"),
+        &[
+            row("New worktree base reference", Some("The branch, tag or commit new worktrees start from."), &base_field),
+            fetch,
+            row("Open worktrees in", None, &open_in),
+        ],
+    ));
 
-    page.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    if app.workspace.borrow().storage_blocked() {
-        let blocked = gtk::Label::builder().label("The saved workspace needs recovery.").xalign(0.0).build();
-        blocked.add_css_class("tone-error");
-        page.append(&blocked);
-    }
+    let (detect, detect_switch) = switch(
+        app,
+        current.detect_awaiting_input,
+        "Show when a terminal program is waiting for input",
+        Some("Every second Grove reads the last lines of each terminal on this computer to spot prompts such as “Do you want to proceed?” or “(y/n)”. Nothing is stored or sent."),
+        |s, v| s.detect_awaiting_input = v,
+    );
+    let (notify, notify_switch) = switch(
+        app,
+        current.notify_awaiting_input,
+        "Notify me when a worktree is waiting for input",
+        Some("A desktop notification names the branch and repository, never terminal text. It is not shown for the worktree in front of you. Mute a worktree from its sidebar menu."),
+        |s, v| s.notify_awaiting_input = v,
+    );
+    notify_switch.set_sensitive(current.detect_awaiting_input);
+    detect_switch.connect_active_notify(move |toggle| notify_switch.set_sensitive(toggle.is_active()));
+    page.append(&card(Some("Waiting for input"), &[detect, notify]));
+
+    let (github, github_switch) = switch(app, current.github_enabled, "Enable GitHub CLI integration", None, |s, v| s.github_enabled = v);
+    let (pull_requests, pull_switch) = switch(
+        app,
+        current.show_pull_request_status,
+        "Show pull request status in the sidebar",
+        Some("Runs gh pr view for each worktree's branch about every five minutes while Grove is active. Results stay in memory. Uses your local gh sign-in; Grove has no account, analytics, telemetry or activation."),
+        |s, v| s.show_pull_request_status = v,
+    );
+    pull_switch.set_sensitive(current.github_enabled);
+    github_switch.connect_active_notify(move |toggle| pull_switch.set_sensitive(toggle.is_active()));
+    page.append(&card(Some("GitHub"), &[github, pull_requests]));
+
     let reset = gtk::Button::with_label("Reset Workspace Metadata…");
     reset.add_css_class("destructive-action");
-    reset.set_halign(gtk::Align::Start);
     let weak = Rc::downgrade(app);
     reset.connect_clicked(move |button| {
         let Some(app) = weak.upgrade() else { return };
@@ -207,7 +292,97 @@ fn general(app: &Rc<App>) -> gtk::Box {
             }
         });
     });
-    page.append(&reset);
+    let reset_note = if app.workspace.borrow().storage_blocked() {
+        "The saved workspace needs recovery."
+    } else {
+        "Forgets saved repositories, scripts and terminal layouts. Files and Git worktrees are kept."
+    };
+    let reset_row = row("Reset workspace metadata", Some(reset_note), &reset);
+    if app.workspace.borrow().storage_blocked() {
+        reset_row.add_css_class("blocked");
+    }
+    page.append(&card(Some("Workspace"), &[reset_row]));
+    page
+}
+
+fn appearance(app: &Rc<App>) -> gtk::Box {
+    let current = app.settings.borrow().clone();
+    let theme = gtk::DropDown::from_strings(&APPEARANCES.map(|(_, label)| label));
+    theme.update_property(&[gtk::accessible::Property::Label("Appearance")]);
+    theme.set_selected(APPEARANCES.iter().position(|(id, _)| *id == current.appearance).unwrap_or(0) as u32);
+    let weak = Rc::downgrade(app);
+    theme.connect_selected_notify(move |dropdown| {
+        if let (Some(app), Some((id, _))) = (weak.upgrade(), APPEARANCES.get(dropdown.selected() as usize)) {
+            app.update_settings(|settings| settings.appearance = id.to_string());
+        }
+    });
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 20);
+    page.append(&card(None, &[row("Appearance", Some("Dark, Light, or follow the system's style."), &theme)]));
+    page
+}
+
+fn terminal(app: &Rc<App>) -> gtk::Box {
+    let current = app.settings.borrow().clone();
+    let font_dialog = gtk::FontDialog::builder().title("Terminal font").modal(true).build();
+    let font = gtk::FontDialogButton::new(Some(font_dialog));
+    font.set_level(gtk::FontLevel::Family);
+    font.set_use_font(true);
+    let family = if current.font_family.is_empty() { "Monospace".to_string() } else { current.font_family.clone() };
+    font.set_font_desc(&gtk::pango::FontDescription::from_string(&family));
+    let weak = Rc::downgrade(app);
+    font.connect_font_desc_notify(move |button| {
+        if let (Some(app), Some(description)) = (weak.upgrade(), button.font_desc()) {
+            let family = description.family().map(|family| family.to_string()).unwrap_or_default();
+            app.update_settings(|settings| settings.font_family = if family == "Monospace" { String::new() } else { family });
+        }
+    });
+    let size = gtk::SpinButton::with_range(MIN_FONT_SIZE, MAX_FONT_SIZE, 1.0);
+    size.set_value(current.font_size);
+    size.update_property(&[gtk::accessible::Property::Label("Terminal font size")]);
+    let weak = Rc::downgrade(app);
+    size.connect_value_changed(move |spin| {
+        if let Some(app) = weak.upgrade() {
+            let value = spin.value();
+            app.update_settings(|settings| settings.font_size = value);
+        }
+    });
+    let (persistent, _) = switch(
+        app,
+        current.persistent_terminals,
+        "Keep terminal sessions alive with tmux",
+        Some("New terminals use Grove's own tmux server. Quitting detaches; reopening restores the sessions. Terminals already open keep their kind. GROVE_TMUX=none turns tmux off for a run."),
+        |s, v| s.persistent_terminals = v,
+    );
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 20);
+    page.append(&card(
+        Some("Font"),
+        &[
+            row("Terminal font", None, &font),
+            row("Terminal font size (points)", Some("Ctrl+= and Ctrl+- zoom on top of this size; Ctrl+0 resets the zoom."), &size),
+        ],
+    ));
+    page.append(&card(Some("Sessions"), &[persistent]));
+    page
+}
+
+/// The profile as a segmented control bound to the main window's `win.performance-profile`.
+fn performance_page() -> gtk::Box {
+    let segments = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    segments.add_css_class("grove-switcher");
+    segments.update_property(&[gtk::accessible::Property::Label("Performance profile")]);
+    let mut group: Option<gtk::ToggleButton> = None;
+    for profile in PROFILES {
+        let button = gtk::ToggleButton::builder().label(profile.label()).action_name("win.performance-profile").build();
+        button.set_action_target_value(Some(&profile.id().to_variant()));
+        if let Some(first) = &group {
+            button.set_group(Some(first));
+        } else {
+            group = Some(button.clone());
+        }
+        segments.append(&button);
+    }
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 20);
+    page.append(&card(None, &[row("Performance profile", Some(performance::EXPLANATION), &segments)]));
     page
 }
 
@@ -264,10 +439,11 @@ impl Editor {
 }
 
 fn scripts_page(app: &Rc<App>) -> gtk::Box {
-    let page = page_box();
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let title = gtk::Label::builder().label("Scripts").xalign(0.0).hexpand(true).build();
-    title.add_css_class("title-3");
+    let title = gtk::Label::builder().label("Saved scripts").xalign(0.0).hexpand(true).build();
+    title.add_css_class("grove-label-sm");
+    title.add_css_class("grove-quiet");
     header.append(&title);
     let presets = gtk::MenuButton::builder().label("Add Preset").build();
     let preset_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -318,19 +494,27 @@ fn scripts_page(app: &Rc<App>) -> gtk::Box {
         kind_note,
         root: RefCell::new(None),
     });
-    page.append(&editor.name);
-    page.append(&note("Shell command"));
-    page.append(&gtk::Frame::builder().child(&editor.command).build());
-    page.append(&row("Type", &editor.kind));
-    page.append(&editor.kind_note);
-    page.append(&row("Icon", &editor.icon));
-    page.append(&row("Colour", &editor.tint));
-    page.append(&editor.repository_only);
-    page.append(&editor.scope);
+    let editor_label = gtk::Label::builder().label("EDIT SCRIPT").xalign(0.0).build();
+    editor_label.add_css_class("grove-label-sm");
+    editor_label.add_css_class("grove-quiet");
+    page.append(&editor_label);
+    let editor_card = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    editor_card.add_css_class("grove-card");
+    editor_card.add_css_class("grove-card-padded");
+    editor_card.append(&editor.name);
+    editor_card.append(&note("Shell command"));
+    editor_card.append(&gtk::Frame::builder().child(&editor.command).build());
+    editor_card.append(&row("Type", None, &editor.kind));
+    editor_card.append(&editor.kind_note);
+    editor_card.append(&row("Icon", None, &editor.icon));
+    editor_card.append(&row("Colour", None, &editor.tint));
+    editor_card.append(&editor.repository_only);
+    editor_card.append(&editor.scope);
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     buttons.append(&editor.save);
     buttons.append(&editor.cancel);
-    page.append(&buttons);
+    editor_card.append(&buttons);
+    page.append(&editor_card);
     page.append(&note("Presets fill the editor; review and save to add them. Commands run only when chosen, in the selected worktree; Setup scripts also run when a worktree is created. Tools must already be installed."));
 
     let render: Renderer = Rc::new(RefCell::new(None));
@@ -524,18 +708,9 @@ fn capitalized(text: &str) -> String {
 }
 
 fn help() -> gtk::Box {
-    let page = page_box();
-    let title = gtk::Label::builder().label("Keyboard shortcuts").xalign(0.0).build();
-    title.add_css_class("title-3");
-    page.append(&title);
-    let grid = gtk::Grid::builder().row_spacing(8).column_spacing(32).build();
-    for (index, (keys, what)) in crate::SHORTCUTS.iter().enumerate() {
-        grid.attach(&gtk::Label::builder().label(*what).xalign(0.0).wrap(true).build(), 0, index as i32, 1, 1);
-        let key = gtk::Label::builder().label(*keys).xalign(0.0).build();
-        key.add_css_class("monospace");
-        grid.attach(&key, 1, index as i32, 1, 1);
-    }
-    page.append(&grid);
+    let rows: Vec<gtk::Widget> = crate::SHORTCUTS.iter().map(|(keys, what)| row(what, None, &crate::window::key_chip(keys))).collect();
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    page.append(&card(None, &rows));
     page.append(&note("Run and Stop target the first Run-type script that applies. Find searches the focused terminal's text. Worktree numbers follow the sidebar order and skip hidden archived worktrees."));
     page.append(&note("Regular Quit keeps persistent terminal sessions alive. Use the menu's Quit and End Grove Sessions to stop them."));
     page

@@ -224,12 +224,7 @@ fn performance_popover(note: &gtk::Label) -> gtk::Popover {
         }
         content.append(&choice);
     }
-    let explanation = gtk::Label::builder()
-        .label("Efficient reads change counts without line counts and every 15 s instead of 5 s, keeps terminal cursors steady and turns off animations. Auto follows the system's power saver mode.")
-        .xalign(0.0)
-        .wrap(true)
-        .max_width_chars(36)
-        .build();
+    let explanation = gtk::Label::builder().label(grove_core::performance::EXPLANATION).xalign(0.0).wrap(true).max_width_chars(36).build();
     explanation.add_css_class("grove-body-sm");
     explanation.add_css_class("grove-quiet");
     content.append(&explanation);
@@ -334,7 +329,6 @@ fn main_menu() -> gio::Menu {
             ("Rename Branch…", "win.rename-branch"),
             ("Pin / Unpin Worktree", "win.pin-worktree"),
             ("Archive / Unarchive Worktree", "win.archive-worktree"),
-            ("Show Archived Worktrees", "win.show-archived"),
             ("Copy Worktree Path", "win.copy-path"),
             ("Copy Branch Name", "win.copy-branch"),
             ("Refresh Repositories", "win.refresh"),
@@ -414,9 +408,6 @@ impl Window {
         let sidebar = gtk::ListBox::builder().margin_start(8).margin_end(8).margin_bottom(8).build();
         sidebar.update_property(&[gtk::accessible::Property::Label("Repositories and worktrees")]);
         let sidebar_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&sidebar).build();
-        let archived = gtk::CheckButton::with_label("Show archived");
-        archived.set_action_name(Some("win.show-archived"));
-        archived.set_margin_start(8);
         let footer = gtk::Box::new(gtk::Orientation::Vertical, 4);
         footer.add_css_class("grove-sidebar-footer");
         footer.append(&footer_row(
@@ -429,7 +420,6 @@ impl Window {
         let add = footer_row("Add repository", "folder-new-symbolic", "Ctrl+Shift+O", "win.add-repository", "Add a repository or folder (Ctrl+Shift+O)");
         add.update_property(&[gtk::accessible::Property::Label("Add repository or folder")]);
         footer.append(&add);
-        footer.append(&archived);
         let side = gtk::Box::new(gtk::Orientation::Vertical, 8);
         side.add_css_class("grove-sidebar");
         side.set_size_request(crate::style::SIDEBAR_WIDTH, -1);
@@ -1220,32 +1210,48 @@ fn build(node: &SplitNode, page: &dyn Fn(Id) -> Option<gtk::Widget>) -> Option<g
 }
 
 /// The empty-state text. Tmux is promised only as far as it is on: the notice above a terminal says when it is off.
-const EMPTY_STATE_TEXT: &str = "Grove gives each coding task its own Git worktree and terminal.\nAdd a repository to start. Terminals keep running in tmux after you quit, unless the notice above a terminal says tmux is off.";
+const EMPTY_STATE_TEXT: &str = "Add a Git repository to run coding agents in parallel worktrees.";
+const EMPTY_STATE_NOTE: &str = "Each worktree gets its own branch, checkout and terminals. Terminals keep running in tmux after you quit, unless the notice above a terminal says tmux is off.";
 
+/// A button with a label and its shortcut in a key chip.
+fn shortcut_button(label: &str, keys: Option<&str>, action: &str, primary: bool) -> gtk::Button {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    content.append(&gtk::Label::new(Some(label)));
+    if let Some(keys) = keys {
+        content.append(&key_chip(keys));
+    }
+    let button = gtk::Button::builder().child(&content).action_name(action).build();
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    if primary {
+        button.add_css_class("suggested-action");
+    }
+    button.add_css_class("grove-empty-button");
+    button
+}
+
+/// The first-launch screen: no repositories yet.
 fn empty_state() -> gtk::Box {
     let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
-    let title = gtk::Label::builder().label("Room to branch out.").build();
-    title.add_css_class("title-1");
+    content.set_size_request(420, -1);
+    let icon = gtk::Image::builder().icon_name("folder-open-symbolic").pixel_size(32).halign(gtk::Align::Center).build();
+    icon.add_css_class("grove-empty-icon");
+    let title = gtk::Label::builder().label("No repositories open").build();
+    title.add_css_class("grove-empty-title");
     let text = gtk::Label::builder().label(EMPTY_STATE_TEXT).justify(gtk::Justification::Center).wrap(true).build();
-    text.add_css_class("dim-label");
-    let button = gtk::Button::with_label("Add a repository or folder…");
-    button.set_action_name(Some("win.add-repository"));
-    button.add_css_class("suggested-action");
-    button.add_css_class("pill");
-    let clone = gtk::Button::with_label("Clone a repository…");
-    clone.set_action_name(Some("win.clone-repository"));
-    clone.add_css_class("pill");
-    let shortcuts = gtk::Label::builder()
-        .label("Ctrl+Shift+O add repository · Ctrl+Shift+N new worktree · Ctrl+Shift+T new tab · Ctrl+Shift+P command palette · Ctrl+Shift+A next waiting worktree")
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .build();
-    shortcuts.add_css_class("dim-label");
+    text.add_css_class("grove-quiet");
+    let add = shortcut_button("Add a repository", Some("Ctrl+Shift+O"), "win.add-repository", true);
+    let clone = shortcut_button("Clone a repository…", None, "win.clone-repository", false);
+    let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).margin_top(8).build();
+    buttons.append(&add);
+    buttons.append(&clone);
+    let note = gtk::Label::builder().label(EMPTY_STATE_NOTE).justify(gtk::Justification::Center).wrap(true).max_width_chars(60).margin_top(16).build();
+    note.add_css_class("grove-body-sm");
+    note.add_css_class("grove-quiet");
+    content.append(&icon);
     content.append(&title);
     content.append(&text);
-    content.append(&button);
-    content.append(&clone);
-    content.append(&shortcuts);
+    content.append(&buttons);
+    content.append(&note);
     content
 }
 
@@ -1256,11 +1262,12 @@ pub fn show_shortcuts(parent: &gtk::Window) {
 
 #[cfg(test)]
 mod tests {
-    use super::EMPTY_STATE_TEXT;
+    use super::{EMPTY_STATE_NOTE, EMPTY_STATE_TEXT};
 
     #[test]
     fn the_empty_state_does_not_promise_tmux_unconditionally() {
-        assert!(!EMPTY_STATE_TEXT.contains("keep running in tmux after you quit."));
-        assert!(EMPTY_STATE_TEXT.contains("notice above a terminal"));
+        assert!(!EMPTY_STATE_NOTE.contains("keep running in tmux after you quit."));
+        assert!(EMPTY_STATE_NOTE.contains("notice above a terminal"));
+        assert!(EMPTY_STATE_TEXT.contains("Git repository"));
     }
 }

@@ -100,11 +100,11 @@ notebook.grove-tabs > header > tabs > tab button { min-width: 18px; min-height: 
 .grove-tab-tools button { min-height: 24px; min-width: 24px; padding: 0 4px; }
 
 /* Pills and chips. */
-menubutton.grove-pill > button { background-color: @grove_surface_high; border-radius: 9999px; padding: 0 10px; min-height: 26px; color: @grove_on_surface_variant; font-size: 11px; font-weight: 500; border: none; box-shadow: none; }
+menubutton.grove-pill > button { background-image: none; background-color: @grove_surface_high; border-radius: 9999px; padding: 0 10px; min-height: 26px; color: @grove_on_surface_variant; font-size: 11px; font-weight: 500; border: none; box-shadow: none; }
 menubutton.grove-pill > button:hover, menubutton.grove-pill > button:checked { background-color: @grove_surface_highest; }
-button.grove-attention-pill { background-color: @grove_attention_container; color: @grove_on_attention_container; border: 1px solid alpha(@grove_attention, 0.3); border-radius: 9999px; padding: 0 10px; min-height: 24px; font-size: 11px; font-weight: 500; box-shadow: none; }
+button.grove-attention-pill { background-image: none; background-color: @grove_attention_container; color: @grove_on_attention_container; border: 1px solid alpha(@grove_attention, 0.3); border-radius: 9999px; padding: 0 10px; min-height: 24px; font-size: 11px; font-weight: 500; box-shadow: none; }
 button.grove-attention-pill:hover { background-color: shade(@grove_attention_container, 1.15); }
-button.grove-palette-chip { background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 6px; padding: 0 8px; min-height: 26px; color: @grove_on_surface_variant; box-shadow: none; }
+button.grove-palette-chip { background-image: none; background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 6px; padding: 0 8px; min-height: 26px; color: @grove_on_surface_variant; box-shadow: none; }
 .grove-keychip { font-family: monospace; font-size: 11.5px; color: @grove_on_surface_variant; background-color: @grove_surface_high; border-radius: 4px; padding: 1px 6px; }
 .grove-keychip.on-surface { background-color: @grove_surface; }
 .grove-chip { font-family: monospace; font-size: 10px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
@@ -154,11 +154,14 @@ button.grove-icon:hover { background-color: alpha(@grove_on_surface, 0.06); colo
 button.grove-icon:checked { background-color: @grove_primary_container; color: @grove_on_primary_container; }
 
 /* Buttons: primary and destructive. */
-button.suggested-action { background-color: @grove_primary; color: @grove_on_primary; border: none; box-shadow: none; }
-button.suggested-action:hover { background-color: shade(@grove_primary, 1.08); }
-button.suggested-action:disabled { background-color: alpha(@grove_primary, 0.35); color: alpha(@grove_on_primary, 0.6); }
-button.destructive-action { background-color: @grove_error; color: @grove_on_error; border: none; box-shadow: none; }
-button.destructive-action:hover { background-color: shade(@grove_error, 1.08); }
+/* The theme paints these with background-image, which would cover the colour. */
+button.suggested-action { background-image: none; background-color: @grove_primary; color: @grove_on_primary; border: none; box-shadow: none; }
+button.suggested-action:hover { background-image: none; background-color: shade(@grove_primary, 1.08); }
+button.suggested-action:active { background-image: none; background-color: shade(@grove_primary, 0.92); }
+button.suggested-action:disabled { background-image: none; background-color: alpha(@grove_primary, 0.35); color: alpha(@grove_on_primary, 0.6); }
+button.destructive-action { background-image: none; background-color: @grove_error; color: @grove_on_error; border: none; box-shadow: none; }
+button.destructive-action:hover { background-image: none; background-color: shade(@grove_error, 1.08); }
+button.destructive-action:active { background-image: none; background-color: shade(@grove_error, 0.92); }
 .grove-window button:focus-visible, .grove-dialog button:focus-visible { outline: 2px solid @grove_primary; outline-offset: 1px; }
 .grove-window entry:focus-within, .grove-dialog entry:focus-within, .grove-palette entry:focus-within, .grove-settings entry:focus-within { outline: 2px solid alpha(@grove_primary, 0.6); outline-offset: -1px; }
 switch:checked { background-color: @grove_primary; }
@@ -189,6 +192,25 @@ window.grove-dialog, window.grove-dialog > contents { background-color: @grove_s
 .grove-dialog entry { background-color: @grove_surface; border: 1px solid @grove_outline_variant; border-radius: 6px; font-family: monospace; }
 .grove-dialog entry:focus-within { border-color: @grove_primary; }
 .grove-error-box { background-color: @grove_error_container; color: @grove_on_error_container; border-radius: 6px; padding: 12px; }
+/* Settings: a section list beside the section's cards. */
+window.grove-settings, window.grove-settings > contents { background-color: @grove_surface; color: @grove_on_surface; }
+.grove-settings-nav { background-color: @grove_surface_container; border-right: 1px solid @grove_outline_variant; }
+.grove-settings-heading { padding: 16px 18px 8px 18px; }
+.grove-settings-nav list { background: none; }
+.grove-settings-nav list > row { border-radius: 6px; margin: 1px 8px; padding: 6px 10px; }
+.grove-settings-nav list > row:selected { background-color: @grove_primary_container; color: @grove_on_primary_container; }
+.grove-card { background-color: @grove_surface_container; border: 1px solid @grove_outline_variant; border-radius: 10px; }
+.grove-card > .grove-card-row { padding: 10px 14px; border-bottom: 1px solid @grove_outline_variant; }
+.grove-card > .grove-card-row:last-child { border-bottom: none; }
+.grove-card.grove-card-padded { padding: 14px; }
+.grove-card-row.blocked .grove-quiet { color: @grove_error; }
+.grove-settings entry, .grove-settings spinbutton, .grove-settings textview { border-radius: 6px; }
+.grove-settings list.boxed-list { background-color: @grove_surface_container; border: 1px solid @grove_outline_variant; border-radius: 10px; }
+/* First-launch empty state. */
+.grove-empty-icon { color: @grove_primary; background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 16px; padding: 16px; }
+.grove-empty-title { font-size: 20px; font-weight: 600; }
+button.grove-empty-button { padding: 6px 14px; }
+button.suggested-action .grove-keychip { background-color: alpha(@grove_on_primary, 0.12); color: @grove_on_primary; border-color: transparent; }
 .grove-script-card { background-color: @grove_surface; border: 1px solid @grove_outline_variant; border-radius: 6px; padding: 10px 12px; }
 
 /* Notices below the content. */

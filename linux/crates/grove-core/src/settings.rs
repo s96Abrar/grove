@@ -41,6 +41,8 @@ pub struct Settings {
     pub open_application: String,
     /// "auto", "highPerformance" or "efficient" (the Mac's `performanceProfile`).
     pub performance_profile: String,
+    /// List archived worktrees in the sidebar (Settings → General; the Mac's `showArchived`).
+    pub show_archived: bool,
 }
 
 impl Default for Settings {
@@ -61,6 +63,7 @@ impl Default for Settings {
             show_pull_request_status: false,
             open_application: "vscode".into(),
             performance_profile: "auto".into(),
+            show_archived: false,
         }
     }
 }
@@ -130,6 +133,15 @@ pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn show_archived_is_remembered_under_the_mac_key() {
+        let settings = Settings { show_archived: true, ..Settings::default() };
+        let json = serde_json::to_value(&settings).expect("json");
+        assert_eq!(json["showArchived"], true);
+        let older: Settings = serde_json::from_str("{}").expect("older file");
+        assert!(!older.show_archived, "a file without the key hides archived worktrees");
+    }
 
     #[test]
     fn zoom_steps_clamp_and_reset() {

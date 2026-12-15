@@ -24,6 +24,8 @@ pub const PROFILES: [Profile; 3] = [Profile::Auto, Profile::HighPerformance, Pro
 
 /// The trigger Auto reacts to.
 pub const POWER_SAVER: &str = "Power saver enabled";
+/// What the profiles change, for the header menu and Settings → Performance.
+pub const EXPLANATION: &str = "Efficient reads change counts without line counts and every 15 s instead of 5 s, keeps terminal cursors steady and turns off animations. Auto follows the system's power saver mode.";
 
 impl Profile {
     pub fn id(self) -> &'static str {
