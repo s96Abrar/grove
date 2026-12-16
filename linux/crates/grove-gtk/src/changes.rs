@@ -92,6 +92,10 @@ pub struct ChangesView {
     shown: RefCell<Option<(String, String)>>,
     /// Paths flipped from their default; see `changes::is_collapsed`.
     collapsed: RefCell<BTreeSet<String>>,
+    /// The row each bound cell shows, so a jump can find its header's widget.
+    cells: RefCell<Vec<(glib::WeakRef<gtk::Box>, usize)>>,
+    /// Counts jumps; a jump still settling stops when a newer one starts.
+    jumps: Cell<u64>,
 }
 
 impl ChangesView {
@@ -183,6 +187,8 @@ impl ChangesView {
             data: RefCell::new(Data::default()),
             shown: RefCell::new(None),
             collapsed: RefCell::new(BTreeSet::new()),
+            cells: RefCell::new(Vec::new()),
+            jumps: Cell::new(0),
         });
         factory.connect_setup(|_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
@@ -194,6 +200,13 @@ impl ChangesView {
             let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
             if let (Some(view), Some(cell)) = (weak.upgrade(), item.child().and_downcast::<gtk::Box>()) {
                 view.draw_row(&cell, item.position() as usize);
+            }
+        });
+        let weak = Rc::downgrade(&view);
+        factory.connect_unbind(move |_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
+            if let (Some(view), Some(cell)) = (weak.upgrade(), item.child().and_downcast::<gtk::Box>()) {
+                view.cells.borrow_mut().retain(|(weak, _)| weak.upgrade().is_some_and(|other| other != cell));
             }
         });
         let weak = Rc::downgrade(&view);
@@ -307,7 +320,7 @@ impl ChangesView {
     }
 
     /// Expands a file and scrolls its header to the top (a click in the file list).
-    fn reveal(&self, file: usize) {
+    fn reveal(self: &Rc<Self>, file: usize) {
         let path = self.data.borrow().files.get(file).map(|f| f.path.clone());
         if let Some(path) = path {
             // Like macOS: a jump expands a file but leaves large files as they are.
@@ -319,6 +332,60 @@ impl ChangesView {
         let position = self.data.borrow().rows.iter().position(|row| *row == Row::File(file));
         if let Some(position) = position {
             self.list.scroll_to(position as u32, gtk::ListScrollFlags::NONE, None);
+            self.align_to_top(position);
+        }
+    }
+
+    /// `scroll_to` only brings a row into view, and rows not drawn yet count with
+    /// an estimated height, so a header below the view landed cut off at its
+    /// bottom edge. Over the next frames this moves the row to the top of the
+    /// view, or as near as the end of the diff allows.
+    fn align_to_top(self: &Rc<Self>, position: usize) {
+        let jump = self.jumps.get() + 1;
+        self.jumps.set(jump);
+        let weak = Rc::downgrade(self);
+        let (frames, at_end) = (Cell::new(0u32), Cell::new(0u32));
+        self.list.add_tick_callback(move |list, _| {
+            frames.set(frames.get() + 1);
+            let Some(view) = weak.upgrade() else { return glib::ControlFlow::Break };
+            let Some(adjustment) = list.vadjustment() else { return glib::ControlFlow::Break };
+            if view.jumps.get() != jump || frames.get() > 60 {
+                return glib::ControlFlow::Break;
+            }
+            let Some(offset) =
+                view.drawn_row(position).and_then(|row| row.compute_point(list, &gtk::graphene::Point::zero())).map(|point| f64::from(point.y()))
+            else {
+                return glib::ControlFlow::Continue;
+            };
+            let end = adjustment.upper() - adjustment.page_size();
+            if offset.abs() < 0.5 {
+                return glib::ControlFlow::Break;
+            }
+            if offset > 0.0 && adjustment.value() >= end - 0.5 {
+                // The diff ends before the row can reach the top; give the last rows' real heights a few frames.
+                at_end.set(at_end.get() + 1);
+                return if at_end.get() >= 3 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue };
+            }
+            at_end.set(0);
+            adjustment.set_value((adjustment.value() + offset).clamp(adjustment.lower(), end));
+            glib::ControlFlow::Continue
+        });
+    }
+
+    /// The list's widget for row `position`, if it is drawn and on screen.
+    fn drawn_row(&self, position: usize) -> Option<gtk::Widget> {
+        let cells = self.cells.borrow();
+        let cell = cells.iter().filter(|(_, shown)| *shown == position).find_map(|(weak, _)| weak.upgrade().filter(|cell| cell.is_mapped()))?;
+        Some(cell.parent().unwrap_or_else(|| cell.upcast()))
+    }
+
+    /// Notes that `cell` now shows row `position`.
+    fn remember_cell(&self, cell: &gtk::Box, position: usize) {
+        let mut cells = self.cells.borrow_mut();
+        cells.retain(|(weak, _)| weak.upgrade().is_some());
+        match cells.iter_mut().find(|(weak, _)| weak.upgrade().as_ref() == Some(cell)) {
+            Some(entry) => entry.1 = position,
+            None => cells.push((cell.downgrade(), position)),
         }
     }
 
@@ -340,6 +407,7 @@ impl ChangesView {
 
     /// Fills a recycled row box with the widgets of row `position`.
     fn draw_row(self: &Rc<Self>, cell: &gtk::Box, position: usize) {
+        self.remember_cell(cell, position);
         while let Some(child) = cell.first_child() {
             cell.remove(&child);
         }
