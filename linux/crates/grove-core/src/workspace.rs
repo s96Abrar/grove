@@ -37,6 +37,8 @@ pub struct Workspace {
     removing: BTreeSet<String>,
     closing: BTreeSet<Id>,
     stable: BTreeMap<String, WorktreeStatus>,
+    /// Each tab's rolled-up status from the last sample (the tab bar's dots).
+    tab_statuses: BTreeMap<Id, WorktreeStatus>,
     previous: BTreeMap<String, WorktreeStatus>,
     /// Uncommitted work per worktree for the sidebar (memory only).
     pub diff_stats: BTreeMap<String, DiffSummary>,
@@ -251,6 +253,7 @@ impl Workspace {
             removing: BTreeSet::new(),
             closing: BTreeSet::new(),
             stable: BTreeMap::new(),
+            tab_statuses: BTreeMap::new(),
             previous: BTreeMap::new(),
             diff_stats: BTreeMap::new(),
             pull_requests: BTreeMap::new(),
@@ -732,6 +735,8 @@ impl Workspace {
 
     /// Commits a status only when it was seen in two samples in a row (recordStatusSnapshot).
     pub fn record_status_snapshot(&mut self, sample: &dyn Fn(Id) -> PaneSample) {
+        self.tab_statuses =
+            self.saved.tabs.values().flatten().map(|tab| (tab.id, status::rollup(&tab.panes.iter().map(|pane| sample(pane.id)).collect::<Vec<_>>()))).collect();
         let current: BTreeMap<String, WorktreeStatus> = self.saved.tabs.keys().map(|path| (path.clone(), self.status_for(path, sample))).collect();
         let mut committed: BTreeMap<String, WorktreeStatus> =
             self.stable.iter().filter(|(path, _)| current.contains_key(*path)).map(|(path, status)| (path.clone(), *status)).collect();
@@ -742,6 +747,11 @@ impl Workspace {
         }
         self.previous = current;
         self.stable = committed;
+    }
+
+    /// A tab's status as of the last sample (TabStatusDot); Starting before the first sample.
+    pub fn tab_status(&self, tab: Id) -> WorktreeStatus {
+        self.tab_statuses.get(&tab).copied().unwrap_or(WorktreeStatus::Starting)
     }
 
     pub fn stable_status(&self, path: &str) -> WorktreeStatus {
@@ -808,6 +818,19 @@ impl Workspace {
 
     pub fn tree_for_path(&self, path: &str) -> Option<Worktree> {
         self.trees.values().flatten().find(|tree| tree.path == path).cloned()
+    }
+
+    /// The New worktree dialog's base line: `base_ref`, and with HEAD the main checkout's branch ("HEAD (main)").
+    pub fn base_label(&self, base_ref: &str) -> String {
+        let branch = (base_ref == "HEAD")
+            .then(|| self.selected_root())
+            .flatten()
+            .and_then(|root| self.trees.get(&root).and_then(|trees| trees.iter().find(|tree| tree.path == root)).map(|tree| tree.branch.clone()))
+            .filter(|branch| !branch.is_empty());
+        match branch {
+            Some(branch) => format!("{base_ref} ({branch})"),
+            None => base_ref.to_string(),
+        }
     }
 
     /// The repository or folder of the selected worktree.

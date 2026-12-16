@@ -30,68 +30,129 @@ pub async fn error(parent: &gtk::Window, title: &str, detail: &str) {
     let _ = dialog.choose_future(Some(parent)).await;
 }
 
-/// Markup for a validation problem: a light colour that reads on the dark theme.
-pub fn problem_markup(message: &str) -> String {
-    format!("<span foreground=\"#ffb4a2\">{}</span>", gtk::glib::markup_escape_text(message))
+/// A hidden label for a validation problem, in the error colour of the current theme.
+pub fn problem_label() -> gtk::Label {
+    let label = gtk::Label::builder().xalign(0.0).wrap(true).visible(false).build();
+    label.add_css_class("tone-error");
+    label
 }
 
-fn modal(parent: &gtk::Window, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
+/// The shape every Grove dialog shares (GroveDialog on the Mac): a header with an optional icon, the
+/// title and an optional subtitle; the body; and a raised footer with the buttons at the end.
+/// The window keeps `title` as its title, and Escape closes it.
+pub struct Frame {
+    pub window: gtk::Window,
+    pub body: gtk::Box,
+    pub footer: gtk::Box,
+}
+
+/// An icon for the dialog header: its name, and whether it is an error (red) rather than primary.
+pub type Icon<'a> = Option<(&'a str, bool)>;
+
+pub fn frame(parent: &gtk::Window, title: &str, subtitle: Option<&str>, icon: Icon<'_>, width: i32) -> Frame {
     let window = gtk::Window::builder().transient_for(parent).modal(true).title(title).default_width(width).build();
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    content.set_margin_start(16);
-    content.set_margin_end(16);
-    content.set_margin_top(16);
-    content.set_margin_bottom(16);
+    window.add_css_class("grove-dialog");
+    // The header below is the title bar: drag it to move the window.
+    window.set_titlebar(Some(&gtk::Box::builder().visible(false).build()));
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    header.add_css_class("grove-dialog-header");
+    if let Some((name, error)) = icon {
+        let image = gtk::Image::builder().icon_name(name).pixel_size(20).valign(gtk::Align::Center).build();
+        image.add_css_class("grove-dialog-icon");
+        crate::window::set_class(&image, "error", error);
+        header.append(&image);
+    }
+    let titles = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let heading = gtk::Label::builder().label(title).xalign(0.0).wrap(true).build();
+    heading.add_css_class("grove-headline");
+    titles.append(&heading);
+    if let Some(subtitle) = subtitle {
+        let label = gtk::Label::builder().label(subtitle).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build();
+        label.add_css_class("grove-body-sm");
+        label.add_css_class("grove-quiet");
+        titles.append(&label);
+    }
+    header.append(&titles);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    body.add_css_class("grove-dialog-body");
+    let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    footer.add_css_class("grove-dialog-footer");
+    footer.append(&gtk::Box::builder().hexpand(true).build());
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&gtk::WindowHandle::builder().child(&header).build());
+    content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    content.append(&body);
+    content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    content.append(&footer);
     window.set_child(Some(&content));
     let shortcuts = gtk::ShortcutController::new();
     if let Some(trigger) = gtk::ShortcutTrigger::parse_string("Escape") {
         shortcuts.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(gtk::NamedAction::new("window.close"))));
     }
     window.add_controller(shortcuts);
-    (window, content)
+    Frame { window, body, footer }
 }
 
-fn buttons(cancel_label: &str, confirm_label: &str, destructive: bool) -> (gtk::Box, gtk::Button, gtk::Button) {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    row.set_halign(gtk::Align::End);
+/// Body text: `class` is grove-body-sm, grove-mono-sm, grove-label-sm and so on; it is quiet unless `strong`.
+fn text(label: &str, class: &str, strong: bool) -> gtk::Label {
+    let text = gtk::Label::builder().label(label).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build();
+    text.add_css_class(class);
+    if !strong {
+        text.add_css_class("grove-quiet");
+    }
+    text
+}
+
+/// Cancel and the confirm button in the footer. The confirm button is primary, or red when `destructive`.
+fn buttons(footer: &gtk::Box, cancel_label: &str, confirm_label: &str, destructive: bool) -> (gtk::Button, gtk::Button) {
     let cancel = gtk::Button::with_label(cancel_label);
     let confirm = gtk::Button::with_label(confirm_label);
     confirm.add_css_class(if destructive { "destructive-action" } else { "suggested-action" });
-    row.append(&cancel);
-    row.append(&confirm);
-    (row, cancel, confirm)
+    footer.append(&cancel);
+    footer.append(&confirm);
+    (cancel, confirm)
 }
 
 /// A modal list of every shortcut in two aligned columns, closed by Escape or Close.
 pub fn shortcuts(parent: &gtk::Window, rows: &[(&str, &str)]) {
-    let (window, content) = modal(parent, "Keyboard shortcuts", 560);
+    let Frame { window, body, footer } = frame(parent, "Keyboard shortcuts", None, Some(("input-keyboard-symbolic", false)), 560);
     let grid = gtk::Grid::builder().row_spacing(6).column_spacing(24).build();
     for (index, (keys, what)) in rows.iter().enumerate() {
-        let key = gtk::Label::builder().label(*keys).xalign(0.0).build();
-        key.add_css_class("monospace");
+        let key = crate::window::key_chip(keys);
+        key.set_halign(gtk::Align::Start);
         let action = gtk::Label::builder().label(*what).xalign(0.0).wrap(true).build();
+        action.add_css_class("grove-body-sm");
         grid.attach(&key, 0, index as i32, 1, 1);
         grid.attach(&action, 1, index as i32, 1, 1);
     }
-    let scroller = gtk::ScrolledWindow::builder().child(&grid).propagate_natural_height(true).max_content_height(560).build();
+    let scroller =
+        gtk::ScrolledWindow::builder().child(&grid).propagate_natural_height(true).max_content_height(520).hscrollbar_policy(gtk::PolicyType::Never).build();
+    body.append(&scroller);
     let close = gtk::Button::with_label("Close");
-    close.set_halign(gtk::Align::End);
     {
         let window = window.clone();
         close.connect_clicked(move |_| window.close());
     }
-    content.append(&scroller);
-    content.append(&close);
+    footer.append(&close);
+    window.set_default_widget(Some(&close));
     window.present();
+    close.grab_focus();
 }
 
 /// Checks entered text: a problem, or None when it is accepted.
 pub type Validator = Rc<dyn Fn(&str) -> Option<String>>;
 
 /// What a text-entry window asks for.
+#[derive(Default)]
 pub struct Entry<'a> {
     pub title: &'a str,
+    pub subtitle: Option<String>,
+    /// Text above the field.
     pub intro: &'a str,
+    /// A label just above the field (the field's accessible name stays `accessible`).
+    pub field: Option<&'a str>,
+    /// Quiet lines below the field: text and its class (grove-body-sm or grove-mono-sm).
+    pub notes: Vec<(String, &'static str)>,
     pub placeholder: &'a str,
     pub initial: &'a str,
     pub button: &'a str,
@@ -102,16 +163,27 @@ pub struct Entry<'a> {
 /// Escape closes the window. `validate` returns a problem, or None when the text is accepted;
 /// empty text is never submitted.
 pub fn text_entry(parent: &gtk::Window, spec: Entry<'_>, validate: Validator, on_submit: impl Fn(String) + 'static) {
-    let (window, content) = modal(parent, spec.title, 440);
-    let intro = gtk::Label::builder().label(spec.intro).xalign(0.0).wrap(true).build();
+    let Frame { window, body, footer } = frame(parent, spec.title, spec.subtitle.as_deref(), None, 448);
+    if !spec.intro.is_empty() {
+        body.append(&text(spec.intro, "grove-body-sm", true));
+    }
     let entry = gtk::Entry::builder().placeholder_text(spec.placeholder).text(spec.initial).activates_default(true).build();
     entry.update_property(&[gtk::accessible::Property::Label(spec.accessible)]);
-    let problem = gtk::Label::builder().xalign(0.0).wrap(true).visible(false).build();
-    let (row, cancel, submit_button) = buttons("Cancel", spec.button, false);
-    content.append(&intro);
-    content.append(&entry);
-    content.append(&problem);
-    content.append(&row);
+    let problem = problem_label();
+    problem.add_css_class("grove-body-sm");
+    let field = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    if let Some(label) = spec.field {
+        let label = gtk::Label::builder().label(label).xalign(0.0).mnemonic_widget(&entry).build();
+        label.add_css_class("grove-label");
+        field.append(&label);
+    }
+    field.append(&entry);
+    field.append(&problem);
+    body.append(&field);
+    for (note, class) in &spec.notes {
+        body.append(&text(note, class, false));
+    }
+    let (cancel, submit_button) = buttons(&footer, "Cancel", spec.button, false);
     window.set_default_widget(Some(&submit_button));
 
     let check = {
@@ -119,7 +191,7 @@ pub fn text_entry(parent: &gtk::Window, spec: Entry<'_>, validate: Validator, on
         move || {
             let text = entry.text().to_string();
             let message = validate(&text);
-            problem.set_markup(&problem_markup(message.as_deref().unwrap_or("")));
+            problem.set_label(message.as_deref().unwrap_or(""));
             problem.set_visible(message.is_some());
             submit_button.set_sensitive(!text.trim().is_empty() && message.is_none());
         }
@@ -148,11 +220,24 @@ pub fn text_entry(parent: &gtk::Window, spec: Entry<'_>, validate: Validator, on
     entry.grab_focus();
 }
 
-/// The "New worktree" window: a branch name validated while typing.
-pub fn branch_entry(parent: &gtk::Window, base_ref: &str, on_submit: impl Fn(String) + 'static) {
-    let intro = format!("Create a branch with its own checkout, from {base_ref}, in a sibling .grove-worktrees folder. Your current files stay in place.");
-    let spec =
-        Entry { title: "New worktree", intro: &intro, placeholder: "feature/my-next-idea", initial: "", button: "Create worktree", accessible: "Branch name" };
+/// The "New worktree" window: a branch name validated while typing, in `repository`, from `base`.
+pub fn branch_entry(parent: &gtk::Window, repository: &str, base: &str, on_submit: impl Fn(String) + 'static) {
+    let spec = Entry {
+        title: "New worktree",
+        subtitle: Some(format!("Repository: {repository}")),
+        field: Some("Branch name"),
+        notes: vec![
+            (
+                "Creates a new branch from the configured base reference in a sibling .grove-worktrees folder. Your current files stay in place.".into(),
+                "grove-body-sm",
+            ),
+            (format!("Base: {base}"), "grove-mono-sm"),
+        ],
+        placeholder: "feature/my-next-idea",
+        button: "Create worktree",
+        accessible: "Branch name",
+        ..Default::default()
+    };
     text_entry(parent, spec, Rc::new(branch_name_problem), on_submit);
 }
 
@@ -169,40 +254,45 @@ pub struct Removal {
 /// The "Remove worktree?" window. Cancel has focus; Ctrl+Return or the button confirms. The
 /// callback receives whether to delete the branch too (only offered for a named branch).
 pub fn remove_worktree(parent: &gtk::Window, removal: Removal, on_confirm: impl Fn(bool) + 'static) {
-    let (window, content) = modal(parent, "Remove worktree?", 460);
+    let Frame { window, body: content, footer } = frame(parent, "Remove worktree?", None, Some(("dialog-warning-symbolic", true)), 448);
     let name = std::path::Path::new(&removal.path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let heading = gtk::Label::builder().label(format!("Remove worktree “{name}” ({})?", removal.branch)).xalign(0.0).wrap(true).build();
-    heading.add_css_class("heading");
-    content.append(&heading);
+    content.append(&text(&format!("Remove worktree “{name}” ({})?", removal.branch), "grove-body", true));
     let has_branch = removal.branch != "detached HEAD";
-    let explanation = gtk::Label::builder().xalign(0.0).wrap(true).build();
-    explanation.add_css_class("dim-label");
+    let explanation = text("", "grove-body-sm", false);
     content.append(&explanation);
-    let warning = |text: String| {
-        let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true).build();
-        label.add_css_class("warning");
-        label
+    // Risks sit in a red box: removal ends sessions and can lose work. Orange means only "waiting for input".
+    let risks = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    risks.add_css_class("grove-error-box");
+    let risk = |icon: &str, label: &gtk::Label| {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let image = gtk::Image::builder().icon_name(icon).valign(gtk::Align::Start).build();
+        row.append(&image);
+        label.set_hexpand(true);
+        row.append(label);
+        risks.append(&row);
     };
     let unpushed = removal.unpushed.filter(|count| *count > 0);
-    let unpushed_label = unpushed.map(|_| warning(String::new()));
+    let unpushed_label = unpushed.map(|_| text("", "grove-body-sm", true));
     if let Some(label) = &unpushed_label {
-        content.append(label);
+        risk("go-up-symbolic", label);
     }
     if removal.running > 0 {
         let plural = if removal.running == 1 { " has" } else { "s have" };
-        content.append(&warning(format!("{} pane{plural} a running program — its session will be ended.", removal.running)));
+        risk(
+            "media-playback-start-symbolic",
+            &text(&format!("{} pane{plural} a running program — its session will be ended.", removal.running), "grove-body-sm", true),
+        );
+    }
+    if risks.first_child().is_some() {
+        content.append(&risks);
     }
     let delete = gtk::CheckButton::with_label("Also delete the branch if it is merged");
     delete.set_tooltip_text(Some("Runs git branch -d after removing the worktree. A branch with unmerged commits is always kept."));
     delete.set_visible(has_branch);
     content.append(&delete);
-    let note = gtk::Label::builder().label("Uncommitted files block removal and are never deleted.").xalign(0.0).wrap(true).build();
-    note.add_css_class("dim-label");
-    note.add_css_class("caption");
-    content.append(&note);
-    let (row, cancel, confirm) = buttons("Cancel", "Remove Worktree", true);
+    content.append(&text("Uncommitted files block removal and are never deleted.", "grove-label-sm", false));
+    let (cancel, confirm) = buttons(&footer, "Cancel", "Remove Worktree", true);
     confirm.set_tooltip_text(Some("Remove the worktree (Ctrl+Return)"));
-    content.append(&row);
 
     let describe = {
         let (explanation, delete, unpushed_label, branch) = (explanation.clone(), delete.clone(), unpushed_label.clone(), removal.branch.clone());
@@ -255,42 +345,39 @@ pub fn remove_worktree(parent: &gtk::Window, removal: Removal, on_confirm: impl 
 
 /// The review shown before importing a repository's grove.json: every command, with Setup scripts marked.
 pub fn import_review(parent: &gtk::Window, root: &str, scripts: Vec<ScriptRecord>, on_import: impl Fn(Vec<ScriptRecord>) + 'static) {
-    let (window, content) = modal(parent, "Import repository scripts?", 560);
-    let heading = gtk::Label::builder().label(root).xalign(0.0).wrap(true).build();
-    heading.add_css_class("caption");
-    let intro = gtk::Label::builder()
-        .label("Review every command. Import replaces this repository's saved scripts. Setup scripts run automatically each time Grove creates a worktree in this repository; others run only when chosen.")
-        .xalign(0.0)
-        .wrap(true)
-        .build();
-    content.append(&heading);
-    content.append(&intro);
+    let Frame { window, body: content, footer } = frame(parent, "Import repository scripts?", Some(root), Some(("document-open-symbolic", false)), 560);
+    content.append(&text(
+        "Review every command. Import replaces this repository's saved scripts. Setup scripts run automatically each time Grove creates a worktree in this repository; others run only when chosen.",
+        "grove-body-sm",
+        true,
+    ));
     let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
     for script in &scripts {
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        card.add_css_class("grove-script-card");
         let name = gtk::Label::builder().label(&script.name).xalign(0.0).build();
-        name.add_css_class("heading");
-        list.append(&name);
+        name.add_css_class("grove-title");
+        card.append(&name);
         if script.kind == "setup" {
-            let automatic = gtk::Label::builder().label("Runs automatically on new worktrees").xalign(0.0).build();
-            automatic.add_css_class("warning");
-            list.append(&automatic);
+            card.append(&text("Runs automatically on new worktrees", "grove-label-sm", false));
         }
         let command = gtk::Label::builder()
             .label(if script.command.is_empty() { "(command not configured)" } else { script.command.as_str() })
             .xalign(0.0)
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .selectable(true)
             .build();
-        command.add_css_class("monospace");
-        list.append(&command);
+        command.add_css_class("grove-mono-sm");
+        card.append(&command);
+        list.append(&card);
     }
     if scripts.is_empty() {
-        list.append(&gtk::Label::new(Some("grove.json lists no scripts. Importing removes this repository's saved scripts.")));
+        list.append(&text("grove.json lists no scripts. Importing removes this repository's saved scripts.", "grove-body-sm", true));
     }
-    let scroller = gtk::ScrolledWindow::builder().child(&list).min_content_height(240).vexpand(true).build();
+    let scroller = gtk::ScrolledWindow::builder().child(&list).min_content_height(240).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
     content.append(&scroller);
-    let (row, cancel, import) = buttons("Cancel", "Import Scripts", false);
-    content.append(&row);
+    let (cancel, import) = buttons(&footer, "Cancel", "Import Scripts", false);
     {
         let window = window.clone();
         cancel.connect_clicked(move |_| window.close());
@@ -305,16 +392,4 @@ pub fn import_review(parent: &gtk::Window, root: &str, scripts: Vec<ScriptRecord
     window.set_default_height(460);
     window.present();
     cancel.grab_focus();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn problem_text_is_light_and_escaped() {
-        let markup = problem_markup("Use <letters> only.");
-        assert!(markup.contains("#ffb4a2"));
-        assert!(markup.contains("&lt;letters&gt;"));
-    }
 }

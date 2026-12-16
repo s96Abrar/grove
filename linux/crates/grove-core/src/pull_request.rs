@@ -135,15 +135,15 @@ impl Summary {
         }
     }
 
-    /// The badge colour.
-    pub fn colour(&self) -> &'static str {
+    /// The badge tone, a CSS class of the design palette (the Mac's badge colours).
+    pub fn tone(&self) -> &'static str {
         match self.state {
-            State::Merged => "#b48ead",
-            State::Closed => "#999999",
-            State::Open if self.checks == Checks::Failing => "#f06060",
-            State::Open if self.needs_attention() => "#f0a030",
-            State::Open if self.checks == Checks::Pending || self.is_draft => "#999999",
-            State::Open => "#7bd88f",
+            State::Merged => "tone-merged",
+            State::Closed => "tone-muted",
+            State::Open if self.checks == Checks::Failing => "tone-error",
+            State::Open if self.needs_attention() => "tone-attention",
+            State::Open if self.checks == Checks::Pending || self.is_draft => "tone-muted",
+            State::Open => "tone-success",
         }
     }
 

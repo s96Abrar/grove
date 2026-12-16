@@ -1,7 +1,9 @@
 //! The command palette (Ctrl+Shift+P): every command, worktree and script,
 //! filtered by grove-core's subsequence match. Up/Down/Home/End move, Return
 //! runs, Escape clears the query or closes. Running an item activates its
-//! window action, so the palette itself changes nothing.
+//! window action, so the palette itself changes nothing. The layout follows
+//! the macOS PaletteView: a search row, "Worktrees & actions" with an icon,
+//! a path under each worktree and its shortcut, and a footer of key hints.
 use grove_core::palette::{matches, moved, Move};
 use gtk::glib;
 use gtk::prelude::*;
@@ -14,15 +16,49 @@ pub struct Item {
     pub shortcut: Option<&'static str>,
     pub action: String,
     pub target: Option<glib::Variant>,
+    pub icon: String,
+    /// A worktree's path, with ~ for the home folder.
+    pub subtitle: Option<String>,
+    /// A worktree waiting for input: a "?" chip instead of the icon.
+    pub waiting: bool,
 }
 
 impl Item {
     pub fn new(name: &str, shortcut: Option<&'static str>, action: &str) -> Item {
-        Item { name: name.to_string(), shortcut, action: action.to_string(), target: None }
+        Item { name: name.to_string(), shortcut, action: action.to_string(), target: None, icon: icon_for(action).to_string(), subtitle: None, waiting: false }
     }
 
     pub fn with_target(name: String, action: &str, target: glib::Variant) -> Item {
-        Item { name, shortcut: None, action: action.to_string(), target: Some(target) }
+        Item { name, shortcut: None, action: action.to_string(), target: Some(target), icon: icon_for(action).to_string(), subtitle: None, waiting: false }
+    }
+}
+
+/// A symbolic icon for each command (the Mac's SF Symbols, from the icon theme).
+fn icon_for(action: &str) -> &'static str {
+    match action.trim_start_matches("win.") {
+        "new-tab" => "tab-new-symbolic",
+        "new-worktree" => "list-add-symbolic",
+        "add-repository" => "folder-new-symbolic",
+        "clone-repository" => "folder-download-symbolic",
+        "run-primary-script" | "run-script" => "media-playback-start-symbolic",
+        "stop-primary-script" => "media-playback-stop-symbolic",
+        "refresh" => "view-refresh-symbolic",
+        "next-attention" => "go-next-symbolic",
+        "copy-path" | "copy-branch" => "edit-copy-symbolic",
+        "split-right" | "split-down" => "view-dual-symbolic",
+        "close-tab" => "window-close-symbolic",
+        "find" => "edit-find-symbolic",
+        "toggle-changes" => "document-edit-symbolic",
+        "toggle-files" => "folder-symbolic",
+        "open-in" | "import-scripts" => "document-open-symbolic",
+        "rename-branch" => "document-edit-symbolic",
+        "pin-worktree" => "view-pin-symbolic",
+        "archive-worktree" => "folder-symbolic",
+        "remove-worktree" => "user-trash-symbolic",
+        "settings" => "preferences-system-symbolic",
+        "shortcuts" => "input-keyboard-symbolic",
+        "select-path" => "go-jump-symbolic",
+        _ => "system-run-symbolic",
     }
 }
 
@@ -31,6 +67,7 @@ struct Palette {
     parent: gtk::ApplicationWindow,
     entry: gtk::SearchEntry,
     list: gtk::ListBox,
+    empty: gtk::Label,
     items: Vec<Item>,
     shown: RefCell<Vec<usize>>,
     selection: Cell<usize>,
@@ -42,19 +79,9 @@ impl Palette {
         let shown: Vec<usize> = (0..self.items.len()).filter(|index| matches(&query, &self.items[*index].name)).collect();
         self.list.remove_all();
         for index in &shown {
-            let item = &self.items[*index];
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            row.set_margin_start(6);
-            row.set_margin_end(6);
-            row.append(&gtk::Label::builder().label(&item.name).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build());
-            if let Some(shortcut) = item.shortcut {
-                let keys = gtk::Label::new(Some(shortcut));
-                keys.add_css_class("dim-label");
-                keys.add_css_class("monospace");
-                row.append(&keys);
-            }
-            self.list.append(&gtk::ListBoxRow::builder().child(&row).build());
+            self.list.append(&row(&self.items[*index]));
         }
+        self.empty.set_visible(shown.is_empty());
         *self.shown.borrow_mut() = shown;
         self.select(0);
     }
@@ -90,32 +117,95 @@ impl Palette {
     }
 }
 
+/// One palette row: the icon (or a "?" chip for a waiting worktree), the name with the path under
+/// it, and the shortcut in a key chip.
+fn row(item: &Item) -> gtk::ListBoxRow {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let lead: gtk::Widget = if item.waiting {
+        let chip = gtk::Label::new(Some("?"));
+        chip.add_css_class("grove-chip");
+        chip.add_css_class("attention");
+        chip.upcast()
+    } else {
+        let icon = gtk::Image::from_icon_name(&item.icon);
+        icon.add_css_class("grove-quiet");
+        icon.upcast()
+    };
+    lead.set_size_request(20, -1);
+    lead.set_valign(gtk::Align::Center);
+    content.append(&lead);
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    text.set_hexpand(true);
+    let name = gtk::Label::builder().label(&item.name).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
+    name.add_css_class("grove-label");
+    text.append(&name);
+    if let Some(subtitle) = &item.subtitle {
+        let path = gtk::Label::builder().label(subtitle).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
+        path.add_css_class("grove-mono-sm");
+        path.add_css_class("grove-quiet");
+        text.append(&path);
+    }
+    content.append(&text);
+    if let Some(shortcut) = item.shortcut {
+        let keys = crate::window::key_chip(shortcut);
+        keys.set_valign(gtk::Align::Center);
+        content.append(&keys);
+    }
+    let row = gtk::ListBoxRow::builder().child(&content).build();
+    let mut label = item.name.clone();
+    if item.waiting {
+        label.push_str(", Awaiting input");
+    }
+    row.update_property(&[gtk::accessible::Property::Label(&label)]);
+    row
+}
+
 /// Opens the palette over `parent` with `items`.
 pub fn open(parent: &gtk::ApplicationWindow, items: Vec<Item>) {
-    let window = gtk::Window::builder().transient_for(parent).modal(true).title("Command palette").default_width(560).default_height(420).build();
-    let entry = gtk::SearchEntry::builder().placeholder_text("Where do you want to go?").build();
+    let window = gtk::Window::builder().transient_for(parent).modal(true).title("Command palette").default_width(576).default_height(440).build();
+    window.add_css_class("grove-palette");
+    window.set_titlebar(Some(&gtk::Box::builder().visible(false).build()));
+    let entry = gtk::SearchEntry::builder().placeholder_text("Where do you want to go?").hexpand(true).build();
     entry.update_property(&[gtk::accessible::Property::Label("Search commands")]);
+    let search = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    search.add_css_class("grove-palette-search");
+    search.append(&entry);
+    search.append(&crate::window::key_chip("Esc"));
+    let section = gtk::Label::builder().label("WORKTREES & ACTIONS").xalign(0.0).build();
+    section.add_css_class("grove-label-sm");
+    section.add_css_class("grove-quiet");
+    section.add_css_class("grove-palette-section");
     let list = gtk::ListBox::new();
     list.set_selection_mode(gtk::SelectionMode::Single);
     list.update_property(&[gtk::accessible::Property::Label("Commands")]);
-    let scroller = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
-    let hint = gtk::Label::builder().label("↑↓ navigate · Home/End · Return run · Escape clear or close").xalign(1.0).build();
-    hint.add_css_class("dim-label");
-    hint.add_css_class("caption");
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    content.set_margin_start(12);
-    content.set_margin_end(12);
-    content.set_margin_top(12);
-    content.set_margin_bottom(12);
-    content.append(&entry);
+    let empty = gtk::Label::builder().label("No matching worktree or action.").visible(false).margin_top(24).build();
+    empty.add_css_class("grove-quiet");
+    let results = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    results.append(&list);
+    results.append(&empty);
+    let scroller = gtk::ScrolledWindow::builder().child(&results).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
+    let hints = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    hints.add_css_class("grove-palette-footer");
+    for (text, xalign, expand) in [("↑↓ Navigate · Home/End · Return Open", 0.0, true), ("Esc clear or close", 1.0, false)] {
+        let label = gtk::Label::builder().label(text).xalign(xalign).hexpand(expand).build();
+        label.add_css_class("grove-mono-sm");
+        label.add_css_class("grove-quiet");
+        hints.append(&label);
+    }
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&gtk::WindowHandle::builder().child(&search).build());
+    content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    content.append(&section);
     content.append(&scroller);
-    content.append(&hint);
+    content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    content.append(&hints);
     window.set_child(Some(&content));
     let palette = Rc::new(Palette {
         window: window.clone(),
         parent: parent.clone(),
         entry: entry.clone(),
         list: list.clone(),
+        empty,
         items,
         shown: RefCell::new(Vec::new()),
         selection: Cell::new(0),

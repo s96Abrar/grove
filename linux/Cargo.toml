@@ -11,7 +11,7 @@ publish = false
 
 [workspace.dependencies]
 # Exact pins: the versions below compiled and ran in the Linux preview check (docs/LINUX.md).
-gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_14"] }
+gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_14", "gio_v2_80"] }
 vte = { package = "vte4", version = "=0.10.0", features = ["v0_76"] }
 glib-unix = "=0.22.8"
 libc = "=0.2.191"

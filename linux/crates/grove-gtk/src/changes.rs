@@ -1,277 +1,491 @@
-//! The Changes view: `git status --short` and the diff against HEAD, per file,
-//! unified or side by side. Parsing is grove-core's `diff` (shared fixtures);
-//! this only draws it. Rebuilt only when the text or the layout changes.
+//! The Changes view (DiffView.swift): a 288 px file list grouped by change
+//! (Modified, Added, Deleted, Renamed, then Untracked) beside the diff,
+//! unified or side by side. Parsing and the row model are grove-core's
+//! (`diff`, `changes`); the diff is a `gtk::ListView` over row indices, so only
+//! the rows on screen have widgets and a diff of tens of thousands of lines
+//! opens at once.
+use grove_core::changes::{self, Row};
 use grove_core::diff::{self, DiffFile, DiffLine, LineKind};
+use gtk::gio;
+use gtk::glib;
 use gtk::prelude::*;
-use std::cell::RefCell;
+use gtk::subclass::prelude::*;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-/// Lines drawn at most; a larger diff is cut with a note (open it with git diff in a terminal).
-const MAX_LINES: usize = 20_000;
+/// A list model of `len` placeholder items: rows are drawn from their position.
+mod model {
+    use super::*;
+
+    pub mod imp {
+        use super::*;
+
+        #[derive(Default)]
+        pub struct RowModel {
+            pub len: Cell<u32>,
+        }
+
+        #[glib::object_subclass]
+        impl ObjectSubclass for RowModel {
+            const NAME: &'static str = "GroveDiffRowModel";
+            type Type = super::RowModel;
+            type Interfaces = (gio::ListModel,);
+        }
+
+        impl ObjectImpl for RowModel {}
+
+        impl ListModelImpl for RowModel {
+            fn item_type(&self) -> glib::Type {
+                glib::Object::static_type()
+            }
+            fn n_items(&self) -> u32 {
+                self.len.get()
+            }
+            fn item(&self, position: u32) -> Option<glib::Object> {
+                (position < self.len.get()).then(|| glib::Object::new::<glib::Object>())
+            }
+        }
+    }
+
+    glib::wrapper! {
+        pub struct RowModel(ObjectSubclass<imp::RowModel>) @implements gio::ListModel;
+    }
+
+    impl RowModel {
+        pub fn new() -> RowModel {
+            glib::Object::new()
+        }
+
+        /// Replaces every row, so each visible one is drawn again.
+        pub fn reset(&self, len: usize) {
+            let old = self.imp().len.replace(len as u32);
+            self.items_changed(0, old, len as u32);
+        }
+    }
+}
+
+use model::RowModel;
+
+#[derive(Default)]
+struct Data {
+    files: Vec<DiffFile>,
+    rows: Vec<Row>,
+}
 
 pub struct ChangesView {
     pub widget: gtk::Box,
-    status: gtk::Label,
+    summary: gtk::Label,
     split: gtk::ToggleButton,
-    files: gtk::Box,
-    shown: RefCell<Option<(String, String, bool)>>,
+    side: gtk::Box,
+    side_title: gtk::Label,
+    side_additions: gtk::Label,
+    side_deletions: gtk::Label,
+    side_list: gtk::ListBox,
+    /// The file index of each row of `side_list` (None: a heading or an untracked file).
+    side_files: RefCell<Vec<Option<usize>>>,
+    content: gtk::Stack,
+    empty: gtk::Label,
+    list: gtk::ListView,
+    model: RowModel,
+    data: RefCell<Data>,
+    shown: RefCell<Option<(String, String)>>,
     collapsed: RefCell<BTreeSet<String>>,
 }
 
 impl ChangesView {
     pub fn new() -> Rc<ChangesView> {
-        let status = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        status.add_css_class("monospace");
-        status.add_css_class("dim-label");
+        let summary = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        summary.add_css_class("grove-mono-sm");
+        summary.add_css_class("grove-quiet");
         let unified = gtk::ToggleButton::with_label("Unified");
         let split = gtk::ToggleButton::with_label("Split");
         split.set_group(Some(&unified));
         unified.set_active(true);
         let layout = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        layout.add_css_class("linked");
+        layout.add_css_class("grove-switcher");
+        layout.set_valign(gtk::Align::Center);
         layout.append(&unified);
         layout.append(&split);
         layout.update_property(&[gtk::accessible::Property::Label("Diff layout")]);
         let refresh = gtk::Button::with_label("Refresh");
         refresh.set_action_name(Some("win.refresh"));
-        let header = gtk::Box::builder().spacing(8).margin_start(16).margin_end(16).margin_top(8).margin_bottom(8).build();
-        header.append(&status);
+        refresh.set_valign(gtk::Align::Center);
+        let header = gtk::Box::builder().spacing(8).build();
+        header.add_css_class("grove-changes-header");
+        header.append(&summary);
         header.append(&layout);
         header.append(&refresh);
-        let files =
-            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).margin_start(16).margin_end(16).margin_top(8).margin_bottom(16).build();
-        let scroller = gtk::ScrolledWindow::builder().child(&files).vexpand(true).hexpand(true).build();
-        let widget = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        widget.append(&header);
-        widget.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        widget.append(&scroller);
-        let view = Rc::new(ChangesView { widget, status, split, files, shown: RefCell::new(None), collapsed: RefCell::new(BTreeSet::new()) });
+
+        let model = RowModel::new();
+        let factory = gtk::SignalListItemFactory::new();
+        let list = gtk::ListView::new(Some(gtk::NoSelection::new(Some(model.clone()))), Some(factory.clone()));
+        list.add_css_class("grove-diff");
+        let scroller = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
+        let empty = gtk::Label::builder().xalign(0.0).yalign(0.0).wrap(true).selectable(true).build();
+        empty.add_css_class("grove-mono");
+        empty.add_css_class("grove-changes-empty");
+        let content = gtk::Stack::new();
+        content.add_named(&scroller, Some("diff"));
+        content.add_named(&empty, Some("empty"));
+        let main = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        main.set_hexpand(true);
+        main.append(&header);
+        main.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        main.append(&content);
+
+        let side_title = gtk::Label::builder().xalign(0.0).hexpand(true).build();
+        side_title.add_css_class("grove-title");
+        let side_additions = gtk::Label::new(None);
+        side_additions.add_css_class("grove-mono-sm");
+        side_additions.add_css_class("tone-success");
+        let side_deletions = gtk::Label::new(None);
+        side_deletions.add_css_class("grove-mono-sm");
+        side_deletions.add_css_class("tone-error");
+        let side_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        side_header.add_css_class("grove-changes-side-header");
+        side_header.append(&side_title);
+        side_header.append(&side_additions);
+        side_header.append(&side_deletions);
+        let side_list = gtk::ListBox::new();
+        side_list.set_selection_mode(gtk::SelectionMode::Single);
+        side_list.update_property(&[gtk::accessible::Property::Label("Changed files")]);
+        let side_scroller = gtk::ScrolledWindow::builder().child(&side_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
+        let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        side.add_css_class("grove-changes-list");
+        side.set_size_request(288, -1);
+        side.set_hexpand(false);
+        side.append(&side_header);
+        side.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        side.append(&side_scroller);
+        let divider = gtk::Separator::new(gtk::Orientation::Vertical);
+        side.bind_property("visible", &divider, "visible").sync_create().build();
+
+        let widget = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        widget.append(&side);
+        widget.append(&divider);
+        widget.append(&main);
+        let view = Rc::new(ChangesView {
+            widget,
+            summary,
+            split,
+            side,
+            side_title,
+            side_additions,
+            side_deletions,
+            side_list,
+            side_files: RefCell::new(Vec::new()),
+            content,
+            empty,
+            list,
+            model,
+            data: RefCell::new(Data::default()),
+            shown: RefCell::new(None),
+            collapsed: RefCell::new(BTreeSet::new()),
+        });
+        factory.connect_setup(|_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
+            item.set_activatable(false);
+            item.set_child(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
+        });
+        let weak = Rc::downgrade(&view);
+        factory.connect_bind(move |_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
+            if let (Some(view), Some(cell)) = (weak.upgrade(), item.child().and_downcast::<gtk::Box>()) {
+                view.draw_row(&cell, item.position() as usize);
+            }
+        });
         let weak = Rc::downgrade(&view);
         view.split.connect_toggled(move |_| {
             if let Some(view) = weak.upgrade() {
-                let shown = view.shown.borrow().clone();
-                if let Some((status, diff, _)) = shown {
-                    view.show(&status, &diff);
-                }
+                view.rebuild_rows();
+            }
+        });
+        let weak = Rc::downgrade(&view);
+        view.side_list.connect_row_activated(move |_, row| {
+            let Some(view) = weak.upgrade() else { return };
+            let file = view.side_files.borrow().get(row.index() as usize).copied().flatten();
+            if let Some(file) = file {
+                view.reveal(file);
             }
         });
         view
     }
 
-    /// Draws `status` and `diff` unless they are what is already shown.
+    /// Shows `status` and `diff` unless they are what is already shown.
     pub fn show(self: &Rc<Self>, status: &str, diff: &str) {
-        let split = self.split.is_active();
-        let key = (status.to_string(), diff.to_string(), split);
+        let key = (status.to_string(), diff.to_string());
         if self.shown.borrow().as_ref() == Some(&key) {
             return;
         }
         *self.shown.borrow_mut() = Some(key);
-        self.status.set_label(if status.trim().is_empty() { "Working tree is clean." } else { status.trim_end() });
-        while let Some(child) = self.files.first_child() {
-            self.files.remove(&child);
-        }
         let files = diff::parse(diff);
+        let untracked = changes::untracked(status);
+        self.summary.set_label(&changes::summary(status));
+        self.fill_side(&files, &untracked);
         if files.is_empty() {
-            let text =
-                if diff.trim().is_empty() { "No tracked changes. Untracked files appear above; add them with Git to include them in the diff." } else { diff };
-            let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true).selectable(true).build();
-            label.add_css_class("monospace");
-            self.files.append(&label);
-            return;
+            self.empty.set_label(if diff.trim().is_empty() {
+                "No tracked changes. Untracked files are listed on the left; add them with Git to include them in the diff."
+            } else {
+                diff
+            });
+            self.content.set_visible_child_name("empty");
+        } else {
+            self.content.set_visible_child_name("diff");
         }
-        let mut budget = MAX_LINES;
-        for file in &files {
-            if budget == 0 {
-                let rest = gtk::Label::builder().label("The diff is too long to show in full. Run git diff in a terminal to see the rest.").xalign(0.0).build();
-                rest.add_css_class("dim-label");
-                self.files.append(&rest);
-                break;
+        self.data.borrow_mut().files = files;
+        self.rebuild_rows();
+    }
+
+    fn rebuild_rows(&self) {
+        let len = {
+            let mut data = self.data.borrow_mut();
+            data.rows = changes::rows(&data.files, self.split.is_active(), &self.collapsed.borrow());
+            data.rows.len()
+        };
+        self.model.reset(len);
+    }
+
+    fn fill_side(&self, files: &[DiffFile], untracked: &[String]) {
+        self.side.set_visible(!files.is_empty() || !untracked.is_empty());
+        self.side_list.remove_all();
+        let mut side_files = Vec::new();
+        self.side_title.set_label(&format!("{} changed file{}", files.len(), if files.len() == 1 { "" } else { "s" }));
+        self.side_additions.set_label(&format!("+{}", files.iter().map(|file| file.additions).sum::<usize>()));
+        self.side_deletions.set_label(&format!("−{}", files.iter().map(|file| file.deletions).sum::<usize>()));
+        let heading = |title: &str, count: usize, tone: &str| {
+            let title = gtk::Label::new(Some(&title.to_uppercase()));
+            title.add_css_class("grove-label-sm");
+            title.add_css_class(tone);
+            let count = gtk::Label::new(Some(&count.to_string()));
+            count.add_css_class("grove-mono-sm");
+            count.add_css_class("grove-quiet");
+            let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            content.append(&title);
+            content.append(&count);
+            let row = gtk::ListBoxRow::builder().child(&content).activatable(false).selectable(false).build();
+            row.add_css_class("grove-group");
+            row
+        };
+        for (group, members) in changes::groups(files) {
+            self.side_list.append(&heading(group.title(), members.len(), group.tone()));
+            side_files.push(None);
+            for index in members {
+                let file = &files[index];
+                let path = gtk::Label::builder().label(&file.path).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
+                path.add_css_class("grove-mono-sm");
+                let counts = gtk::Label::new(Some(&format!("+{} −{}", file.additions, file.deletions)));
+                counts.add_css_class("grove-mono-sm");
+                counts.add_css_class("grove-quiet");
+                let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                content.append(&path);
+                content.append(&counts);
+                let row = gtk::ListBoxRow::builder().child(&content).tooltip_text(&file.path).build();
+                row.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "File {}, {} additions, {} deletions",
+                    file.path, file.additions, file.deletions
+                ))]);
+                self.side_list.append(&row);
+                side_files.push(Some(index));
             }
-            self.files.append(&self.file_section(file, split, &mut budget));
+        }
+        if !untracked.is_empty() {
+            self.side_list.append(&heading("Untracked", untracked.len(), "tone-muted"));
+            side_files.push(None);
+            for path in untracked {
+                let label = gtk::Label::builder().label(path).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::Middle).tooltip_text(path).build();
+                label.add_css_class("grove-mono-sm");
+                label.add_css_class("grove-quiet");
+                let row = gtk::ListBoxRow::builder().child(&label).activatable(false).selectable(false).build();
+                row.update_property(&[gtk::accessible::Property::Label(&format!("Untracked file {path}"))]);
+                self.side_list.append(&row);
+                side_files.push(None);
+            }
+        }
+        *self.side_files.borrow_mut() = side_files;
+    }
+
+    /// Expands a file and scrolls its header to the top (a click in the file list).
+    fn reveal(&self, file: usize) {
+        let path = self.data.borrow().files.get(file).map(|f| f.path.clone());
+        if let Some(path) = path {
+            if self.collapsed.borrow_mut().remove(&path) {
+                self.rebuild_rows();
+            }
+        }
+        let position = self.data.borrow().rows.iter().position(|row| *row == Row::File(file));
+        if let Some(position) = position {
+            self.list.scroll_to(position as u32, gtk::ListScrollFlags::NONE, None);
         }
     }
 
-    fn file_section(self: &Rc<Self>, file: &DiffFile, split: bool, budget: &mut usize) -> gtk::Expander {
-        let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        for (flag, show, class) in [
-            ("NEW", file.new_file, "success"),
-            ("DELETED", file.deleted_file, "error"),
-            ("RENAMED", file.renamed, "warning"),
-            ("BINARY", file.binary, "dim-label"),
+    fn toggle(&self, file: usize) {
+        let path = self.data.borrow().files.get(file).map(|f| f.path.clone());
+        let Some(path) = path else { return };
+        {
+            let mut collapsed = self.collapsed.borrow_mut();
+            if !collapsed.remove(&path) {
+                collapsed.insert(path);
+            }
+        }
+        self.rebuild_rows();
+        let position = self.data.borrow().rows.iter().position(|row| *row == Row::File(file));
+        if let Some(position) = position {
+            self.list.scroll_to(position as u32, gtk::ListScrollFlags::FOCUS, None);
+        }
+    }
+
+    /// Fills a recycled row box with the widgets of row `position`.
+    fn draw_row(self: &Rc<Self>, cell: &gtk::Box, position: usize) {
+        while let Some(child) = cell.first_child() {
+            cell.remove(&child);
+        }
+        let data = self.data.borrow();
+        let Some(row) = data.rows.get(position).copied() else { return };
+        let last = data.rows.get(position + 1).is_none_or(|next| matches!(next, Row::File(_)));
+        let mut classes = vec!["grove-diff-row"];
+        if last {
+            classes.push("last");
+        }
+        let file = &data.files[row.file()];
+        match row {
+            Row::File(index) => {
+                classes.push("file");
+                if self.collapsed.borrow().contains(&file.path) {
+                    classes.push("collapsed");
+                }
+                cell.append(&self.file_header(file, index));
+            }
+            Row::Note(_) => cell.append(&quiet_text(&changes::note(file), "grove-diff-note")),
+            Row::Hunk(_, hunk) => cell.append(&quiet_text(&file.hunks[hunk].header, "grove-diff-bar")),
+            Row::Line(_, hunk, line) => cell.append(&unified_line(&file.hunks[hunk].lines[line])),
+            Row::Split(_, hunk, left, right) => {
+                let lines = &file.hunks[hunk].lines;
+                let left = left.map(|index| &lines[index]);
+                match left {
+                    Some(line) if matches!(line.kind, LineKind::HunkHeader | LineKind::Meta) => cell.append(&quiet_text(&line.text, "grove-diff-meta")),
+                    _ => {
+                        let columns = gtk::Box::builder().homogeneous(true).hexpand(true).build();
+                        columns.append(&split_cell(left, true));
+                        columns.append(&split_cell(right.map(|index| &lines[index]), false));
+                        cell.append(&columns);
+                    }
+                }
+            }
+        }
+        cell.set_css_classes(&classes);
+    }
+
+    fn file_header(self: &Rc<Self>, file: &DiffFile, index: usize) -> gtk::Button {
+        let collapsed = self.collapsed.borrow().contains(&file.path);
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let chevron = gtk::Image::from_icon_name(if collapsed { "pan-end-symbolic" } else { "pan-down-symbolic" });
+        chevron.add_css_class("grove-quiet");
+        content.append(&chevron);
+        for (flag, show, tone) in [
+            ("NEW", file.new_file, "tone-success"),
+            ("DELETED", file.deleted_file, "tone-error"),
+            ("RENAMED", file.renamed, "tone-muted"),
+            ("BINARY", file.binary, "tone-muted"),
         ] {
             if show {
                 let label = gtk::Label::new(Some(flag));
-                label.add_css_class("caption-heading");
-                label.add_css_class(class);
-                title.append(&label);
+                label.add_css_class("grove-flag");
+                label.add_css_class(tone);
+                content.append(&label);
             }
         }
-        let name = gtk::Label::builder().label(file.title()).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
-        name.add_css_class("monospace");
-        title.append(&name);
-        let counts = gtk::Label::new(None);
-        counts.set_markup(&format!("<span foreground=\"#7bd88f\">+{}</span> <span foreground=\"#f06060\">−{}</span>", file.additions, file.deletions));
-        title.append(&counts);
-        let expander = gtk::Expander::builder().label_widget(&title).expanded(!self.collapsed.borrow().contains(&file.path)).build();
-        expander.update_property(&[gtk::accessible::Property::Label(&format!(
-            "File {}, {} additions, {} deletions",
-            file.title(),
-            file.additions,
-            file.deletions
-        ))]);
+        let title = gtk::Label::builder().label(file.title()).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
+        title.add_css_class("grove-mono");
+        content.append(&title);
+        for (text, tone) in [(format!("+{}", file.additions), "tone-success"), (format!("−{}", file.deletions), "tone-error")] {
+            let label = gtk::Label::new(Some(&text));
+            label.add_css_class("grove-mono-sm");
+            label.add_css_class(tone);
+            content.append(&label);
+        }
+        let button = gtk::Button::builder().child(&content).has_frame(false).hexpand(true).build();
+        button.add_css_class("grove-diff-file");
+        button.set_tooltip_text(Some(if collapsed { "Show changes" } else { "Hide changes" }));
+        button.update_property(&[gtk::accessible::Property::Label(&changes::file_label(file, collapsed))]);
         let weak = Rc::downgrade(self);
-        let path = file.path.clone();
-        expander.connect_expanded_notify(move |expander| {
+        button.connect_clicked(move |_| {
             if let Some(view) = weak.upgrade() {
-                if expander.is_expanded() {
-                    view.collapsed.borrow_mut().remove(&path);
-                } else {
-                    view.collapsed.borrow_mut().insert(path.clone());
-                }
+                // Rebuilding the rows inside the click would drop this button mid-signal.
+                glib::idle_add_local_once(move || view.toggle(index));
             }
         });
-        let body: gtk::Widget = if file.binary {
-            dim("Binary file not shown.").upcast()
-        } else if file.hunks.is_empty() {
-            dim(&if file.metadata.is_empty() { "No text changes.".to_string() } else { file.metadata.join("\n") }).upcast()
-        } else if split {
-            split_body(file, budget)
-        } else {
-            unified_body(file, budget)
-        };
-        let frame = gtk::Frame::builder().child(&body).margin_top(4).build();
-        expander.set_child(Some(&frame));
-        expander
+        button
     }
 }
 
-fn dim(text: &str) -> gtk::Label {
-    let label = gtk::Label::builder().label(text).xalign(0.0).margin_start(8).margin_top(6).margin_bottom(6).build();
-    label.add_css_class("dim-label");
-    label.add_css_class("monospace");
+fn quiet_text(text: &str, class: &str) -> gtk::Label {
+    let label = gtk::Label::builder().label(text).xalign(0.0).hexpand(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build();
+    label.add_css_class("grove-mono-sm");
+    label.add_css_class(class);
     label
 }
 
-fn text_view() -> (gtk::TextView, gtk::TextBuffer) {
-    let buffer = gtk::TextBuffer::new(None);
-    let table = buffer.tag_table();
-    for (name, background, foreground) in [
-        ("addition", Some("rgba(123,216,143,0.28)"), Some("#9be8a8")),
-        ("deletion", Some("rgba(240,96,96,0.28)"), Some("#ff9c9c")),
-        ("hunk", Some("rgba(90,169,230,0.12)"), Some("#5aa9e6")),
-        ("meta", None, Some("#999999")),
-        ("empty", Some("rgba(128,128,128,0.06)"), None),
-        ("number", None, Some("#888888")),
-    ] {
-        let tag = gtk::TextTag::new(Some(name));
-        if let Some(background) = background {
-            tag.set_paragraph_background(Some(background));
-        }
-        if let Some(foreground) = foreground {
-            tag.set_foreground(Some(foreground));
-        }
-        table.add(&tag);
-    }
-    let view = gtk::TextView::builder().buffer(&buffer).editable(false).cursor_visible(false).monospace(true).wrap_mode(gtk::WrapMode::None).build();
-    (view, buffer)
-}
-
-fn kind_tag(kind: LineKind) -> Option<&'static str> {
+fn kind_class(kind: LineKind) -> &'static str {
     match kind {
-        LineKind::Addition => Some("addition"),
-        LineKind::Deletion => Some("deletion"),
-        LineKind::HunkHeader => Some("hunk"),
-        LineKind::Meta => Some("meta"),
-        LineKind::Context => None,
+        LineKind::Addition => "addition",
+        LineKind::Deletion => "deletion",
+        LineKind::HunkHeader => "hunk",
+        LineKind::Meta => "meta",
+        LineKind::Context => "context",
     }
 }
 
-fn prefix(kind: LineKind) -> &'static str {
-    match kind {
-        LineKind::Addition => "+ ",
-        LineKind::Deletion => "- ",
-        LineKind::Context => "  ",
-        LineKind::HunkHeader | LineKind::Meta => "",
-    }
+fn number(value: Option<usize>) -> gtk::Label {
+    let label = gtk::Label::builder().label(value.map(|n| n.to_string()).unwrap_or_default()).xalign(1.0).width_chars(5).yalign(0.0).build();
+    label.add_css_class("grove-diff-number");
+    label
 }
 
-fn number(value: Option<usize>) -> String {
-    value.map(|n| n.to_string()).unwrap_or_default()
+fn line_text(text: String) -> gtk::Label {
+    let label = gtk::Label::builder().label(text).xalign(0.0).yalign(0.0).hexpand(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build();
+    label.add_css_class("grove-diff-line");
+    label
 }
 
-fn append(buffer: &gtk::TextBuffer, numbers: &str, text: &str, tag: Option<&str>) {
-    let mut end = buffer.end_iter();
-    buffer.insert_with_tags_by_name(&mut end, numbers, &["number"]);
-    let mut end = buffer.end_iter();
-    match tag {
-        Some(tag) => buffer.insert_with_tags_by_name(&mut end, &format!("{text}\n"), &[tag]),
-        None => buffer.insert(&mut end, &format!("{text}\n")),
-    }
+fn unified_line(line: &DiffLine) -> gtk::Box {
+    let cell = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    cell.set_hexpand(true);
+    cell.add_css_class("grove-diff-cell");
+    cell.add_css_class(kind_class(line.kind));
+    cell.append(&number(line.old_number));
+    cell.append(&number(line.new_number));
+    let text = line_text(format!("{}{}", changes::prefix(line.kind), line.text));
+    text.update_property(&[gtk::accessible::Property::Label(&changes::line_label(line))]);
+    cell.append(&text);
+    cell
 }
 
-fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder().child(child).vscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).hexpand(true).build()
-}
-
-fn unified_body(file: &DiffFile, budget: &mut usize) -> gtk::Widget {
-    let (view, buffer) = text_view();
-    for hunk in &file.hunks {
-        append(&buffer, "", &hunk.header, Some("hunk"));
-        for line in &hunk.lines {
-            if *budget == 0 {
-                break;
-            }
-            *budget -= 1;
-            append(
-                &buffer,
-                &format!("{:>5} {:>5}  ", number(line.old_number), number(line.new_number)),
-                &format!("{}{}", prefix(line.kind), line.text),
-                kind_tag(line.kind),
-            );
-        }
-    }
-    trim_last_newline(&buffer);
-    scroll(&view).upcast()
-}
-
-fn split_cell(buffer: &gtk::TextBuffer, line: Option<&DiffLine>, old_side: bool) {
+fn split_cell(line: Option<&DiffLine>, old_side: bool) -> gtk::Box {
+    let cell = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    cell.add_css_class("grove-diff-cell");
+    cell.add_css_class(if old_side { "old" } else { "new" });
     match line {
-        None => append(buffer, "      ", "", Some("empty")),
+        None => {
+            cell.add_css_class("empty");
+            cell.append(&number(None));
+            cell.update_property(&[gtk::accessible::Property::Label("Empty")]);
+        }
         Some(line) => {
-            let value = if old_side { line.old_number } else { line.new_number };
-            append(buffer, &format!("{:>5} ", number(value)), &format!("{}{}", prefix(line.kind), line.text), kind_tag(line.kind));
+            cell.add_css_class(kind_class(line.kind));
+            cell.append(&number(if old_side { line.old_number } else { line.new_number }));
+            let prefix = match line.kind {
+                LineKind::Addition | LineKind::Deletion => changes::prefix(line.kind),
+                _ if line.text.is_empty() => "",
+                _ => "  ",
+            };
+            let text = line_text(format!("{prefix}{}", line.text));
+            text.update_property(&[gtk::accessible::Property::Label(&match line.kind {
+                LineKind::Addition | LineKind::Deletion => changes::line_label(line),
+                _ => line.text.clone(),
+            })]);
+            cell.append(&text);
         }
     }
-}
-
-fn split_body(file: &DiffFile, budget: &mut usize) -> gtk::Widget {
-    let (left, left_buffer) = text_view();
-    let (right, right_buffer) = text_view();
-    for hunk in &file.hunks {
-        append(&left_buffer, "", &hunk.header, Some("hunk"));
-        append(&right_buffer, "", &hunk.header, Some("hunk"));
-        for row in diff::split_rows(&hunk.lines) {
-            if *budget == 0 {
-                break;
-            }
-            *budget -= 1;
-            split_cell(&left_buffer, row.left.as_ref(), true);
-            split_cell(&right_buffer, row.right.as_ref(), false);
-        }
-    }
-    trim_last_newline(&left_buffer);
-    trim_last_newline(&right_buffer);
-    let columns = gtk::Box::builder().homogeneous(true).spacing(1).build();
-    columns.append(&scroll(&left));
-    columns.append(&scroll(&right));
-    columns.upcast()
-}
-
-fn trim_last_newline(buffer: &gtk::TextBuffer) {
-    let mut end = buffer.end_iter();
-    let mut before = end;
-    if before.backward_char() && before.char() == '\n' {
-        buffer.delete(&mut before, &mut end);
-    }
+    cell
 }

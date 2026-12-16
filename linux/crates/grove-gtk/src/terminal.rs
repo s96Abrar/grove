@@ -34,6 +34,8 @@ pub struct Look {
     pub font: String,
     pub scale: f64,
     pub light: bool,
+    /// The Efficient profile keeps the cursor steady; programs still choose its shape.
+    pub steady_cursor: bool,
 }
 
 pub struct Pane {
@@ -46,10 +48,46 @@ pub struct Pane {
     title: gtk::Label,
     state_label: gtk::Label,
     hint: gtk::Label,
+    banner: gtk::Box,
+    banner_title: gtk::Label,
+    banner_detail: gtk::Label,
     state: RefCell<TerminalState>,
     pid: Cell<i32>,
     /// tmux session name when this pane is persistent.
     pub session: Option<String>,
+}
+
+/// The inline error banner (TerminalPane.failureBanner): an icon, the failure, what it means, and the
+/// next steps. Restart script only for a script pane.
+fn failure_banner(script: bool) -> (gtk::Box, gtk::Label, gtk::Label) {
+    let icon = gtk::Image::builder().icon_name("dialog-error-symbolic").pixel_size(20).valign(gtk::Align::Start).build();
+    icon.add_css_class("grove-banner-icon");
+    let title = gtk::Label::builder().xalign(0.0).wrap(true).build();
+    title.add_css_class("grove-title");
+    let detail = gtk::Label::builder().xalign(0.0).wrap(true).build();
+    detail.add_css_class("grove-body-sm");
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    if script {
+        let restart = gtk::Button::with_label("Restart script");
+        restart.add_css_class("suggested-action");
+        restart.set_action_name(Some("win.restart-script"));
+        restart.set_tooltip_text(Some("Run the saved command again"));
+        actions.append(&restart);
+    }
+    let new_tab = gtk::Button::with_label("New terminal tab");
+    new_tab.set_action_name(Some("win.new-tab"));
+    new_tab.set_tooltip_text(Some("Open a new terminal tab in this worktree (Ctrl+Shift+T)"));
+    actions.append(&new_tab);
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    text.set_hexpand(true);
+    text.append(&title);
+    text.append(&detail);
+    text.append(&actions);
+    let banner = gtk::Box::builder().spacing(12).visible(false).accessible_role(gtk::AccessibleRole::Alert).build();
+    banner.add_css_class("grove-banner-error");
+    banner.append(&icon);
+    banner.append(&text);
+    (banner, title, detail)
 }
 
 /// PCRE2 flags for terminal search: UTF, caseless, multiline.
@@ -70,9 +108,10 @@ impl Pane {
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         header.add_css_class("grove-pane-header");
         header.set_visible(false);
-        let title = gtk::Label::builder().label(&record.title).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        let state_label = gtk::Label::builder().xalign(1.0).build();
-        state_label.add_css_class("dim-label");
+        let title = gtk::Label::builder().label(&record.title).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        title.add_css_class("grove-pane-title");
+        let state_label = gtk::Label::builder().xalign(1.0).hexpand(true).build();
+        state_label.add_css_class("grove-pane-state");
         let interrupt = gtk::Button::with_label("Ctrl+C");
         interrupt.set_has_frame(false);
         interrupt.set_tooltip_text(Some("Send an interrupt (Ctrl+C) to this terminal"));
@@ -87,11 +126,13 @@ impl Pane {
         header.append(&interrupt);
         header.append(&close);
 
-        let hint = gtk::Label::builder().visible(false).xalign(0.0).wrap(true).margin_start(8).margin_end(8).margin_top(4).margin_bottom(4).build();
-        hint.add_css_class("dim-label");
+        let hint = gtk::Label::builder().visible(false).xalign(0.0).wrap(true).build();
+        hint.add_css_class("grove-hint");
+        let (banner, banner_title, banner_detail) = failure_banner(record.command.is_some());
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
         page.add_css_class("grove-pane");
         page.append(&header);
+        page.append(&banner);
         page.append(&hint);
         page.append(&scroller);
 
@@ -108,6 +149,9 @@ impl Pane {
             title,
             state_label,
             hint,
+            banner,
+            banner_title,
+            banner_detail,
             state: RefCell::new(TerminalState::Starting),
             pid: Cell::new(0),
             session,
@@ -143,6 +187,7 @@ impl Pane {
             };
             pane.hint.set_label(&format!("Session ended ({detail}). Close this tab with Ctrl+Shift+W or open a new one with Ctrl+Shift+T."));
             pane.hint.set_visible(true);
+            // A failure shows the banner instead (update_state_label).
             *pane.state.borrow_mut() = state;
             pane.update_state_label();
             changed();
@@ -201,8 +246,32 @@ impl Pane {
         self.state.borrow().clone()
     }
 
+    /// The split header's state text and colour, and the inline error banner of a failed pane.
     fn update_state_label(&self) {
-        self.state_label.set_label(&self.state.borrow().as_mac_state());
+        let state = self.state.borrow().as_mac_state();
+        self.state_label.set_label(&state);
+        let status = grove_core::status::parse(&state);
+        crate::window::replace_classes(&self.state_label, &[status.css_class()], "status-");
+        crate::window::set_class(&self.page, "grove-pane-failed", status == grove_core::status::WorktreeStatus::Failed);
+        match grove_core::status::failure_title(&state) {
+            Some(title) => {
+                let detail = match state.strip_prefix("Launch failed: ") {
+                    Some(message) => grove_core::workspace::explain(message),
+                    None => "The terminal process exited. Its output stays below.".to_string(),
+                };
+                let announce = !self.banner.is_visible() || self.banner_title.label() != title;
+                self.banner_title.set_label(&title);
+                self.banner_detail.set_label(&detail);
+                self.banner.update_property(&[gtk::accessible::Property::Label(&title)]);
+                self.banner.set_visible(true);
+                // The plain hint repeats what the banner says.
+                self.hint.set_visible(false);
+                if announce {
+                    self.banner.announce(&title, gtk::AccessibleAnnouncementPriority::High);
+                }
+            }
+            None => self.banner.set_visible(false),
+        }
     }
 
     /// Shows the per-pane header (title, state, Ctrl+C, close) only when the tab is split.
@@ -225,11 +294,11 @@ impl Pane {
     pub fn apply_look(&self, look: &Look) {
         self.terminal.set_font(Some(&gtk::pango::FontDescription::from_string(&look.font)));
         self.terminal.set_font_scale(look.scale);
-        let (background, foreground) = if look.light {
-            (gtk::gdk::RGBA::new(0.98, 0.98, 0.97, 1.0), gtk::gdk::RGBA::new(0.12, 0.13, 0.12, 1.0))
-        } else {
-            (gtk::gdk::RGBA::new(0.055, 0.065, 0.06, 1.0), gtk::gdk::RGBA::new(0.85, 0.87, 0.85, 1.0))
-        };
+        self.terminal.set_cursor_blink_mode(if look.steady_cursor { vte::CursorBlinkMode::Off } else { vte::CursorBlinkMode::System });
+        // The main surface of the palette; text a step softer than the chrome in the dark theme.
+        let parse = |hex: &str| gtk::gdk::RGBA::parse(hex).unwrap_or(gtk::gdk::RGBA::BLACK);
+        let background = parse(crate::style::token("grove_surface", look.light));
+        let foreground = if look.light { parse(crate::style::token("grove_on_surface", true)) } else { gtk::gdk::RGBA::new(0.85, 0.87, 0.85, 1.0) };
         self.terminal.set_colors(Some(&foreground), Some(&background), &[]);
     }
 

@@ -25,6 +25,32 @@ impl WorktreeStatus {
         }
     }
 
+    /// The sidebar mark (the Mac uses SF Symbols in the same colours).
+    pub fn symbol(self) -> &'static str {
+        match self {
+            WorktreeStatus::AwaitingInput => "?",
+            WorktreeStatus::Failed => "!",
+            WorktreeStatus::Completed => "✓",
+            WorktreeStatus::Running => "▶",
+            WorktreeStatus::Idle => "•",
+            WorktreeStatus::Ended => "◦",
+            WorktreeStatus::Starting => "◌",
+        }
+    }
+
+    /// The CSS class that colours this status: orange only for waiting for input, red for failures.
+    pub fn css_class(self) -> &'static str {
+        match self {
+            WorktreeStatus::AwaitingInput => "status-awaiting",
+            WorktreeStatus::Failed => "status-failed",
+            WorktreeStatus::Completed => "status-completed",
+            WorktreeStatus::Running => "status-running",
+            WorktreeStatus::Idle => "status-idle",
+            WorktreeStatus::Ended => "status-ended",
+            WorktreeStatus::Starting => "status-starting",
+        }
+    }
+
     /// The accessibility label used by the Mac app (also in the sidebar tooltip).
     pub fn label(self) -> &'static str {
         match self {
@@ -37,6 +63,20 @@ impl WorktreeStatus {
             WorktreeStatus::Starting => "Starting",
         }
     }
+}
+
+/// The headline of a pane's inline error banner (WorktreeStatus.failureTitle); None unless `state` failed.
+pub fn failure_title(state: &str) -> Option<String> {
+    if parse(state) != WorktreeStatus::Failed {
+        return None;
+    }
+    if state.starts_with("Launch failed") {
+        return Some("Terminal failed to start".into());
+    }
+    if state == "Exited signal" {
+        return Some("Session ended by a signal".into());
+    }
+    Some(format!("Session ended with exit code {}", state.strip_prefix("Exited ").unwrap_or(state)))
 }
 
 /// Maps every Mac `Session.state` string to a status (WorktreeStatus.parse).
