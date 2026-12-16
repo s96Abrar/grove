@@ -24,13 +24,22 @@ enum ChangeGroup: Int, CaseIterable {
     }
 }
 
+extension DiffFile {
+    /// Large files start collapsed: lazy rows have estimated heights, so a
+    /// long expanded file throws off scrolling to the files after it.
+    var large: Bool { additions + deletions > 1_000 }
+}
+
 struct ChangesDiffView: View {
     let statusText: String
     let diffText: String
     let onRefresh: () -> Void
     @State private var split = false
-    @State private var collapsed: Set<String> = []
+    /// Files whose collapsed state differs from their default (`DiffFile.large`).
+    @State private var toggled: Set<String> = []
     @State private var selectedFile: String?
+    /// Bumped on each file-list click so re-clicking the selected file scrolls again.
+    @State private var scrollRequest = 0
     /// Memoized parse: body evaluations (poll ticks, pane updates) must not
     /// re-parse the full diff text on the main thread; only a changed
     /// diffText triggers a re-parse. A heap cache avoids mutating @State
@@ -64,50 +73,60 @@ struct ChangesDiffView: View {
     var body: some View {
         let files = files
         let untracked = untracked
-        ScrollViewReader { proxy in
-            HStack(spacing: 0) {
-                if !files.isEmpty || !untracked.isEmpty {
-                    fileList(files, untracked: untracked, proxy: proxy)
-                    GroveDivider(vertical: true)
-                }
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        Text(statusText.isEmpty ? "Working tree is clean." : summary)
-                            .font(.groveMonoSm)
-                            .foregroundStyle(GroveColor.onSurfaceVariant)
-                            .lineLimit(1)
-                        Spacer()
-                        Picker("Diff layout", selection: $split) {
-                            Text("Unified").tag(false)
-                            Text("Split").tag(true)
-                        }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
-                            .accessibilityLabel("Diff layout")
-                        Button("Refresh", action: onRefresh)
-                    }.padding(.horizontal, 16).padding(.vertical, 8)
-                    GroveDivider()
-                    if files.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(diffText.isEmpty ? "No tracked changes. Untracked files are listed on the left; add them with Git to include them in the diff." : diffText)
-                                .font(.groveMonoMd)
-                                .textSelection(.enabled)
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                    } else {
+        HStack(spacing: 0) {
+            if !files.isEmpty || !untracked.isEmpty {
+                fileList(files, untracked: untracked)
+                GroveDivider(vertical: true)
+            }
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Text(statusText.isEmpty ? "Working tree is clean." : summary)
+                        .font(.groveMonoSm)
+                        .foregroundStyle(GroveColor.onSurfaceVariant)
+                        .lineLimit(1)
+                    Spacer()
+                    Picker("Diff layout", selection: $split) {
+                        Text("Unified").tag(false)
+                        Text("Split").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
+                        .accessibilityLabel("Diff layout")
+                    Button("Refresh", action: onRefresh)
+                }.padding(.horizontal, 16).padding(.vertical, 8)
+                GroveDivider()
+                if files.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(diffText.isEmpty ? "No tracked changes. Untracked files are listed on the left; add them with Git to include them in the diff." : diffText)
+                            .font(.groveMonoMd)
+                            .textSelection(.enabled)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                } else {
+                    // Reader wraps only the diff pane: wrapping the file list too made scrollTo miss.
+                    ScrollViewReader { proxy in
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 16) {
                                 ForEach(files) { file in
                                     DiffFileView(file: file, split: split,
-                                                 collapsed: Binding(get: { collapsed.contains(file.id) },
-                                                                    set: { if $0 { collapsed.insert(file.id) } else { collapsed.remove(file.id) } }))
+                                                 collapsed: Binding(get: { toggled.contains(file.id) != file.large },
+                                                                    set: { if $0 != file.large { toggled.insert(file.id) } else { toggled.remove(file.id) } }))
                                     .id(file.id)
                                 }
                             }.padding(16)
+                        }
+                        .task(id: scrollRequest) {
+                            guard scrollRequest > 0, let selectedFile else { return }
+                            // shortcut: lazy rows above the target have estimated heights, so a jump
+                            // can land short; repeating refines it but is not exact after long scrolls.
+                            for _ in 0..<6 {
+                                proxy.scrollTo(selectedFile, anchor: .top)
+                                try? await Task.sleep(for: .milliseconds(40))
+                            }
                         }
                     }
                 }
             }
         }.frame(maxHeight: .infinity, alignment: .top)
     }
-    private func fileList(_ files: [DiffFile], untracked: [String], proxy: ScrollViewProxy) -> some View {
+    private func fileList(_ files: [DiffFile], untracked: [String]) -> some View {
         VStack(spacing: 0) {
             HStack {
                 Text("\(files.count) changed files").font(.groveTitleSm)
@@ -127,8 +146,9 @@ struct ChangesDiffView: View {
                             ForEach(section.files) { file in
                                 Button {
                                     selectedFile = file.id
-                                    collapsed.remove(file.id)
-                                    proxy.scrollTo(file.id, anchor: .top)
+                                    // Expand on jump, but leave large files as they are.
+                                    if !file.large { toggled.remove(file.id) }
+                                    scrollRequest += 1
                                 } label: {
                                     HStack(spacing: 8) {
                                         Text(file.path).font(.groveMonoSm).lineLimit(1).truncationMode(.middle)
@@ -180,6 +200,7 @@ struct DiffFileView: View {
                     if file.newFile { Text("NEW").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.success) }
                     if file.deletedFile { Text("DELETED").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.error) }
                     if file.renamed { Text("RENAMED").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.onSurfaceVariant) }
+                    if file.large { Text("LARGE").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.attention) }
                     if file.binary { Text("BINARY").font(.system(size: 8, weight: .bold)).foregroundStyle(GroveColor.onSurfaceVariant) }
                     Text(title)
                         .font(.groveMonoMd)
