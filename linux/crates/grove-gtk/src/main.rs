@@ -4,9 +4,11 @@ mod app;
 mod changes;
 mod dialogs;
 mod files;
+mod fit;
 mod instance;
 mod palette;
 mod settings_window;
+mod style;
 mod terminal;
 mod window;
 
@@ -191,8 +193,8 @@ fn install_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) {
         ("find-previous", Box::new(|a| a.find_again(true))),
         ("find-closed", Box::new(|a| a.find_closed())),
         ("palette", Box::new(|a| a.palette())),
-        ("settings", Box::new(|a| settings_window::open(a, 0))),
-        ("manage-scripts", Box::new(|a| settings_window::open(a, 1))),
+        ("settings", Box::new(|a| settings_window::open(a, settings_window::GENERAL))),
+        ("manage-scripts", Box::new(|a| settings_window::open(a, settings_window::SCRIPTS))),
         ("import-scripts", Box::new(|a| a.import_scripts())),
         ("run-primary-script", Box::new(|a| a.run_primary_script())),
         ("stop-primary-script", Box::new(|a| a.stop_primary_script())),
@@ -317,6 +319,31 @@ fn install_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) {
         window.add_action(&action);
     }
 
+    // The Terminal | Changes switch: shows or hides the Changes view through toggle-changes, so its state stays right.
+    let show_changes = gio::SimpleAction::new("show-changes", Some(glib::VariantTy::BOOLEAN));
+    let target = window.clone();
+    show_changes.connect_activate(move |_, value| {
+        let wanted = value.and_then(|value| value.get::<bool>()).unwrap_or(false);
+        if let Some(toggle) = target.lookup_action("toggle-changes") {
+            if toggle.state().and_then(|state| state.get::<bool>()) != Some(wanted) {
+                toggle.activate(None);
+            }
+        }
+    });
+    window.add_action(&show_changes);
+
+    // The performance profile (the header's pill): Auto, High Performance or Efficient, saved in settings.json.
+    let profile = app.settings.borrow().performance_profile.clone();
+    let performance = gio::SimpleAction::new_stateful("performance-profile", Some(glib::VariantTy::STRING), &profile.to_variant());
+    let weak = Rc::downgrade(app);
+    performance.connect_change_state(move |action, value| {
+        let (Some(app), Some(id)) = (weak.upgrade(), value.and_then(|value| value.get::<String>())) else { return };
+        let id = grove_core::performance::Profile::from_id(&id).id().to_string();
+        action.set_state(&id.to_variant());
+        app.update_settings(|settings| settings.performance_profile = id);
+    });
+    window.add_action(&performance);
+
     for (action, accels) in ACCELS {
         app.application.set_accels_for_action(action, accels);
     }
@@ -414,6 +441,7 @@ fn main() -> glib::ExitCode {
             install_actions(&app, &window.window);
             window.window.present();
             *app.window.borrow_mut() = Some(window);
+            app.watch_power_saver();
             app.refresh();
             app.tick();
             let weak = Rc::downgrade(&app);

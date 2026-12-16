@@ -6,7 +6,7 @@ use grove_core::attention::{badge, newly_waiting};
 use grove_core::git::branch_name_problem;
 use grove_core::state::Store;
 use grove_core::state::{decode, encode, DecodeError, Id, PaneRecord, TabRecord};
-use grove_core::status::{parse, rollup, PaneSample, TerminalState, WorktreeStatus};
+use grove_core::status::{failure_title, parse, rollup, PaneSample, TerminalState, WorktreeStatus};
 use grove_core::tmux::Backend;
 use grove_core::tmux::{environment, wrapper};
 use grove_core::workspace::Workspace;
@@ -142,6 +142,7 @@ fn status_parse_and_rank_match_the_swift_states() {
         let state = case["state"].as_str().expect("state");
         assert_eq!(parse(state), status_named(case["status"].as_str().expect("status")), "{state}");
         assert_eq!(parse(state).sort_rank() as u64, case["rank"].as_u64().expect("rank"), "{state}");
+        assert_eq!(failure_title(state).as_deref(), case["failureTitle"].as_str(), "failure title {state}");
     }
     // Typed states map back to the Mac strings they stand for.
     for state in ["Starting", "Shell", "Ended", "Program active", "Awaiting input", "Exited 0", "Exited 1", "Exited signal", "Launch failed: x"] {

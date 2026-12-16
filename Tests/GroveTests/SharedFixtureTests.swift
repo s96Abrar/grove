@@ -44,6 +44,7 @@ final class SharedFixtureTests: XCTestCase {
             let expected = Self.status(named: item["status"] as? String ?? "")
             XCTAssertEqual(WorktreeStatus.parse(state), expected, "parse \(state)")
             XCTAssertEqual(WorktreeStatus.parse(state).sortRank, item["rank"] as? Int, "rank \(state)")
+            XCTAssertEqual(WorktreeStatus.failureTitle(state), item["failureTitle"] as? String, "failure title \(state)")
         }
     }
 

@@ -9,6 +9,7 @@ use grove_core::deeplink;
 use grove_core::git::{self, Worktree};
 use grove_core::open_target::{self, Target};
 use grove_core::paths;
+use grove_core::performance::{self, Profile, Tier};
 use grove_core::process::{self, Cancel};
 use grove_core::rows::scan_window;
 use grove_core::scripts;
@@ -31,9 +32,6 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use vte::prelude::*;
 
-/// Background work runs every this many ticks (5 s): diff stats and the Changes text.
-const SLOW_TICKS: u64 = 5;
-
 pub struct App {
     pub application: gtk::Application,
     pub workspace: RefCell<Workspace>,
@@ -52,6 +50,10 @@ pub struct App {
     refresh_pending: Cell<bool>,
     showing_error: Cell<bool>,
     ticking: Cell<bool>,
+    /// Listings are numbered when they start; one older than the last applied is dropped, so a
+    /// slow listing cannot undo a worktree that was just created, selected or removed.
+    listings_started: Cell<u64>,
+    listing_applied: Cell<u64>,
     slow_running: Cell<bool>,
     polling_pull_requests: Cell<bool>,
     ticks: Cell<u64>,
@@ -65,6 +67,10 @@ pub struct App {
     sent_notifications: RefCell<Vec<String>>,
     /// The result of the last terminal search, for the verification snapshot.
     last_find: Cell<Option<bool>>,
+    /// The system's power saver mode (Auto's trigger), and the tier last applied.
+    power_saver: Cell<bool>,
+    applied_tier: Cell<Option<Tier>>,
+    power_monitor: RefCell<Option<gio::PowerProfileMonitor>>,
 }
 
 impl App {
@@ -83,6 +89,7 @@ impl App {
         workspace.base_ref = settings.base_ref.clone();
         workspace.fetch_before_create = settings.fetch_before_create;
         workspace.triage_sort = settings.triage_sort;
+        workspace.show_archived = settings.show_archived;
         let app = Rc::new(App {
             application: application.clone(),
             workspace: RefCell::new(workspace),
@@ -98,6 +105,8 @@ impl App {
             refresh_pending: Cell::new(false),
             showing_error: Cell::new(false),
             ticking: Cell::new(false),
+            listings_started: Cell::new(0),
+            listing_applied: Cell::new(0),
             slow_running: Cell::new(false),
             polling_pull_requests: Cell::new(false),
             ticks: Cell::new(0),
@@ -109,6 +118,9 @@ impl App {
             css: gtk::CssProvider::new(),
             sent_notifications: RefCell::new(Vec::new()),
             last_find: Cell::new(None),
+            power_saver: Cell::new(false),
+            applied_tier: Cell::new(None),
+            power_monitor: RefCell::new(None),
         });
         app.update_persistence_notice();
         app
@@ -147,7 +159,7 @@ impl App {
 
     fn look(&self) -> Look {
         let settings = self.settings.borrow();
-        Look { font: settings.font_description(), scale: settings.font_scale, light: self.light_theme() }
+        Look { font: settings.font_description(), scale: settings.font_scale, light: self.light_theme(), steady_cursor: !self.tier().animations() }
     }
 
     fn light_theme(&self) -> bool {
@@ -169,11 +181,58 @@ impl App {
                 _ => settings.reset_property("gtk-application-prefer-dark-theme"),
             }
         }
-        self.css.load_from_string(
-            ".grove-pane-focused { box-shadow: inset 0 0 0 2px #aee082; }\n.grove-pane-header { padding: 2px 8px; font-size: smaller; }\n.grove-pane-header button { min-height: 0; padding: 0 6px; }\n",
-        );
+        self.css.load_from_string(&crate::style::css(self.light_theme()));
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::style_context_add_provider_for_display(&display, &self.css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        }
+    }
+
+    /// Auto's active triggers (the system's power saver mode).
+    pub fn performance_triggers(&self) -> Vec<&'static str> {
+        if self.power_saver.get() {
+            vec![performance::POWER_SAVER]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The tier in effect: the saved profile, and for Auto the power saver mode.
+    pub fn tier(&self) -> Tier {
+        Profile::from_id(&self.settings.borrow().performance_profile).tier(&self.performance_triggers())
+    }
+
+    /// Follows the system's power saver mode for Auto (GLib's power profile monitor).
+    pub fn watch_power_saver(self: &Rc<Self>) {
+        let monitor = gio::PowerProfileMonitor::get_default();
+        self.power_saver.set(monitor.is_power_saver_enabled());
+        let weak = Rc::downgrade(self);
+        monitor.connect_notify_local(Some("power-saver-enabled"), move |monitor, _| {
+            if let Some(app) = weak.upgrade() {
+                app.power_saver.set(monitor.is_power_saver_enabled());
+                app.apply_tier();
+                app.changed();
+            }
+        });
+        *self.power_monitor.borrow_mut() = Some(monitor);
+        self.apply_tier();
+    }
+
+    /// Applies the tier's effects when it changes: steady cursors and no GTK animations when Efficient.
+    pub fn apply_tier(&self) {
+        let tier = self.tier();
+        if self.applied_tier.replace(Some(tier)) == Some(tier) {
+            return;
+        }
+        if let Some(settings) = gtk::Settings::default() {
+            if tier.animations() {
+                settings.reset_property("gtk-enable-animations");
+            } else {
+                settings.set_gtk_enable_animations(false);
+            }
+        }
+        let look = self.look();
+        for pane in self.panes.borrow().values() {
+            pane.apply_look(&look);
         }
     }
 
@@ -251,8 +310,19 @@ impl App {
         self.focus_terminal_soon();
     }
 
-    /// Applies a listing. Panes of worktrees that vanished are stopped: their tmux sessions end and their terminals are dropped.
-    fn apply_listing_and_prune(self: &Rc<Self>, listing: grove_core::workspace::Listing) {
+    /// Numbers a listing that is about to start, for `apply_listing_and_prune`.
+    fn start_listing(&self) -> u64 {
+        let number = self.listings_started.get() + 1;
+        self.listings_started.set(number);
+        number
+    }
+
+    /// Applies a listing unless a newer one was applied already. Panes of worktrees that vanished are stopped: their tmux sessions end and their terminals are dropped.
+    fn apply_listing_and_prune(self: &Rc<Self>, number: u64, listing: grove_core::workspace::Listing) {
+        if number < self.listing_applied.get() {
+            return;
+        }
+        self.listing_applied.set(number);
         let dropped = self.workspace.borrow_mut().apply_listing(listing);
         if dropped.is_empty() {
             return;
@@ -266,8 +336,9 @@ impl App {
 
     async fn list_and_apply(self: &Rc<Self>) {
         let roots = self.workspace.borrow().roots().to_vec();
+        let number = self.start_listing();
         let listing = gio::spawn_blocking(move || Workspace::list_roots(&roots)).await.unwrap_or_default();
-        self.apply_listing_and_prune(listing);
+        self.apply_listing_and_prune(number, listing);
     }
 
     /// Lists every repository again and refreshes the Changes view.
@@ -353,8 +424,10 @@ impl App {
         self.changed();
     }
 
+    /// Shows or hides archived worktrees, and remembers it in settings.json (Settings → General).
     pub fn set_show_archived(self: &Rc<Self>, show: bool) {
         self.workspace.borrow_mut().show_archived = show;
+        self.update_settings(|settings| settings.show_archived = show);
         self.changed();
     }
 
@@ -470,11 +543,11 @@ impl App {
         let weak = Rc::downgrade(self);
         let spec = dialogs::Entry {
             title: "Rename terminal tab",
-            intro: "A name for this tab.",
             placeholder: "Tab name",
             initial: &current,
             button: "Save",
             accessible: "Tab name",
+            ..Default::default()
         };
         dialogs::text_entry(
             &self.gtk_window(),
@@ -508,8 +581,12 @@ impl App {
             return;
         }
         let weak = Rc::downgrade(self);
-        let base = self.settings.borrow().base_ref.clone();
-        dialogs::branch_entry(&self.gtk_window(), &base, move |branch| {
+        let (repository, base) = {
+            let workspace = self.workspace.borrow();
+            let repository = workspace.selected_root().map(|root| grove_core::window_state::display_name(&root)).unwrap_or_default();
+            (repository, workspace.base_label(&self.settings.borrow().base_ref))
+        };
+        dialogs::branch_entry(&self.gtk_window(), &repository, &base, move |branch| {
             if let Some(app) = weak.upgrade() {
                 app.create_worktree(branch);
             }
@@ -675,11 +752,12 @@ impl App {
         let weak = Rc::downgrade(self);
         let spec = dialogs::Entry {
             title: "Rename branch",
-            intro: "A new name for this worktree's branch.",
+            subtitle: Some(format!("Worktree: {}", grove_core::window_state::display_name(&path))),
             placeholder: "branch-name",
             initial: &tree.branch,
             button: "Rename",
             accessible: "Branch name",
+            ..Default::default()
         };
         dialogs::text_entry(&self.gtk_window(), spec, Rc::new(git::branch_name_problem), move |branch| {
             let Some(app) = weak.upgrade() else { return };
@@ -727,6 +805,7 @@ impl App {
             initial: "",
             button: "Choose Destination…",
             accessible: "Git repository URL",
+            ..Default::default()
         };
         dialogs::text_entry(&self.gtk_window(), spec, Rc::new(git::clone_url_problem), move |url| {
             let Some(app) = weak.upgrade() else { return };
@@ -935,7 +1014,9 @@ impl App {
     // MARK: Changes and files
 
     pub fn set_changes_visible(self: &Rc<Self>, visible: bool) {
-        self.changes_visible.set(visible);
+        if self.changes_visible.replace(visible) == visible {
+            return;
+        }
         if let Some(window) = self.main_window() {
             window.show_changes(visible);
         }
@@ -983,12 +1064,13 @@ impl App {
             return;
         }
         let paths = self.workspace.borrow().visible_paths();
+        let line_counts = self.tier().line_counts();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = app)]
             self,
             async move {
                 let stats = gio::spawn_blocking(move || {
-                    paths.iter().filter_map(|path| git::diff_summary(path, true).map(|summary| (path.clone(), summary))).collect::<BTreeMap<_, _>>()
+                    paths.iter().filter_map(|path| git::diff_summary(path, line_counts).map(|summary| (path.clone(), summary))).collect::<BTreeMap<_, _>>()
                 })
                 .await
                 .unwrap_or_default();
@@ -1114,6 +1196,10 @@ impl App {
         if before.appearance != after.appearance {
             self.apply_theme();
         }
+        if before.performance_profile != after.performance_profile {
+            self.apply_tier();
+            self.refresh_diff_stats();
+        }
         let look = self.look();
         for pane in self.panes.borrow().values() {
             pane.apply_look(&look);
@@ -1123,6 +1209,7 @@ impl App {
             workspace.base_ref = after.base_ref.clone();
             workspace.fetch_before_create = after.fetch_before_create;
             workspace.triage_sort = after.triage_sort;
+            workspace.show_archived = after.show_archived;
             if !after.pull_requests_enabled() {
                 workspace.forget_pull_requests();
             }
@@ -1183,14 +1270,22 @@ impl App {
         ];
         {
             let workspace = self.workspace.borrow();
+            let home = glib::home_dir().to_string_lossy().into_owned();
             for root in workspace.roots() {
                 let name = Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.clone());
                 for tree in workspace.trees.get(root).into_iter().flatten() {
-                    items.push(palette::Item::with_target(format!("Go to {name} / {}", tree.branch), "win.select-path", tree.path.to_variant()));
+                    let mut item = palette::Item::with_target(format!("Go to {name} / {}", tree.branch), "win.select-path", tree.path.to_variant());
+                    item.subtitle = Some(grove_core::window_state::abbreviate_home(&tree.path, &home));
+                    item.waiting = workspace.stable_status(&tree.path) == grove_core::status::WorktreeStatus::AwaitingInput;
+                    items.push(item);
                 }
             }
             for script in workspace.available_scripts() {
-                items.push(palette::Item::with_target(format!("Run script: {}", script.name), "win.run-script", script.id.upper().to_variant()));
+                let mut item = palette::Item::with_target(format!("Run script: {}", script.name), "win.run-script", script.id.upper().to_variant());
+                if let Some((_, _, icon)) = grove_core::scripts::ICONS.iter().find(|(symbol, _, _)| *symbol == script.icon) {
+                    item.icon = icon.to_string();
+                }
+                items.push(item);
             }
         }
         palette::open(&window.window, items);
@@ -1344,6 +1439,10 @@ impl App {
         let extras = Extras {
             notifications: self.settings.borrow().notifications_enabled(),
             open_title: self.open_title(),
+            changes_visible: self.changes_visible.get(),
+            tier: Some(self.tier()),
+            triggers: self.performance_triggers().into_iter().map(String::from).collect(),
+            home: glib::home_dir().to_string_lossy().into_owned(),
             links: self
                 .workspace
                 .borrow()
@@ -1477,7 +1576,7 @@ impl App {
         let count = self.ticks.get() + 1;
         self.ticks.set(count);
         let active = self.main_window().is_some_and(|w| w.window.is_active()) || self.verification.is_some();
-        if active && count.is_multiple_of(SLOW_TICKS) {
+        if active && count.is_multiple_of(self.tier().slow_ticks()) {
             self.refresh_diff_stats();
             self.refresh_changes();
         }
@@ -1488,6 +1587,7 @@ impl App {
             return;
         }
         let roots = self.workspace.borrow().roots().to_vec();
+        let number = if active { self.start_listing() } else { 0 };
         let sessions: Vec<(Id, String)> = self.panes.borrow().values().filter_map(|p| p.session.clone().map(|s| (p.id, s))).collect();
         let tmux_path = match &self.available.backend {
             Backend::Tmux(path) if self.settings.borrow().detect_awaiting_input => Some(path.clone()),
@@ -1511,7 +1611,7 @@ impl App {
                 };
                 *app.captured.borrow_mut() = captured;
                 if let Some(listing) = listing {
-                    app.apply_listing_and_prune(listing);
+                    app.apply_listing_and_prune(number, listing);
                 }
                 let sample = app.sample();
                 app.workspace.borrow_mut().record_status_snapshot(&sample);

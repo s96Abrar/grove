@@ -81,6 +81,10 @@ Select **Changes** to see short Git status and a combined tracked diff against H
 
 For GitHub, first install/authenticate `gh` yourself, enable the GitHub setting, then choose **Refresh GitHub pull request** in the palette. The result is raw PR JSON for the selected worktree, including state, mergeability and check rollup. Reopen the palette to inspect the returned result if it closed while the request ran. To see pull requests in the sidebar, also turn on **Show pull request status in the sidebar**. While Grove is active it runs `gh pr view` for each visible worktree's branch about every five minutes (a few worktrees per poll) and shows a badge such as **#42**: red ✕ when checks fail, orange ! for merge conflicts or requested changes, a clock while checks run, green ✓ when checks pass, purple when merged. Hover or VoiceOver reads the full status, and the worktree's context menu offers **Open Pull Request**. Results stay in memory; when `gh` is offline or signed out, the last known badge stays. There is no GitLab support or PR mutation/merge control.
 
+## On Linux
+
+Grove for Linux ([docs/LINUX.md](LINUX.md)) has the same layout: the breadcrumb header with **Terminal | Changes**, **Files**, the **N need attention** pill, the palette chip and the **Efficient / High Perf** pill; status dots on tabs; the Changes view with its grouped file list and **Untracked**; the shared dialog shape; and the inline error banner in a failed pane. Shortcuts use Ctrl+Shift where the Mac uses Command: Ctrl+Shift+P opens the command palette, Ctrl+Shift+N creates a worktree, Ctrl+Shift+O adds a repository and Ctrl+Shift+A jumps to the next worktree needing attention. **Show archived worktrees** is in Settings → General and is remembered. Settings → Performance (or the header pill) chooses Auto, High Performance or Efficient; on Linux, Auto switches to Efficient while the system's power saver mode is on.
+
 ## CLI and deeplinks
 
 Use the local Python CLI; the packaged bundle also includes a copy under `Contents/Resources/grove`:
