@@ -518,6 +518,28 @@ struct ContentView: View {
             // A closed window's pane must stop counting as visible.
             model.setChangesViewVisible(false, id: changesViewID)
         }
+        .task {
+            // Verification only (scripts/perf.py): `show-changes` or `hide-changes` lines in
+            // <GROVE_VERIFY_PATH>/grove-control switch the Changes view, as its header button does.
+            // Once it shows a diff, grove-changes-ready gets the diff's size in bytes.
+            guard let path = ProcessInfo.processInfo.environment["GROVE_VERIFY_PATH"] else { return }
+            let control = URL(fileURLWithPath: path + "/grove-control")
+            var awaitingDiff = false
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                if let text = try? String(contentsOf: control, encoding: .utf8) {
+                    try? FileManager.default.removeItem(at: control)
+                    for line in text.split(whereSeparator: \.isNewline) {
+                        if line == "show-changes" { reviewing = true; awaitingDiff = true }
+                        else if line == "hide-changes" { reviewing = false; awaitingDiff = false }
+                    }
+                }
+                if awaitingDiff, reviewing, !model.diff.isEmpty {
+                    awaitingDiff = false
+                    try? String(model.diff.utf8.count).write(toFile: path + "/grove-changes-ready", atomically: true, encoding: .utf8)
+                }
+            }
+        }
     }
     private func create() {
         guard !branch.isEmpty, Git.branchNameProblem(branch) == nil, !model.busy else { return }
