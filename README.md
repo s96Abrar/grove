@@ -68,6 +68,7 @@ make perf            # or: python3 scripts/perf.py --runs 10 --json perf.json
 | Memory (RSS) at idle | Resident memory a few seconds after launch, one terminal open. |
 | CPU at idle | Average CPU over a quiet sampling window. |
 | App bundle / executable size | Size on disk. |
+| Changes view on a large diff | In separate launches, the test workspace is a Git repository with a 100,000-line staged file (a 6.6 MB diff, `--diff-lines` changes it, `0` skips it). From opening the Changes view: until it has the diff text, until CPU stays under 5% for 3 s, and the highest memory (RSS) meanwhile. |
 
 Every CI run on `main` and on pull requests measures the freshly built app on a GitHub-hosted Apple Silicon runner and shows the table in the run summary ([Quality checks](https://github.com/s96Abrar/grove/actions/workflows/ci.yml)). Hosted runners are shared virtual machines, so treat those numbers as a regression signal rather than a benchmark of a real Mac.
 
