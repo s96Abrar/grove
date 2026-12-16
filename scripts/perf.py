@@ -109,6 +109,9 @@ def wait_idle(pid, started, timeout, interval=0.5, quiet=3.0, threshold=5.0):
 def one_run(app, tmux, settle, sample, timeout, diff_lines=0):
     workspace = pathlib.Path(tempfile.mkdtemp(prefix='grove-perf-'))
     if diff_lines:
+        # Git reports the worktree by its real path (/private/var/... for /var/...), so the
+        # test tab must be saved under that path or the app opens a plain tab instead.
+        workspace = workspace.resolve()
         make_large_diff(workspace, diff_lines)
     env = {k: v for k, v in os.environ.items() if k not in ('STY', 'TMUX', 'TMUX_PANE', 'TMUX_TMPDIR')}
     env['GROVE_VERIFY_PATH'] = str(workspace)
