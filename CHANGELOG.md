@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-16
 
 - Performance: `scripts/perf.py` (and so every CI run summary) also opens the Changes view on a 100,000-line diff and reports the time until it has the diff, the time until the app is idle again, and peak memory, so a return of the large-diff stall in #36 shows up. In test mode only, the app reads `show-changes` and `hide-changes` from `<GROVE_VERIFY_PATH>/grove-control`.
 - Changes view: clicking a file in the list now scrolls the diff to it (it only highlighted the file before). Files with more than 1,000 changed lines start collapsed and are marked **LARGE**, so jumping to files after them lands in the right place; click the header to show one. Linux uses the same default. On macOS a 100,000-line diff still opens in about 1 to 2 s.

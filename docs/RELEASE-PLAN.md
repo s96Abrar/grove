@@ -2,61 +2,71 @@
 
 This is the plan for what ships next and how. The release *process* (gates, scripts, workflows) is in [RELEASING.md](RELEASING.md). Readiness findings are in [lifecycle status](lifecycle/status.md).
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-16.
 
 ## Where things stand
 
 | Item | State |
 |---|---|
-| Version in `release.json` | `0.4.0`, build `5` (release prep merged; not yet tagged) |
-| Tags / GitHub releases | **v0.3.0** tagged and published on 2026-11-26 ([release](https://github.com/s96Abrar/grove/releases/tag/v0.3.0)). |
-| `CHANGELOG.md` | `0.4.0 — 2026-12-04` and `0.3.0 — 2026-11-27` sections. |
-| CI on `main` | Quality checks (macOS build, tests, packaging, GUI relaunch), Linux (x86_64 and arm64: tests, the app under Xvfb and Wayland, packages, shared Swift fixtures) plus security checks (OSV vulnerability scan, gitleaks, Dependabot). |
+| Version in `release.json` | `0.5.0`, build `6` (release prep; tagged once merged) |
+| Tags / GitHub releases | **v0.4.0** published on 2026-12-05 ([release](https://github.com/s96Abrar/grove/releases/tag/v0.4.0)), the first with Linux packages. **v0.3.0** published on 2026-11-26. |
+| `CHANGELOG.md` | `0.5.0 — 2026-12-16`, `0.4.0 — 2026-12-04` and `0.3.0 — 2026-11-27` sections. |
+| CI on `main` | Quality checks (macOS build, tests, packaging, GUI relaunch, `perf.py` including the 100,000-line Changes case), Linux (x86_64 and arm64: tests, the 34-step app check under Xvfb, Wayland, packages, shared Swift fixtures) plus security checks (OSV vulnerability scan, gitleaks, Dependabot). |
 | Readiness | Lifecycle gate: **no Blockers, no open Should-fix items.** Two owner decisions remain (S-2, P-4); neither blocks a release. |
 | Distribution | macOS: ad-hoc-signed and not notarized, by accepted policy ([AGENTS.md](../AGENTS.md)). Linux: unsigned tarball and `.deb` with checksums, attached to the same release. |
 
-## Next release: v0.4.0 (prepared, waiting for the tag)
+## Next release: v0.5.0
 
-Release prep is merged: `release.json` is `0.4.0`, build `5`; `linux/Cargo.toml` is `0.4.0`; the AppStream metadata has a `0.4.0` release; the changelog has a `0.4.0 — 2026-12-04` section. It is the first release with Linux packages.
+`release.json` is `0.5.0`, build `6`; `linux/Cargo.toml` is `0.5.0`; the AppStream metadata has a `0.5.0` release; the changelog has a `0.5.0 — 2026-12-16` section.
 
 Scope, all on `main`:
 
-1. Setup scripts that run when a worktree is created.
-2. Optional branch deletion when removing a worktree.
-3. Git status markers in the file browser.
-4. Cancellable fetch-before-create.
-5. Command palette: the selection stays in view, plus Home/End.
-6. Agent "awaiting input" detection, now also for a prompt at the top of a fresh tab.
-7. Notifications for item 6.
-8. Opt-in PR status badge in the sidebar.
-9. Grove for Linux: the macOS workflows in a GTK 4 app, with a tarball and `.deb` for x86_64 and arm64 ([LINUX.md](LINUX.md)).
+1. The macOS redesign: shared Dark and Light palette and type scale, 256 pt sidebar with a repository count, header with breadcrumb, Terminal | Changes switch, palette chip and Efficient / High Perf pill (#35).
+2. The same redesign on Linux, plus its first-launch screen, dialogs, inline error banner with Restart script, Settings sections and command palette (#37).
+3. Changes view: grouped file list with Untracked, a change count, lazily built diff lines (large diffs open in about a second instead of about 30 s), a jump from the file list to the file, and files over 1,000 changed lines collapsed by default with a LARGE badge (#35, #37, #38; issue #36).
+4. Show archived worktrees moved to Settings → General and is remembered.
+5. Linux: worktree listings apply in the order they started, so a new worktree keeps its selection and first tabs (#37).
+6. `scripts/perf.py` measures the Changes view on a 100,000-line diff on every CI run (#39).
 
-### v0.4.0 release criteria
+### v0.5.0 release criteria
 
-The v0.3.0 criteria below, plus:
+The v0.3.0 and v0.4.0 criteria below, plus:
 
-- [ ] The Linux workflow is green on `main` (both architectures and `swift-shared-checks`).
-- [ ] Manual macOS smoke test of the new features: a Setup script on a new worktree, removal with branch deletion, cancelling a fetch, a `(y/n)` prompt at the top of a fresh tab, a notification from a background worktree, a PR badge with GitHub integration on.
-- [ ] Manual Linux smoke test of the CI package artifact (`grove-linux-ubuntu-24.04`) on a desktop session: install the `.deb`, add a repository, create and remove a worktree, quit and relaunch with sessions restored, a notification, and a `grove://open` link from a browser (must ask first).
+- [ ] Quality checks, Linux and Security checks green on the release-prep merge on `main`.
+- [ ] Manual macOS smoke test of the redesign on a real display: Dark and Light, the 1000 pt minimum width, the Changes view on a large diff, VoiceOver on the new header.
+- [ ] Manual Linux smoke test of the redesign on a desktop session (Wayland and X11): Dark and Light, the 1000 px minimum width, the Changes view on a large diff.
 
-### v0.4.0 known limitations (for the release notes)
+### v0.5.0 known limitations (for the release notes)
+
+The v0.4.0 list below, plus:
+
+- The Linux redesign has been checked under Xvfb and headless Wayland in CI and by hand on Xvfb, not yet on a desktop session with a screen reader or HiDPI.
+- On macOS, after you expand a large file yourself, a jump from the file list to a file after it can land short (marked `shortcut:` in `DiffView.swift`). Linux scrolls the header to the top.
+- The 1,000-line threshold for collapsing large files is defined separately in Swift and Rust; there is no shared fixture for it yet.
+
+### v0.5.0 steps
+
+Steps 3–7 of v0.3.0 below, with `v0.5.0`:
+
+```sh
+git tag -a v0.5.0 -m "Grove 0.5.0"
+git push origin v0.5.0
+```
+
+`release.yml` then publishes the macOS ZIP, `SHA256SUMS` and `release-manifest.json`, and afterwards the `linux-release` job attaches `grove-0.5.0-linux-x86_64.tar.gz`, `grove-0.5.0-linux-aarch64.tar.gz`, `grove_0.5.0_amd64.deb`, `grove_0.5.0_arm64.deb`, `SHA256SUMS-linux-*` and `linux-manifest-*.json`. To verify them: `sha256sum -c SHA256SUMS-linux-x86_64`, check that the manifest says `"signed": false` and `"kind": "tagged"`, and install the `.deb` once. Add the distribution notes (ad-hoc-signed and not notarized on macOS, unsigned on Linux) and the known limitations to the generated release notes.
+
+Tags and releases are immutable. A mistake is fixed with a new patch release (`v0.5.1`), never by moving a tag.
+
+## v0.4.0 (tagged 2026-12-04, published 2026-12-05)
+
+Scope: Setup scripts on new worktrees, optional branch deletion on removal, Git status markers in the file browser, cancellable fetch-before-create, palette Home/End, waiting-for-input detection and notifications, an opt-in PR badge, and Grove for Linux (GTK 4, tarball and `.deb` for x86_64 and arm64).
+
+### v0.4.0 known limitations
 
 The v0.3.0 list below, plus:
 
 - Linux packages are not signed; verify them with `SHA256SUMS-linux-<arch>`. They need GTK 4.14 and VTE 0.76 or newer (Ubuntu 24.04, Debian 13, Fedora 40 and newer).
 - On Linux, a program's OSC 7501 "blocked" report is not read (VTE 0.76 has no hook); only on-screen prompts are detected. There is no dock badge; the window title counts waiting worktrees.
-- The Linux app has been checked under Xvfb and headless Wayland in CI, not yet on a desktop session with a screen reader or HiDPI.
-
-### v0.4.0 steps
-
-Steps 3–7 of v0.3.0 below, with `v0.4.0`:
-
-```sh
-git tag -a v0.4.0 -m "Grove 0.4.0"
-git push origin v0.4.0
-```
-
-`release.yml` then publishes the macOS ZIP, `SHA256SUMS` and `release-manifest.json`, and afterwards the `linux-release` job attaches `grove-0.4.0-linux-x86_64.tar.gz`, `grove-0.4.0-linux-aarch64.tar.gz`, `grove_0.4.0_amd64.deb`, `grove_0.4.0_arm64.deb`, `SHA256SUMS-linux-*` and `linux-manifest-*.json`. To verify them: `sha256sum -c SHA256SUMS-linux-x86_64`, check that the manifest says `"signed": false` and `"kind": "tagged"`, and install the `.deb` once.
 
 ## v0.3.0 (first public release, published 2026-11-26)
 
@@ -137,11 +147,12 @@ Tags and releases are immutable. A mistake is fixed with a new patch release (`v
 
 ## Candidates for the following release
 
-Not committed; pick from these after v0.4.0 ships.
+Not committed; pick from these after v0.5.0 ships.
 
 - **Owner decisions:**
   - S-2: whether background `git status` may run programs a repository configures.
   - P-4: whether workspace data stays in system backups.
+- A shared fixture for the large-file threshold (1,000 changed lines), and the macOS jump past an expanded large file.
 - Stream `git worktree add` output into a tab (cancellable fetch and Setup scripts shipped in v0.4).
 - Agent presence through hooks (OSC 3008), beyond today's on-screen prompt matching.
 - Feature-parity gaps from the [feature matrix](FEATURE-PARITY.md): branch grouping in the sidebar, archived-worktree expiry, custom shortcuts, terminal theme sync.
