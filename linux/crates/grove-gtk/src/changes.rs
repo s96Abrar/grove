@@ -379,6 +379,29 @@ impl ChangesView {
         Some(cell.parent().unwrap_or_else(|| cell.upcast()))
     }
 
+    /// Verification only: activates `path`'s row in the file list, as a click does.
+    pub fn activate_file(&self, path: &str) -> bool {
+        let index = {
+            let files = &self.data.borrow().files;
+            self.side_files.borrow().iter().position(|file| file.is_some_and(|file| files.get(file).is_some_and(|file| file.path == path)))
+        };
+        index.and_then(|index| self.side_list.row_at_index(index as i32)).is_some_and(|row| row.activate())
+    }
+
+    /// Verification only: the row at the top of the diff: its file's path, whether
+    /// it is the file's header, and how far its top sits above the view's (px).
+    pub fn top_row(&self) -> Option<(String, bool, f64)> {
+        let (offset, position) = self.cells.borrow().iter().find_map(|(weak, position)| {
+            let cell = weak.upgrade().filter(|cell| cell.is_mapped())?;
+            let row = cell.parent().unwrap_or_else(|| cell.upcast());
+            let top = f64::from(row.compute_point(&self.list, &gtk::graphene::Point::zero())?.y());
+            (top <= 0.5 && top + f64::from(row.height()) > 0.5).then_some((-top, *position))
+        })?;
+        let data = self.data.borrow();
+        let row = data.rows.get(position)?;
+        Some((data.files.get(row.file())?.path.clone(), matches!(row, Row::File(_)), offset))
+    }
+
     /// Notes that `cell` now shows row `position`.
     fn remember_cell(&self, cell: &gtk::Box, position: usize) {
         let mut cells = self.cells.borrow_mut();

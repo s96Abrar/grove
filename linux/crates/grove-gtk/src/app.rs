@@ -1656,7 +1656,8 @@ impl App {
     // MARK: Verification
 
     /// Verification only: actions from `<GROVE_VERIFY_PATH>/grove-control`: `select <path>`,
-    /// `action win.<name>`, `action-v win.<name> <GVariant text>` and `link <url>`.
+    /// `action win.<name>`, `action-v win.<name> <GVariant text>`, `link <url>` and
+    /// `changes-file <path>` (a click on that file in the Changes list).
     fn run_verification_commands(self: &Rc<Self>) {
         let Some(directory) = self.verification.clone() else { return };
         let control = directory.join("grove-control");
@@ -1666,6 +1667,10 @@ impl App {
         for line in text.lines() {
             if let Some(path) = line.strip_prefix("select ") {
                 self.select(path);
+            } else if let Some(path) = line.strip_prefix("changes-file ") {
+                if !window.changes.activate_file(path) {
+                    eprintln!("grove: no changed file {path:?} in the Changes list");
+                }
             } else if let Some(url) = line.strip_prefix("link ") {
                 self.handle_link(url.to_string());
             } else if let Some(rest) = line.strip_prefix("action-v ") {
@@ -1713,6 +1718,10 @@ impl App {
             })
             .collect();
         let terminal_width = self.active_terminal().map(|terminal| terminal.width());
+        let changes_top = self
+            .main_window()
+            .and_then(|window| window.changes.top_row())
+            .map(|(file, header, offset)| serde_json::json!({ "file": file, "header": header, "offset": offset }));
         let document = serde_json::json!({
             "title": state.title,
             "selected": state.selected,
@@ -1730,6 +1739,7 @@ impl App {
             "filesVisible": self.files_visible.get(),
             "statusText": workspace.status_text,
             "diffLength": workspace.diff_text.len(),
+            "changesTop": changes_top,
             "scripts": workspace.saved.scripts.iter().map(|script| script.name.clone()).collect::<Vec<_>>(),
             "pinned": workspace.saved.pinned.iter().cloned().collect::<Vec<_>>(),
             "archived": workspace.saved.archived.iter().cloned().collect::<Vec<_>>(),
