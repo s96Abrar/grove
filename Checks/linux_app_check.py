@@ -21,7 +21,7 @@ import tempfile
 import time
 import urllib.parse
 
-CHECKS = 33
+CHECKS = 34
 if len(sys.argv) != 2:
     sys.exit("usage: linux_app_check.py PATH_TO_GROVE_BINARY")
 GROVE = pathlib.Path(sys.argv[1]).resolve()
@@ -488,7 +488,29 @@ def main():
         git(scenario.repo, "checkout", "--", "tracked.txt")
         step(25, "the Changes view shows the diff, the sidebar shows +1 −1, and the file browser toggles")
 
-        # 26. Pin, archive and Ctrl+1.
+        # 26. A click in the Changes file list puts that file's header at the top of the diff, also
+        # past a long expanded file (rows not drawn yet have an estimated height) and for a file
+        # already on screen (scrolling it into view alone would leave it where it is).
+        for jump_file in ("jump-a.txt", "jump-c.txt"):
+            (scenario.repo / jump_file).write_text("one\ntwo\nthree\n", encoding="utf-8")
+        git(scenario.repo, "add", "jump-a.txt", "jump-c.txt")
+        git(scenario.repo, "commit", "-q", "-m", "jump fixture")
+        for jump_file in ("jump-a.txt", "jump-c.txt"):
+            (scenario.repo / jump_file).write_text("one\ntwo changed\nthree\n", encoding="utf-8")
+        (scenario.repo / "jump-b.txt").write_text("".join(f"long file line {n}\n" for n in range(900)), encoding="utf-8")
+        (scenario.repo / "jump-d.txt").write_text("".join(f"tail file line {n}\n" for n in range(200)), encoding="utf-8")
+        git(scenario.repo, "add", "jump-b.txt", "jump-d.txt")
+        launch_b.keys("ctrl+shift+g")
+        launch_b.wait_runtime(lambda s: s["changesVisible"] and (s.get("changesTop") or {}).get("file") == "jump-a.txt", 15, "the Changes view opens at the first file")
+        for jump_file in ("jump-c.txt", "jump-d.txt", "jump-a.txt"):
+            launch_b.control(f"changes-file {jump_file}")
+            launch_b.wait_runtime(lambda s: (top := s.get("changesTop") or {}).get("file") == jump_file and top.get("header") and abs(top.get("offset", 99)) <= 2, 10, f"a click on {jump_file} in the file list puts its header at the top")
+        launch_b.keys("ctrl+shift+g")
+        launch_b.wait_runtime(lambda s: not s["changesVisible"], 10, "Ctrl+Shift+G hides the Changes view")
+        git(scenario.repo, "reset", "-q", "--hard", "HEAD")
+        step(26, "a click in the Changes file list puts the file's header at the top, past a long file and when already on screen")
+
+        # 27. Pin, archive and Ctrl+1.
         launch_b.control(f"action-v win.pin-path {json.dumps(str(other))}")
         launch_b.wait_runtime(lambda s: str(other) in s["pinned"], 10, "the worktree is pinned")
         snapshot = launch_b.runtime()
@@ -504,9 +526,9 @@ def main():
         launch_b.wait_runtime(lambda s: any(row["key"] == f"tree:{other}" and "archived" in row["accessible"] for row in s["sidebar"]), 10, "Show archived lists it again")
         launch_b.control("action win.show-archived", f"action-v win.archive-path {json.dumps(str(other))}", f"action-v win.pin-path {json.dumps(str(other))}")
         launch_b.wait_runtime(lambda s: not s["pinned"] and not s["archived"], 10, "unpin and unarchive")
-        step(26, "pinning puts a worktree first, Ctrl+1 and Ctrl+2 select by sidebar order, and archiving hides it until Show archived")
+        step(27, "pinning puts a worktree first, Ctrl+1 and Ctrl+2 select by sidebar order, and archiving hides it until Show archived")
 
-        # 27. grove:// links: a new tab, and a folder that is added only after confirmation.
+        # 28. grove:// links: a new tab, and a folder that is added only after confirmation.
         tabs_before = tab_count(launch_b.runtime(), repo)
         launch_b.control(f"link grove://new-tab?path={urllib.parse.quote(repo)}")
         launch_b.wait_runtime(lambda s: tab_count(s, repo) == tabs_before + 1, 15, "grove://new-tab adds a tab")
@@ -522,9 +544,9 @@ def main():
         time.sleep(1.5)
         launch_b.keys("Tab", "Return", newest=True)
         launch_b.wait_runtime(lambda s: not any(row["key"] == f"root:{linked}" for row in s["sidebar"]), 15, "the linked folder is removed again")
-        step(27, "grove://new-tab adds a tab; grove://open asks before adding a new folder")
+        step(28, "grove://new-tab adds a tab; grove://open asks before adding a new folder")
 
-        # 28. Scripts: import grove.json after review, run the primary script, restart it, and a Setup script on a new worktree.
+        # 29. Scripts: import grove.json after review, run the primary script, restart it, and a Setup script on a new worktree.
         marker = scenario.root / "script-marker"
         setup_marker = scenario.root / "setup-marker"
         (scenario.repo / "grove.json").write_text(json.dumps({"version": 1, "scripts": [
@@ -554,18 +576,18 @@ def main():
         expect("40000000-0000-4000-8000-000000000002" in setup_marker.read_text(), "the Setup script sees GROVE_SCRIPT_ID")
         names = next(e["names"] for e in launch_b.runtime()["tabsPerWorktree"] if e["path"] == setup_checkout)
         expect(names == ["Terminal", "Install"], f"the Setup script has its own tab: {names}")
-        step(28, "grove.json is imported after review; Ctrl+Shift+R runs and Restart reruns the script; a new worktree runs its Setup script")
+        step(29, "grove.json is imported after review; Ctrl+Shift+R runs and Restart reruns the script; a new worktree runs its Setup script")
 
-        # 29. Remove that worktree and delete its merged branch.
+        # 30. Remove that worktree and delete its merged branch.
         launch_b.keys("ctrl+shift+Delete")
         wait_for(lambda: launch_b.named_windows("Remove worktree?"), 10, "the removal window opens")
         launch_b.keys("shift+Tab", "space", newest=True)
         launch_b.keys("ctrl+Return", newest=True)
         wait_for(lambda: not pathlib.Path(setup_checkout).exists(), 20, "the checkout is removed")
         wait_for(lambda: not git(scenario.repo, "branch", "--list", "with-setup").strip(), 10, "the merged branch is deleted")
-        step(29, "the removal window's 'Also delete the branch if it is merged' deletes a merged branch")
+        step(30, "the removal window's 'Also delete the branch if it is merged' deletes a merged branch")
 
-        # 30. Rename a tab.
+        # 31. Rename a tab.
         launch_b.control(f"select {repo}")
         snapshot = launch_b.wait_runtime(lambda s: s["selected"] == repo and s["activePane"], 10, "the repository is selected")
         active_tab = next(p["tab"] for p in snapshot["panes"] if p["id"] == snapshot["activePane"])
@@ -574,9 +596,9 @@ def main():
         launch_b.keys("ctrl+a", newest=True)
         launch_b.type_line("Logs", newest=True)
         launch_b.wait_runtime(lambda s: "Logs" in next(e["names"] for e in s["tabsPerWorktree"] if e["path"] == repo), 10, "the tab is renamed")
-        step(30, "a tab can be renamed")
+        step(31, "a tab can be renamed")
 
-        # 31. A desktop notification when a worktree that is not in front starts waiting.
+        # 32. A desktop notification when a worktree that is not in front starts waiting.
         # First answer the prompts left from earlier steps, so the next one is a new arrival.
         for pane in launch_b.runtime()["panes"]:
             if pane["session"]:
@@ -589,14 +611,14 @@ def main():
         tmux("send-keys", "-t", f"={name}:", "y", "Enter")
         launch_b.wait_runtime(lambda s: s["title"] == "Grove", 25, "answering clears it")
         expect(launch_b.runtime()["notifications"].count(repo) == 1, "one notification per arrival")
-        step(31, "with notifications on, a worktree that starts waiting in the background sends one notification")
+        step(32, "with notifications on, a worktree that starts waiting in the background sends one notification")
 
-        # 32. Settings opens with Ctrl+, and Escape closes it.
+        # 33. Settings opens with Ctrl+, and Escape closes it.
         launch_b.keys("ctrl+comma")
         wait_for(lambda: launch_b.named_windows("Settings"), 10, "Settings opens")
         launch_b.keys("Escape", newest=True)
         wait_for(lambda: not launch_b.named_windows("Settings"), 10, "Escape closes Settings")
-        step(32, "Ctrl+, opens Settings and Escape closes it")
+        step(33, "Ctrl+, opens Settings and Escape closes it")
 
         # 18. A second copy in the same session stops at startup: exit 1, a message, nothing touched.
         state_before = scenario.state_file().stat().st_mtime_ns
@@ -667,7 +689,7 @@ def main():
         time.sleep(1)
         expect(all(not process_alive(int(pid)) for pid in children), "the plain shell ends when Grove quits")
         step(16, "GROVE_TMUX=none with a leaked TMUX: no leak, a notice, a [Y/n] prompt detected, the shell ends on quit")
-        # 33. Quit and End Grove Sessions ends every saved tmux session after confirmation.
+        # 34. Quit and End Grove Sessions ends every saved tmux session after confirmation.
         ender = scenario.launch(["--add", str(scenario.repo)])
         global_stops.append(ender)
         snapshot = ender.wait_runtime(lambda s: s["selected"] and s["panes"] and all(p["state"] != "Starting" for p in s["panes"]), 30, "the repository is back")
@@ -680,7 +702,7 @@ def main():
         code, _ = ender.exit_status(20)
         expect(code == 0, f"Quit and End Grove Sessions exits 0 (got {code})")
         expect(not any(has_session(name) for name in ending), "every saved session ended")
-        step(33, "Quit and End Grove Sessions asks, ends every saved tmux session and quits")
+        step(34, "Quit and End Grove Sessions asks, ends every saved tmux session and quits")
 
         # 21. A bad --add shows a titled error dialog that Escape closes.
         bad = scenario.launch(["--add", str(scenario.root / "no such folder")])

@@ -106,7 +106,7 @@ The opt-in native UI regression `GROVE_RUN_FOLDER_PICKER_CHECK=1 swift test --bu
 
 On Ubuntu 24.04 (see [Grove for Linux](LINUX.md)):
 
-- `bash scripts/check-linux.sh` runs the workflow and release policy checks, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (unit, shared-fixture and real-Git integration tests), `cargo build --locked`, `Checks/grove_cli_check.py`, the 33-step app check under Xvfb (`Checks/linux_app_check.py`), the Wayland check under headless Weston (`Checks/linux_wayland_check.py`, when Weston is installed; required in CI with `GROVE_REQUIRE_WAYLAND=1`), and the check that `Package.swift`, `Package.resolved` and `RegressionTests.swift` are unchanged.
+- `bash scripts/check-linux.sh` runs the workflow and release policy checks, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (unit, shared-fixture and real-Git integration tests), `cargo build --locked`, `Checks/grove_cli_check.py`, the 34-step app check under Xvfb (`Checks/linux_app_check.py`), the Wayland check under headless Weston (`Checks/linux_wayland_check.py`, when Weston is installed; required in CI with `GROVE_REQUIRE_WAYLAND=1`), and the check that `Package.swift`, `Package.resolved` and `RegressionTests.swift` are unchanged.
 - `python3 scripts/package-linux.py` builds the tarball and `.deb` and checks them (extract, run, byte-identical binaries, `desktop-file-validate` and `appstreamcli` when installed).
 - `bash scripts/linux-precheck.sh` runs the Swift shared checks, including `shared-fixture-check`, and the workflow policy check. It needs Swift 6.2 and zsh.
 - `bash scripts/lint-workflows.sh` runs actionlint on the workflow files on Linux or macOS.

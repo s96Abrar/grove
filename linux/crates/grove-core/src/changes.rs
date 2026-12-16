@@ -96,12 +96,26 @@ impl Row {
     }
 }
 
-/// The rows to draw. Collapsed files (by path) show only their header.
-pub fn rows(files: &[DiffFile], split: bool, collapsed: &BTreeSet<String>) -> Vec<Row> {
+/// Files with more changed lines than this start collapsed (as on macOS), so
+/// a huge generated file does not bury the files after it.
+pub const LARGE_FILE_LINES: usize = 1_000;
+
+pub fn is_large(file: &DiffFile) -> bool {
+    file.additions + file.deletions > LARGE_FILE_LINES
+}
+
+/// `toggled` holds the paths the user flipped from their default state
+/// (large files collapsed, the rest expanded).
+pub fn is_collapsed(file: &DiffFile, toggled: &BTreeSet<String>) -> bool {
+    toggled.contains(&file.path) != is_large(file)
+}
+
+/// The rows to draw. Collapsed files show only their header.
+pub fn rows(files: &[DiffFile], split: bool, toggled: &BTreeSet<String>) -> Vec<Row> {
     let mut rows = Vec::with_capacity(files.iter().map(|file| file.hunks.iter().map(|hunk| hunk.lines.len() + 1).sum::<usize>() + 1).sum());
     for (index, file) in files.iter().enumerate() {
         rows.push(Row::File(index));
-        if collapsed.contains(&file.path) {
+        if is_collapsed(file, toggled) {
             continue;
         }
         if file.binary || file.hunks.is_empty() {
@@ -269,7 +283,9 @@ Binary files a/logo.png and b/logo.png differ
         }
         let started = std::time::Instant::now();
         let files = parse(&text);
-        let rows = rows(&files, true, &BTreeSet::new());
+        assert!(is_large(&files[0]));
+        assert_eq!(rows(&files, true, &BTreeSet::new()), [Row::File(0)], "large files start collapsed");
+        let rows = rows(&files, true, &BTreeSet::from(["big.txt".to_string()]));
         assert_eq!(rows.len(), 60_001 + 1);
         assert!(started.elapsed().as_secs() < 3, "{:?}", started.elapsed());
     }
