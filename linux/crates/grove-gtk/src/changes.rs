@@ -90,6 +90,7 @@ pub struct ChangesView {
     model: RowModel,
     data: RefCell<Data>,
     shown: RefCell<Option<(String, String)>>,
+    /// Paths flipped from their default; see `changes::is_collapsed`.
     collapsed: RefCell<BTreeSet<String>>,
 }
 
@@ -309,7 +310,9 @@ impl ChangesView {
     fn reveal(&self, file: usize) {
         let path = self.data.borrow().files.get(file).map(|f| f.path.clone());
         if let Some(path) = path {
-            if self.collapsed.borrow_mut().remove(&path) {
+            // Like macOS: a jump expands a file but leaves large files as they are.
+            let large = self.data.borrow().files.get(file).is_some_and(changes::is_large);
+            if !large && self.collapsed.borrow_mut().remove(&path) {
                 self.rebuild_rows();
             }
         }
@@ -351,7 +354,7 @@ impl ChangesView {
         match row {
             Row::File(index) => {
                 classes.push("file");
-                if self.collapsed.borrow().contains(&file.path) {
+                if changes::is_collapsed(file, &self.collapsed.borrow()) {
                     classes.push("collapsed");
                 }
                 cell.append(&self.file_header(file, index));
@@ -377,7 +380,7 @@ impl ChangesView {
     }
 
     fn file_header(self: &Rc<Self>, file: &DiffFile, index: usize) -> gtk::Button {
-        let collapsed = self.collapsed.borrow().contains(&file.path);
+        let collapsed = changes::is_collapsed(file, &self.collapsed.borrow());
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let chevron = gtk::Image::from_icon_name(if collapsed { "pan-end-symbolic" } else { "pan-down-symbolic" });
         chevron.add_css_class("grove-quiet");
@@ -387,6 +390,7 @@ impl ChangesView {
             ("DELETED", file.deleted_file, "tone-error"),
             ("RENAMED", file.renamed, "tone-muted"),
             ("BINARY", file.binary, "tone-muted"),
+            ("LARGE", changes::is_large(file), "tone-attention"),
         ] {
             if show {
                 let label = gtk::Label::new(Some(flag));
