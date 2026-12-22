@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- File browser (macOS): matches the rest of the redesign, with Grove's colors and type, a header that lines up with the tab bar and shows the path inside the worktree, larger Parent folder and Reload buttons, and centered empty and error messages. The whole row is now clickable, not only the name.
+
 ## 0.5.0 — 2026-12-16
 
 - Performance: `scripts/perf.py` (and so every CI run summary) also opens the Changes view on a 100,000-line diff and reports the time until it has the diff, the time until the app is idle again, and peak memory, so a return of the large-diff stall in #36 shows up. In test mode only, the app reads `show-changes` and `hide-changes` from `<GROVE_VERIFY_PATH>/grove-control`.
