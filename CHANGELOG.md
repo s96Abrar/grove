@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Sidebar (macOS): drag repositories, and worktrees within a repository, to put them in your own order. **Move Up** and **Move Down** in the right-click menu do the same, as do **Move Worktree Up** and **Move Worktree Down** in the Workspace menu. Moving a worktree switches its repository to manual order, so **Sort worktrees by attention** no longer moves its rows; **Reset Order** in the worktree's right-click menu goes back. Pinned worktrees stay on top and new ones go last. Dragging is off while searching.
+- Sidebar (macOS): worktree rows can be reached with the keyboard and VoiceOver reads them as buttons, small text is now 11 pt, the search field has a clear button, and the extra **+** in the header is gone (**New worktree** is at the bottom).
+
 ## 0.5.0 — 2026-12-16
 
 - Performance: `scripts/perf.py` (and so every CI run summary) also opens the Changes view on a 100,000-line diff and reports the time until it has the diff, the time until the app is idle again, and peak memory, so a return of the large-diff stall in #36 shows up. In test mode only, the app reads `show-changes` and `hide-changes` from `<GROVE_VERIFY_PATH>/grove-control`.

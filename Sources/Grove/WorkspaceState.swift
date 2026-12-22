@@ -86,6 +86,18 @@ struct SavedWorkspace: Codable {
     var scripts: [ScriptRecord] = []
     /// Worktree paths whose "waiting for input" notifications are muted.
     var mutedAlerts: Set<String>? = nil
+    /// Worktree paths in the order the user gave them, by root. A root without
+    /// an entry is sorted automatically.
+    var worktreeOrder: [String: [String]]? = nil
+}
+
+/// `items` with `item` moved to where `target` is: after it when moving down,
+/// before it when moving up. Nil when nothing would change.
+func moving(_ item: String, to target: String, in items: [String]) -> [String]? {
+    guard item != target, let from = items.firstIndex(of: item), let to = items.firstIndex(of: target) else { return nil }
+    var result = items
+    result.remove(at: from); result.insert(item, at: to)
+    return result
 }
 
 

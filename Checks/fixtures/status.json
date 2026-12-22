@@ -451,6 +451,53 @@
           "/repo/b",
           "/repo/a"
         ]
+      },
+      {
+        "name": "manual order beats urgency; pinned stay first, new worktrees last",
+        "triageSort": true,
+        "pinned": [
+          "/repo/p"
+        ],
+        "manual": [
+          "/repo/c",
+          "/repo/a",
+          "/repo/p"
+        ],
+        "trees": [
+          {
+            "path": "/repo/a",
+            "branch": "a"
+          },
+          {
+            "path": "/repo/b",
+            "branch": "b"
+          },
+          {
+            "path": "/repo/c",
+            "branch": "c"
+          },
+          {
+            "path": "/repo/p",
+            "branch": "p"
+          }
+        ],
+        "snapshots": [
+          {
+            "/repo/b": "Exited 1"
+          },
+          {
+            "/repo/b": "Exited 1"
+          }
+        ],
+        "stable": {
+          "/repo/b": "failed"
+        },
+        "order": [
+          "/repo/p",
+          "/repo/c",
+          "/repo/a",
+          "/repo/b"
+        ]
       }
     ]
   },

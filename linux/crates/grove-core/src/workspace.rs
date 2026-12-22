@@ -619,6 +619,9 @@ impl Workspace {
                 if let Some(muted) = self.saved.muted_alerts.as_mut() {
                     muted.remove(path);
                 }
+                for order in self.saved.worktree_order.iter_mut().flat_map(|orders| orders.values_mut()) {
+                    order.retain(|item| item != path);
+                }
                 self.diff_stats.remove(path);
                 self.pull_requests.remove(path);
                 if self.selected.as_ref().is_some_and(|current| current.path == path) {
@@ -672,6 +675,9 @@ impl Workspace {
         self.saved.roots.retain(|root| root != &removal.root);
         if let Some(collapsed) = self.saved.collapsed_roots.as_mut() {
             collapsed.remove(&removal.root);
+        }
+        if let Some(orders) = self.saved.worktree_order.as_mut() {
+            orders.remove(&removal.root);
         }
         self.saved.scripts.retain(|script| script.root.as_deref() != Some(removal.root.as_str()));
         for path in &removal.paths {
@@ -758,19 +764,27 @@ impl Workspace {
         self.stable.get(path).copied().unwrap_or(WorktreeStatus::Idle)
     }
 
-    /// Worktrees of a root in sidebar order: pinned first, then (with triage) by status, then branch name.
+    /// Worktrees of a root in sidebar order: pinned first, then the user's own order when there is one
+    /// (new worktrees after it), otherwise (with triage) by status, then branch name.
     pub fn visible_trees(&self, root: &str) -> Vec<Worktree> {
         let mut trees: Vec<Worktree> = self
             .trees
             .get(root)
             .map(|all| all.iter().filter(|tree| self.show_archived || !self.saved.archived.contains(&tree.path)).cloned().collect())
             .unwrap_or_default();
+        let manual = self.saved.worktree_order.as_ref().and_then(|orders| orders.get(root));
         trees.sort_by(|a, b| {
             let (pinned_a, pinned_b) = (self.saved.pinned.contains(&a.path), self.saved.pinned.contains(&b.path));
             if pinned_a != pinned_b {
                 return pinned_b.cmp(&pinned_a);
             }
-            if self.triage_sort {
+            if let Some(order) = manual {
+                let place = |path: &String| order.iter().position(|item| item == path).unwrap_or(usize::MAX);
+                let (place_a, place_b) = (place(&a.path), place(&b.path));
+                if place_a != place_b {
+                    return place_a.cmp(&place_b);
+                }
+            } else if self.triage_sort {
                 let (rank_a, rank_b) = (self.stable_status(&a.path).sort_rank(), self.stable_status(&b.path).sort_rank());
                 if rank_a != rank_b {
                     return rank_a.cmp(&rank_b);
