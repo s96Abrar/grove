@@ -57,6 +57,8 @@ pub struct Workspace {
     pub progress: Option<String>,
     notice_serial: u64,
     last_waiting: BTreeSet<String>,
+    /// Saved panes whose session is no longer running: started only once their worktree is selected.
+    dormant: BTreeSet<Id>,
 }
 
 /// Shown instead of an error when the user cancels the fetch before a worktree is created.
@@ -266,6 +268,7 @@ impl Workspace {
             progress: None,
             notice_serial: 0,
             last_waiting: BTreeSet::new(),
+            dormant: BTreeSet::new(),
         };
         match workspace.store.load() {
             Ok(Some((state, recovered))) => {
@@ -407,6 +410,7 @@ impl Workspace {
         if self.failed_roots.is_empty() {
             let listed: BTreeSet<String> = self.trees.values().flatten().map(|tree| tree.path.clone()).collect();
             let stale: Vec<String> = self.saved.tabs.keys().filter(|path| !listed.contains(*path)).cloned().collect();
+            let had_stale = !stale.is_empty();
             for path in stale {
                 if let Some(tabs) = self.saved.tabs.remove(&path) {
                     dropped.extend(tabs.iter().flat_map(|tab| tab.panes.iter().map(|pane| pane.id)));
@@ -415,7 +419,7 @@ impl Workspace {
                     active.remove(&path);
                 }
             }
-            if !dropped.is_empty() {
+            if had_stale {
                 self.save();
             }
         }
@@ -424,7 +428,8 @@ impl Workspace {
         if !current_listed {
             let next = all.iter().find(|tree| Some(&tree.path) == self.saved.selected.as_ref()).or(all.first()).cloned();
             match next {
-                Some(tree) => self.select(tree),
+                // Grove's own choice, not the user's: it opens no terminal in a worktree that has none.
+                Some(tree) => self.select_with(tree, false),
                 None => self.selected = None,
             }
         } else if let Some(current) = self.selected.clone() {
@@ -437,10 +442,21 @@ impl Workspace {
         dropped
     }
 
-    /// Panes to start: only those of worktrees that were listed.
+    /// Called once at startup with the tmux sessions still running: saved panes without one wait
+    /// until their worktree is selected, so a launch opens no shells in the other worktrees.
+    pub fn hold_ended_panes(&mut self, live: &BTreeSet<String>) {
+        self.dormant = self.all_pane_ids().into_iter().filter(|id| !live.contains(&crate::tmux::session_name(&id.upper()))).collect();
+    }
+
+    /// Saved panes that were not started, because nothing runs in them and their worktree was not selected yet.
+    pub fn dormant_panes(&self) -> &BTreeSet<Id> {
+        &self.dormant
+    }
+
+    /// Panes to start: only those of worktrees that were listed, without the ones on hold.
     pub fn spawnable_panes(&self) -> Vec<(String, PaneRecord)> {
         let listed: BTreeSet<&String> = self.trees.values().flatten().map(|tree| &tree.path).collect();
-        self.all_panes().into_iter().filter(|(path, _)| listed.contains(path)).collect()
+        self.all_panes().into_iter().filter(|(path, pane)| listed.contains(path) && !self.dormant.contains(&pane.id)).collect()
     }
 
     /// The repository "Remove Repository" acts on: the selected one, else the first unreadable one.
@@ -454,7 +470,13 @@ impl Workspace {
         self.storage_blocked
     }
 
+    /// Selects a worktree for the user. One that never had a terminal gets its first; one whose tabs
+    /// were all closed stays without.
     pub fn select(&mut self, tree: Worktree) {
+        self.select_with(tree, true);
+    }
+
+    fn select_with(&mut self, tree: Worktree, opens_terminal: bool) {
         if self.removing.contains(&tree.path) {
             return;
         }
@@ -464,8 +486,11 @@ impl Workspace {
             self.diff_text.clear();
         }
         self.saved.selected = Some(path.clone());
-        if self.saved.tabs.get(&path).is_none_or(|tabs| tabs.is_empty()) {
-            self.saved.tabs.insert(path, vec![TabRecord::default_tab()]);
+        if opens_terminal {
+            self.saved.tabs.entry(path.clone()).or_insert_with(|| vec![TabRecord::default_tab()]);
+        }
+        for pane in self.saved.tabs.get(&path).into_iter().flatten().flat_map(|tab| &tab.panes) {
+            self.dormant.remove(&pane.id);
         }
         self.selected = Some(tree);
         self.save();
@@ -562,13 +587,13 @@ impl Workspace {
         let Some(tabs) = self.saved.tabs.get_mut(path) else { return Vec::new() };
         let panes: Vec<Id> = tabs.iter().filter(|candidate| candidate.id == tab).flat_map(|candidate| candidate.panes.iter().map(|pane| pane.id)).collect();
         tabs.retain(|candidate| candidate.id != tab);
-        if tabs.is_empty() {
-            tabs.push(TabRecord::default_tab());
-        }
+        // The empty list stays: it says the user closed every terminal here.
         let last = tabs.last().map(|candidate| candidate.id);
-        if let Some(id) = last {
-            self.saved.active_tabs.get_or_insert_with(BTreeMap::new).insert(path.to_string(), id);
-        }
+        let active = self.saved.active_tabs.get_or_insert_with(BTreeMap::new);
+        match last {
+            Some(id) => active.insert(path.to_string(), id),
+            None => active.remove(path),
+        };
         self.save();
         panes
     }
@@ -753,6 +778,11 @@ impl Workspace {
         }
         self.previous = current;
         self.stable = committed;
+    }
+
+    /// Whether the last sample saw a status that is not committed yet: a second look soon settles it.
+    pub fn status_unsettled(&self) -> bool {
+        self.previous != self.stable
     }
 
     /// A tab's status as of the last sample (TabStatusDot); Starting before the first sample.

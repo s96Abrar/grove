@@ -1,6 +1,6 @@
-//! One VTE terminal per saved pane. Created once per pane id for every saved
-//! pane (also in worktrees that are not selected), so attention detection
-//! works everywhere after a relaunch.
+//! One VTE terminal per saved pane, created once per pane id. Panes whose tmux
+//! session still runs start at launch in every worktree, so attention detection
+//! works everywhere; the others start when their worktree is selected.
 use grove_core::rows;
 use grove_core::state::{Id, PaneRecord};
 use grove_core::status::TerminalState;

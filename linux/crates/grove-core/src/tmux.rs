@@ -2,7 +2,7 @@
 //! that keeps terminals alive, the command that attaches to them, and screen
 //! capture. Every tmux call uses the `grove` socket and the embedded config.
 use crate::paths::write_private;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -105,6 +105,14 @@ fn run(tmux: &str, args: &[&str]) -> Result<(i32, String), String> {
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     Ok((output.status.code().unwrap_or(-1), text))
+}
+
+/// The names of the sessions running on Grove's server; none when no server runs.
+pub fn live_sessions(tmux: &str) -> BTreeSet<String> {
+    match run(tmux, &["-L", SERVER, "list-sessions", "-F", "#{session_name}"]) {
+        Ok((0, output)) => output.lines().map(str::to_string).collect(),
+        _ => BTreeSet::new(),
+    }
 }
 
 /// The visible rows of a pane's screen (bottom-most rows last), with no joined soft wraps.

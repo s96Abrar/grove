@@ -120,10 +120,12 @@ import AppKit
         await reload()
         if let first = trees[root]?.first { select(first) }
     }
-    func select(_ tree: Worktree) {
+    /// The user's own choice opens the first terminal of a worktree that never had one
+    /// (`opensTerminal`). An empty tab list means every terminal there was closed; it stays empty.
+    func select(_ tree: Worktree, opensTerminal: Bool = true) {
         guard !isRemoving(tree.path) else { return }
         selected = tree; saved.selected = tree.path; status = ""; diff = ""; pullRequest = ""
-        if saved.tabs[tree.path]?.isEmpty != false { saved.tabs[tree.path] = [TabRecord()] }
+        if opensTerminal && saved.tabs[tree.path] == nil { saved.tabs[tree.path] = [TabRecord()] }
         save(); Task { await refreshChanges() }
     }
     func session(_ record: PaneRecord) -> Session {
@@ -274,6 +276,36 @@ import AppKit
         updateAttentionAlerts(committed)
     }
 
+    private var statusTask: Task<Void, Never>?
+    /// Keeps App Nap from slowing the sampling while notifications depend on it in the background.
+    private var backgroundActivity: NSObjectProtocol?
+    /// Samples the terminals about every second, apart from the slower Git poll, so an alert is not
+    /// held up by it. A status counts once two samples agree, so after a change the second follows
+    /// quickly. In the background it runs only for notifications. One task serves every window.
+    func startStatusSampling() {
+        guard statusTask == nil else { return }
+        statusTask = Task { [weak self] in
+            var unsettled = false
+            while !Task.isCancelled {
+                let interval = unsettled ? 0.3 : PerformanceProfileManager.shared.screenSampleInterval
+                do { try await Task.sleep(for: .seconds(interval)) } catch { return }
+                guard let self else { return }
+                let notifies = self.notifyAwaitingInput && self.detectAwaitingInput
+                self.setBackgroundActivity(notifies && !NSApp.isActive)
+                guard NSApp.isActive || notifies else { unsettled = false; continue }
+                self.recordStatusSnapshot()
+                unsettled = self.previousStatusSamples != self.lastStatuses
+            }
+        }
+    }
+    private func setBackgroundActivity(_ needed: Bool) {
+        if needed, backgroundActivity == nil {
+            backgroundActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching terminals for waiting-for-input notifications")
+        } else if !needed, let activity = backgroundActivity {
+            ProcessInfo.processInfo.endActivity(activity); backgroundActivity = nil
+        }
+    }
+
     // MARK: Waiting-for-input notifications
 
     private var lastWaiting = Set<String>()
@@ -351,7 +383,6 @@ import AppKit
             return result
         }.value
         if diffStats != stats { diffStats = stats }
-        recordStatusSnapshot()
     }
 
     /// Restore terminal focus to the last focused pane; fall back to the first
@@ -438,7 +469,6 @@ import AppKit
         guard !isRemoving(path) else { return }
         for pane in tab.panes { sessions.removeValue(forKey: pane.id) }
         saved.tabs[path]?.removeAll { $0.id == tab.id }
-        if saved.tabs[path]?.isEmpty != false { saved.tabs[path] = [TabRecord()] }
         saved.activeTabs?[path] = saved.tabs[path]?.last?.id
         save()
     }
@@ -513,7 +543,7 @@ import AppKit
         }
         if selected == nil || !trees.values.flatMap({ $0 }).contains(where: { $0.path == selected?.path }) {
             let all = roots.flatMap { trees[$0] ?? [] }
-            if let first = all.first(where: { $0.path == saved.selected }) ?? all.first { select(first) }
+            if let first = all.first(where: { $0.path == saved.selected }) ?? all.first { select(first, opensTerminal: false) }
             else { selected = nil }
         } else if let current = selected, let refreshed = trees.values.flatMap({ $0 }).first(where: { $0.path == current.path }), refreshed != current {
             selected = refreshed

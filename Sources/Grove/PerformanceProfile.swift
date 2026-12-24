@@ -65,7 +65,10 @@ final class PerformanceProfileManager: ObservableObject {
     }
 
     var animationsEnabled: Bool { effectiveTier == .highPerformance && NSApp?.isActive != false }
+    /// Seconds between Git status refreshes.
     var statusPollInterval: TimeInterval { effectiveTier == .efficient ? 15 : 5 }
+    /// Seconds between looks at the terminal screens (in memory, no processes) for waiting-for-input.
+    var screenSampleInterval: TimeInterval { effectiveTier == .efficient ? 3 : 1 }
 
     func evaluate() {
         evalTask?.cancel(); evalTask = nil; nextEvaluationDate = nil

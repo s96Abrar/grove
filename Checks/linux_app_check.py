@@ -21,7 +21,7 @@ import tempfile
 import time
 import urllib.parse
 
-CHECKS = 35
+CHECKS = 36
 if len(sys.argv) != 2:
     sys.exit("usage: linux_app_check.py PATH_TO_GROVE_BINARY")
 GROVE = pathlib.Path(sys.argv[1]).resolve()
@@ -751,6 +751,57 @@ def main():
         finally:
             ordering.close()
         step(35, "a worktree and a repository keep the order the user gave them after a relaunch, until Reset Order")
+
+        # 36. A relaunch opens only what was still open: running sessions and the selected worktree's tabs.
+        restoring = Scenario()
+        try:
+            repo, second = restoring.repo, restoring.root / "second"
+            second.mkdir()
+            git(second, "init", "-q", "-b", "main")
+            git(second, "commit", "-q", "--allow-empty", "-m", "initial")
+
+            def relaunch(*args):
+                (restoring.verify / "grove-runtime.json").unlink(missing_ok=True)
+                launch = restoring.launch(list(args))
+                global_stops.append(launch)
+                return launch
+
+            def open_sessions(snapshot):
+                return {p["session"] for p in snapshot["panes"] if p["state"] == "Shell"}
+
+            opener = relaunch("--add", str(repo), "--add", str(second))
+            snapshot = opener.wait_runtime(lambda s: s["selected"] == str(second) and len(open_sessions(s)) == 2, 30, "both repositories have a terminal")
+            tmux_sessions_seen.update(open_sessions(snapshot))
+            wait_for(lambda: all(has_session(name) for name in open_sessions(snapshot)), 15, "both terminals run in tmux")
+            second_tab = restoring.saved()["tabs"][str(second)][0]["panes"][0]["id"]
+            kept = session_name(second_tab)
+            ended = next(name for name in open_sessions(snapshot) if name != kept)
+            expect(opener.stop(signal.SIGTERM) == 0, "the first session quits with status 0")
+            tmux("kill-session", "-t", f"={ended}")
+
+            reopened = relaunch()
+            reopened.wait_runtime(lambda s: open_sessions(s) == {kept}, 30, "the relaunch reattaches the running session")
+            time.sleep(2)
+            expect({p["session"] for p in reopened.runtime()["panes"]} == {kept}, "no shell is started in a worktree that is not selected")
+            reopened.control(f"select {repo}")
+            reopened.wait_runtime(lambda s: open_sessions(s) == {kept, ended}, 10, "selecting the worktree starts its saved terminal")
+            wait_for(lambda: has_session(ended), 10, "the saved terminal runs in tmux again")
+            reopened.keys("ctrl+shift+w")
+            time.sleep(1)
+            reopened.keys("Tab", "Return", newest=True)
+            reopened.wait_runtime(lambda s: tab_count(s, str(repo)) == 0 and open_sessions(s) == {kept}, 15, "closing the last tab opens no other")
+            expect(reopened.stop(signal.SIGTERM) == 0, "the second session quits with status 0")
+
+            closed = relaunch()
+            closed.wait_runtime(lambda s: s["selected"] == str(repo) and open_sessions(s) == {kept}, 30, "the relaunch selects the worktree without terminals")
+            time.sleep(2)
+            expect(tab_count(closed.runtime(), str(repo)) == 0, "the closed terminal stays closed after a relaunch")
+            closed.keys("ctrl+shift+t")
+            snapshot = closed.wait_runtime(lambda s: tab_count(s, str(repo)) == 1 and len(open_sessions(s)) == 2, 10, "Ctrl+Shift+T opens a terminal there")
+            tmux_sessions_seen.update(open_sessions(snapshot))
+        finally:
+            restoring.close()
+        step(36, "closed terminals stay closed after a relaunch, and other worktrees start no shell until selected")
     except Failure as failure:
         print(f"FAIL  {failure}", flush=True)
         for launch in global_stops:

@@ -543,15 +543,12 @@ struct ContentView: View {
                     if let data = try? JSONSerialization.data(withJSONObject: info, options: .prettyPrinted) { try? data.write(to: URL(fileURLWithPath: path + "/grove-runtime.json")) }
                 }
             }
+            model.startStatusSampling()
             await model.reload()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(PerformanceProfileManager.shared.statusPollInterval)) } catch { break }
-                guard NSApp.isActive else {
-                    // In the background only the screen-based status sample runs
-                    // (no Git, no network), so waiting-for-input notifications can fire.
-                    if model.notifyAwaitingInput && model.detectAwaitingInput { model.recordStatusSnapshot() }
-                    continue
-                }
+                // In the background only the status sampling runs (no Git, no network).
+                guard NSApp.isActive else { continue }
                 await model.reload(); await model.refreshChanges(background: true); await model.pollDiffStats()
                 // Network lookups run beside the local poll so they never delay it.
                 Task { await model.pollPullRequests() }
@@ -690,6 +687,14 @@ struct SessionTabs: View {
                 if let layout = active.layout { splitView(layout, panes: active.panes) }
                 else if active.vertical { HSplitView { ForEach(active.panes) { pane in paneView(pane).frame(minWidth: 180) } } }
                 else { VSplitView { ForEach(active.panes) { pane in paneView(pane).frame(minHeight: 100) } } }
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "terminal").font(.system(size: 32)).foregroundStyle(GroveColor.onSurfaceVariant).accessibilityHidden(true)
+                    Text("No open terminals").font(.groveTitleSm)
+                    Button { model.addTab() } label: { HStack(spacing: 8) { Text("New terminal"); Text("⇧⌘T").font(.groveMonoSm) } }
+                        .buttonStyle(.borderedProminent).tint(GroveColor.primary).foregroundStyle(GroveColor.onPrimary)
+                        .accessibilityLabel("New terminal")
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {

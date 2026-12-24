@@ -468,6 +468,7 @@ impl Window {
         stack.set_vexpand(true);
         stack.set_hexpand(true);
         stack.add_named(&empty_state(), Some("empty"));
+        stack.add_named(&no_terminals(), Some("no-terminals"));
         let files = FileBrowser::new();
         let files_panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         files_panel.append(&gtk::Separator::new(gtk::Orientation::Vertical));
@@ -794,8 +795,9 @@ impl Window {
         }
         let header = &self.header;
         match (&state.selected, &state.header) {
-            (Some(path), Some((branch, full))) if self.notebooks.borrow().contains_key(path) => {
-                self.stack.set_visible_child_name(path);
+            (Some(path), Some((branch, full))) => {
+                let has_tabs = state.notebooks.iter().any(|(owner, tabs, _)| owner == path && !tabs.is_empty());
+                self.stack.set_visible_child_name(if has_tabs { path } else { "no-terminals" });
                 header.root.set_label(state.breadcrumb.as_deref().unwrap_or(""));
                 header.branch.set_label(branch);
                 header.crumbs.set_tooltip_text(Some(full));
@@ -1303,6 +1305,21 @@ fn empty_state() -> gtk::Box {
     content.append(&text);
     content.append(&buttons);
     content.append(&note);
+    content
+}
+
+/// Shown for a worktree without terminals, for example after its last tab was closed.
+fn no_terminals() -> gtk::Box {
+    let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
+    let icon = gtk::Image::builder().icon_name("utilities-terminal-symbolic").pixel_size(32).halign(gtk::Align::Center).build();
+    icon.add_css_class("grove-empty-icon");
+    let title = gtk::Label::builder().label("No open terminals").build();
+    title.add_css_class("grove-empty-title");
+    let button = shortcut_button("New terminal", Some("Ctrl+Shift+T"), "win.new-tab", true);
+    button.set_halign(gtk::Align::Center);
+    content.append(&icon);
+    content.append(&title);
+    content.append(&button);
     content
 }
 
