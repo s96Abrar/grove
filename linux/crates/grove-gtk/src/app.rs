@@ -791,6 +791,34 @@ impl App {
         self.changed();
     }
 
+    // MARK: Sidebar order
+
+    /// Changes the sidebar's order, then shows it.
+    pub fn reorder(self: &Rc<Self>, change: impl FnOnce(&mut Workspace) -> bool) {
+        let moved = change(&mut self.workspace.borrow_mut());
+        if moved {
+            self.changed();
+        }
+    }
+
+    /// Moves the selected worktree one place up (-1) or down (1).
+    pub fn move_selected(self: &Rc<Self>, offset: isize) {
+        if let Some(path) = self.selected_path() {
+            self.reorder(|workspace| workspace.move_tree_by(&path, offset));
+        }
+    }
+
+    /// Puts the worktrees of `path`'s repository back in the automatic order.
+    pub fn reset_order(self: &Rc<Self>, path: &str) {
+        self.reorder(|workspace| {
+            let root = workspace.tree_for_path(path).and_then(|tree| workspace.root_for(&tree));
+            root.is_some_and(|root| {
+                workspace.reset_tree_order(&root);
+                true
+            })
+        });
+    }
+
     // MARK: Clone and progress
 
     pub fn clone_repository(self: &Rc<Self>) {
@@ -1722,6 +1750,10 @@ impl App {
             .main_window()
             .and_then(|window| window.changes.top_row())
             .map(|(file, header, offset)| serde_json::json!({ "file": file, "header": header, "offset": offset }));
+        let files = self.main_window().filter(|_| self.files_visible.get()).map(|window| {
+            let (location, message, entries) = window.files.snapshot();
+            serde_json::json!({ "location": location, "message": message, "entries": entries })
+        });
         let document = serde_json::json!({
             "title": state.title,
             "selected": state.selected,
@@ -1737,6 +1769,7 @@ impl App {
             "tabsPerWorktree": tabs,
             "changesVisible": self.changes_visible.get(),
             "filesVisible": self.files_visible.get(),
+            "files": files,
             "statusText": workspace.status_text,
             "diffLength": workspace.diff_text.len(),
             "changesTop": changes_top,

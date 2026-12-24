@@ -6,7 +6,9 @@ use crate::files::FileBrowser;
 use grove_core::performance::Tier;
 use grove_core::state::{Id, SplitNode};
 use grove_core::status::WorktreeStatus;
-use grove_core::window_state::{abbreviate_home, change_count_label, plan_pages, reorder, same_rows, PageOp, SidebarRow, TabView, WindowState};
+use grove_core::window_state::{
+    abbreviate_home, change_count_label, landing, plan_pages, reorder, same_rows, DraggedRow, Landing, Moves, PageOp, SidebarRow, TabView, WindowState,
+};
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
@@ -291,7 +293,16 @@ pub struct Window {
     extras: RefCell<Extras>,
     /// True while `apply` changes widgets, so their signals are not taken as user actions.
     syncing: Cell<bool>,
+    /// The sidebar is filtered, so its rows cannot be dragged.
+    searching: Cell<bool>,
+    /// The sidebar row being dragged, and the row that shows where it would land.
+    dragged: RefCell<Option<DraggedRow>>,
+    drop_line: RefCell<Option<gtk::ListBoxRow>>,
 }
+
+/// What a dragged sidebar row offers: Grove's own type, so a terminal or another app does not
+/// accept it and typing a path by accident is not possible.
+const ROW_MIME_TYPE: &str = "application/x-grove-sidebar-row";
 
 fn item(label: &str, action: &str) -> gio::MenuItem {
     gio::MenuItem::new(Some(label), Some(action))
@@ -301,6 +312,15 @@ fn target_item(label: &str, action: &str, target: &glib::Variant) -> gio::MenuIt
     let item = gio::MenuItem::new(Some(label), None);
     item.set_action_and_target_value(Some(action), Some(target));
     item
+}
+
+/// Move Up and Move Down, the menu alternative to dragging; greyed out where a row cannot move.
+fn move_items(moves: Moves, up: &str, down: &str, target: &glib::Variant) -> gio::Menu {
+    let menu = gio::Menu::new();
+    for (label, action, possible) in [("Move Up", up, moves.up), ("Move Down", down, moves.down)] {
+        menu.append_item(&if possible { target_item(label, action, target) } else { item(label, "win.unavailable") });
+    }
+    menu
 }
 
 fn section(items: &[(&str, &str)]) -> gio::Menu {
@@ -328,6 +348,8 @@ fn main_menu() -> gio::Menu {
         &section(&[
             ("Rename Branch…", "win.rename-branch"),
             ("Pin / Unpin Worktree", "win.pin-worktree"),
+            ("Move Worktree Up", "win.move-worktree-up"),
+            ("Move Worktree Down", "win.move-worktree-down"),
             ("Archive / Unarchive Worktree", "win.archive-worktree"),
             ("Copy Worktree Path", "win.copy-path"),
             ("Copy Branch Name", "win.copy-branch"),
@@ -383,10 +405,8 @@ impl Window {
         // Client-side decorations without a title bar: the sidebar and the main area each have a header.
         window.set_titlebar(Some(&gtk::Box::builder().visible(false).build()));
 
-        // Sidebar header: window controls on the left (when the layout puts them there), "Grove",
-        // New worktree and the main menu.
-        let new_worktree = icon_button("list-add-symbolic", "win.new-worktree", "New worktree (Ctrl+Shift+N)", "New worktree");
-        new_worktree.add_css_class("grove-icon");
+        // Sidebar header: window controls on the left (when the layout puts them there), "Grove"
+        // and the main menu. New worktree is in the footer.
         let menu_button = gtk::MenuButton::builder().icon_name("open-menu-symbolic").menu_model(&main_menu()).tooltip_text("Menu").build();
         menu_button.set_has_frame(false);
         menu_button.update_property(&[gtk::accessible::Property::Label("Main menu")]);
@@ -396,7 +416,6 @@ impl Window {
         sidebar_header.add_css_class("grove-header");
         sidebar_header.append(&gtk::WindowControls::new(gtk::PackType::Start));
         sidebar_header.append(&app_title);
-        sidebar_header.append(&new_worktree);
         sidebar_header.append(&menu_button);
 
         // Sidebar: search, repositories and worktrees, then New worktree and Add repository.
@@ -487,7 +506,7 @@ impl Window {
         stack.set_hexpand(true);
         stack.add_named(&empty_state(), Some("empty"));
         let files = FileBrowser::new();
-        let files_panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let files_panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         files_panel.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         files_panel.append(&files.widget);
         files_panel.set_visible(false);
@@ -567,8 +586,12 @@ impl Window {
             files,
             extras: RefCell::new(Extras::default()),
             syncing: Cell::new(false),
+            searching: Cell::new(false),
+            dragged: RefCell::new(None),
+            drop_line: RefCell::new(None),
         });
         this.connect_sidebar();
+        this.connect_sidebar_drag();
         let weak = Rc::downgrade(&this);
         this.main_header.connect_width(move |_| {
             if let Some(this) = weak.upgrade() {
@@ -586,7 +609,8 @@ impl Window {
                 return;
             }
             let path = match this.rows.borrow().get(row.index() as usize) {
-                Some((SidebarRow::Worktree { path, .. }, _)) => path.clone(),
+                // Tab into the list selects the selected row again: keep focus there, for the arrows and the Menu key.
+                Some((SidebarRow::Worktree { path, selected: false, .. }, _)) => path.clone(),
                 _ => return,
             };
             let _ = list.activate_action("win.select-path", Some(&path.to_variant()));
@@ -594,11 +618,13 @@ impl Window {
         let weak = Rc::downgrade(self);
         self.sidebar.connect_row_activated(move |list, row| {
             let Some(this) = weak.upgrade() else { return };
-            let root = match this.rows.borrow().get(row.index() as usize) {
-                Some((SidebarRow::Heading { root, .. }, _)) => root.clone(),
+            let (action, target) = match this.rows.borrow().get(row.index() as usize) {
+                Some((SidebarRow::Heading { root, .. }, _)) => ("win.toggle-collapse", root.to_variant()),
+                // A click or Return on the row that is already selected goes to its terminal.
+                Some((SidebarRow::Worktree { path, selected: true, .. }, _)) => ("win.select-path", path.to_variant()),
                 _ => return,
             };
-            let _ = list.activate_action("win.toggle-collapse", Some(&root.to_variant()));
+            let _ = list.activate_action(action, Some(&target));
         });
         // Right-click, the Menu key or Shift+F10 opens the row's menu.
         let click = gtk::GestureClick::new();
@@ -632,12 +658,90 @@ impl Window {
         self.sidebar.add_controller(keys);
     }
 
+    /// Drag to reorder. The controllers are on the list, not on its rows, so they survive a rebuild.
+    fn connect_sidebar_drag(self: &Rc<Self>) {
+        let source = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).build();
+        let weak = Rc::downgrade(self);
+        source.connect_prepare(move |source, _, y| {
+            let this = weak.upgrade().filter(|this| !this.searching.get())?;
+            let row = this.sidebar.row_at_y(y as i32)?;
+            let dragged = DraggedRow::from_row(&this.rows.borrow().get(row.index() as usize)?.0)?;
+            // Hung from the pointer, so the line where the row lands stays visible.
+            source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&row))), 0, 0);
+            // The drag image shows the row itself, so this also keeps it readable over other rows.
+            row.add_css_class("grove-dragging");
+            *this.dragged.borrow_mut() = Some(dragged);
+            Some(gtk::gdk::ContentProvider::for_bytes(ROW_MIME_TYPE, &glib::Bytes::from_static(b"")))
+        });
+        let weak = Rc::downgrade(self);
+        source.connect_drag_end(move |_, _, _| {
+            if let Some(this) = weak.upgrade() {
+                this.dragged.take();
+                this.show_drop_line(None);
+                this.rows.borrow().iter().for_each(|(_, widgets)| widgets.item.remove_css_class("grove-dragging"));
+            }
+        });
+        self.sidebar.add_controller(source);
+
+        let formats = gtk::gdk::ContentFormats::new(&[ROW_MIME_TYPE]);
+        let target = gtk::DropTargetAsync::new(Some(formats), gtk::gdk::DragAction::MOVE);
+        let weak = Rc::downgrade(self);
+        target.connect_drag_motion(move |_, _, _, y| {
+            let landing = weak.upgrade().and_then(|this| {
+                let landing = this.landing_at(y);
+                this.show_drop_line(landing.as_ref());
+                landing
+            });
+            landing.map_or(gtk::gdk::DragAction::empty(), |_| gtk::gdk::DragAction::MOVE)
+        });
+        let weak = Rc::downgrade(self);
+        target.connect_drag_leave(move |_, _| {
+            if let Some(this) = weak.upgrade() {
+                this.show_drop_line(None);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        target.connect_drop(move |_, drop, _, y| {
+            let Some(this) = weak.upgrade() else { return false };
+            this.show_drop_line(None);
+            let (landing, dragged) = (this.landing_at(y), this.dragged.take());
+            let (Some(landing), Some(dragged)) = (landing, dragged) else { return false };
+            drop.finish(gtk::gdk::DragAction::MOVE);
+            let _ = match (dragged, landing.tree) {
+                (DraggedRow::Worktree(path), Some(tree)) => this.sidebar.activate_action("win.move-tree", Some(&(landing.root, path, tree).to_variant())),
+                (DraggedRow::Repository(root), _) => this.sidebar.activate_action("win.move-root", Some(&(root, landing.root).to_variant())),
+                (DraggedRow::Worktree(_), None) => Ok(()),
+            };
+            true
+        });
+        self.sidebar.add_controller(target);
+    }
+
+    /// Where the dragged row lands when it is dropped at `y` in the sidebar list.
+    fn landing_at(&self, y: f64) -> Option<Landing> {
+        let over = self.sidebar.row_at_y(y as i32)?.index() as usize;
+        let rows: Vec<SidebarRow> = self.rows.borrow().iter().map(|(row, _)| row.clone()).collect();
+        landing(&rows, self.dragged.borrow().as_ref()?, over)
+    }
+
+    /// Draws the line where the dragged row would land, or removes it.
+    fn show_drop_line(&self, landing: Option<&Landing>) {
+        let row = landing.and_then(|landing| self.sidebar.row_at_index(landing.line as i32));
+        if let Some(previous) = self.drop_line.replace(row.clone()) {
+            previous.remove_css_class("grove-drop-above");
+            previous.remove_css_class("grove-drop-below");
+        }
+        if let (Some(row), Some(landing)) = (row, landing) {
+            row.add_css_class(if landing.below { "grove-drop-below" } else { "grove-drop-above" });
+        }
+    }
+
     /// The menu of a sidebar row.
     fn row_menu(&self, row: &SidebarRow) -> Option<gio::Menu> {
         let extras = self.extras.borrow();
         let menu = gio::Menu::new();
         match row {
-            SidebarRow::Worktree { path, pinned, archived, muted, .. } => {
+            SidebarRow::Worktree { path, pinned, archived, muted, moves, manual, .. } => {
                 let target = path.to_variant();
                 let first = gio::Menu::new();
                 first.append_item(&target_item(if *pinned { "Unpin" } else { "Pin" }, "win.pin-path", &target));
@@ -649,6 +753,11 @@ impl Window {
                     first.append_item(&target_item("Open Pull Request", "win.open-pull-request", &target));
                 }
                 menu.append_section(None, &first);
+                let order = move_items(*moves, "win.move-path-up", "win.move-path-down", &target);
+                if *manual {
+                    order.append_item(&target_item("Reset Order", "win.reset-order", &target));
+                }
+                menu.append_section(None, &order);
                 let second = gio::Menu::new();
                 second.append_item(&target_item("Rename Branch…", "win.rename-path", &target));
                 second.append_item(&target_item("Copy Path", "win.copy-path-of", &target));
@@ -656,8 +765,9 @@ impl Window {
                 second.append_item(&target_item("Remove Worktree…", "win.remove-path", &target));
                 menu.append_section(None, &second);
             }
-            SidebarRow::Heading { root, collapsed, .. } => {
+            SidebarRow::Heading { root, collapsed, moves, .. } => {
                 let target = root.to_variant();
+                menu.append_section(None, &move_items(*moves, "win.move-root-up", "win.move-root-down", &target));
                 menu.append_item(&target_item(if *collapsed { "Show Worktrees" } else { "Hide Worktrees" }, "win.toggle-collapse", &target));
                 menu.append_item(&target_item("Open Folder", "win.reveal-path", &target));
                 menu.append_item(&target_item("Remove from Grove…", "win.remove-root", &target));
@@ -667,7 +777,7 @@ impl Window {
         Some(menu)
     }
 
-    fn show_row_menu(&self, index: usize, x: f64, y: f64) {
+    fn show_row_menu(self: &Rc<Self>, index: usize, x: f64, y: f64) {
         let row = match self.rows.borrow().get(index) {
             Some((row, _)) => row.clone(),
             None => return,
@@ -677,11 +787,38 @@ impl Window {
         popover.set_parent(&self.sidebar);
         popover.set_has_arrow(false);
         popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-        popover.connect_closed(|popover| {
-            let popover = popover.clone();
-            glib::idle_add_local_once(move || popover.unparent());
+        let before = gtk::prelude::RootExt::focus(&self.window);
+        let weak = Rc::downgrade(self);
+        popover.connect_closed(move |popover| {
+            let (popover, weak, key, before) = (popover.clone(), weak.clone(), row.key(), before.clone());
+            glib::idle_add_local_once(move || {
+                popover.unparent();
+                if let Some(this) = weak.upgrade() {
+                    this.focus_after_menu(&key, before);
+                }
+            });
         });
         popover.popup();
+    }
+
+    /// A closed menu leaves keyboard focus nowhere: gives it back to the sidebar row the menu was for
+    /// (which may have moved), or to what had it before. A dialog the menu opened keeps it.
+    fn focus_after_menu(&self, key: &str, before: Option<gtk::Widget>) {
+        let sidebar = self.sidebar.upcast_ref::<gtk::Widget>();
+        if gtk::prelude::RootExt::focus(&self.window).is_some_and(|focus| &focus != sidebar) {
+            return;
+        }
+        match before {
+            Some(widget) if &widget != sidebar && !widget.is_ancestor(sidebar) && widget.root().is_some() => {
+                widget.grab_focus();
+            }
+            _ => {
+                let item = self.rows.borrow().iter().find(|(row, _)| row.key() == key).map(|(_, widgets)| widgets.item.clone());
+                if let Some(item) = item {
+                    item.grab_focus();
+                }
+            }
+        }
     }
 
     /// Makes the widgets match `state`. `page` returns the page widget of a pane.
@@ -689,6 +826,7 @@ impl Window {
         self.syncing.set(true);
         *self.extras.borrow_mut() = extras.clone();
         self.window.set_title(Some(&state.title));
+        self.searching.set(state.searching);
         self.apply_sidebar(&state.sidebar);
         for (path, tabs, active) in &state.notebooks {
             self.apply_notebook(path, tabs, *active, page);
@@ -864,13 +1002,20 @@ impl Window {
         let mut rows = self.rows.borrow_mut();
         let current: Vec<SidebarRow> = rows.iter().map(|(row, _)| row.clone()).collect();
         if !same_rows(&current, desired) {
-            // Structure changed: rebuild. Otherwise labels are updated in place to keep focus.
+            // Structure changed: rebuild, then give keyboard focus back to the same row (a moved one, say).
+            // Otherwise labels are updated in place to keep focus.
+            let focused = gtk::prelude::RootExt::focus(&self.window).filter(|focus| focus.is_ancestor(&self.sidebar)).and_then(|_| self.sidebar.focus_child());
+            let focused = focused.and_then(|child| rows.iter().find(|(_, widgets)| widgets.item == child).map(|(row, _)| row.key()));
+            self.drop_line.take();
             self.sidebar.remove_all();
             rows.clear();
             for row in desired {
                 let widgets = row_widgets(row);
                 self.sidebar.append(&widgets.item);
                 rows.push((SidebarRow::Empty { text: String::new() }, widgets));
+            }
+            if let Some(place) = focused.and_then(|key| desired.iter().position(|row| row.key() == key)) {
+                rows[place].1.item.grab_focus();
             }
         }
         for (index, row) in desired.iter().enumerate() {

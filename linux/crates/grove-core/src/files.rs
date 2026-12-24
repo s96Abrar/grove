@@ -101,6 +101,16 @@ impl StatusIndex {
     }
 }
 
+/// `directory` from the worktree's own folder down, e.g. "grove/Sources" (FileBrowser.location).
+pub fn location(directory: &str, root: &str) -> String {
+    let name = crate::window_state::display_name(root);
+    match directory.strip_prefix(root) {
+        Some("") => name,
+        Some(rest) if rest.starts_with('/') => format!("{name}{rest}"),
+        _ => crate::window_state::display_name(directory),
+    }
+}
+
 /// One entry of a folder listing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -205,6 +215,14 @@ mod tests {
         assert_eq!(index.marker_for("/top/dir", "/top"), Some(("•", "Contains changes")));
         assert_eq!(index.marker_for("/top/a.txt", "/top"), Some(("M", "Modified")));
         assert_eq!(marker("UU"), ("!", "Merge conflict"));
+    }
+
+    #[test]
+    fn the_location_starts_at_the_worktree_folder() {
+        assert_eq!(location("/src/grove", "/src/grove"), "grove");
+        assert_eq!(location("/src/grove/Sources/Grove", "/src/grove"), "grove/Sources/Grove");
+        // Only at a component boundary, and a folder elsewhere shows its own name.
+        assert_eq!(location("/src/grove-other/x", "/src/grove"), "x");
     }
 
     #[test]

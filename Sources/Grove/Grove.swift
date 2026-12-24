@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import UniformTypeIdentifiers
 
 @main struct GroveApp: App {
     @StateObject private var workspace = Workspace()
@@ -58,6 +59,8 @@ import Combine
                     .keyboardShortcut("n").disabled(workspace.selected == nil || workspace.busy)
                 Button("Pin / Unpin Worktree") { if let tree = workspace.selected { workspace.pin(tree) } }
                     .disabled(workspace.selected == nil)
+                Button("Move Worktree Up") { workspace.moveSelectedTree(offset: -1) }.disabled(workspace.selected == nil)
+                Button("Move Worktree Down") { workspace.moveSelectedTree(offset: 1) }.disabled(workspace.selected == nil)
                 Button("Archive / Unarchive Worktree") { if let tree = workspace.selected { workspace.archive(tree) } }
                     .keyboardShortcut(.delete, modifiers: [.command, .shift]).disabled(workspace.selected == nil)
                 Button("Rename Branch…") { workspace.requestRenameSelected() }
@@ -99,6 +102,8 @@ struct SidebarView: View {
     @Binding var renamedBranch: String
     @State private var search = ""
     @State private var searchCollapsedRoots = Set<String>()
+    @State private var dragged: SidebarItem?
+    @State private var dropTarget: SidebarItem?
     private var theme: AppTheme {
         AppTheme.resolved(tier: profile.effectiveTier, animationsEnabled: profile.animationsEnabled,
                           scheme: colorScheme, reduceTransparency: reduceTransparency, reduceMotion: reduceMotion)
@@ -108,17 +113,20 @@ struct SidebarView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+            HStack {
                 Text("Grove").font(.groveTitleSm)
                 Spacer()
-                Button { model.snapshotFocus(); model.showCreateSheet = true } label: {
-                    Image(systemName: "plus").frame(width: 28, height: 28).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(model.selected == nil || model.busy)
-                    .help("New worktree").accessibilityLabel("New worktree")
             }.padding(.leading, 78).padding(.trailing, 16).frame(height: GroveMetrics.headerHeight)
             GroveDivider()
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Find a worktree…", text: $search).textFieldStyle(.roundedBorder).font(.groveBodySm).accessibilityLabel("Search worktrees")
+                    .overlay(alignment: .trailing) {
+                        if !search.isEmpty {
+                            Button { search = "" } label: {
+                                Image(systemName: "xmark.circle.fill").frame(width: 24, height: 24).contentShape(Rectangle())
+                            }.buttonStyle(.plain).foregroundStyle(GroveColor.onSurfaceVariant).help("Clear search").accessibilityLabel("Clear search")
+                        }
+                    }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(model.roots, id: \.self) { root in
@@ -138,6 +146,12 @@ struct SidebarView: View {
                                     WorktreeRow(tree: tree, isSelected: model.selected == tree)
                                         .contentShape(Rectangle())
                                         .onTapGesture { model.select(tree) }
+                                        .focusable(interactions: .activate)
+                                        .onKeyPress(keys: [.return, .space]) { _ in model.select(tree); return .handled }
+                                        .accessibilityAddTraits(model.selected == tree ? [.isButton, .isSelected] : .isButton)
+                                        .accessibilityAction { model.select(tree) }
+                                        .sidebarDrag(.worktree(tree.path), enabled: search.isEmpty, dragged: $dragged)
+                                        .sidebarDrop(SidebarDrop(model: model, root: root, tree: tree.path, dragged: $dragged, target: $dropTarget), enabled: search.isEmpty)
                                         .contextMenu {
                                             Button(model.saved.pinned.contains(tree.path) ? "Unpin" : "Pin") { model.pin(tree) }
                                             Button(model.saved.archived.contains(tree.path) ? "Unarchive" : "Archive") { model.archive(tree) }
@@ -146,6 +160,10 @@ struct SidebarView: View {
                                             }
                                             if let link = model.pullRequests[tree.path]?.url, link.hasPrefix("https://"), let url = URL(string: link) {
                                                 Button("Open Pull Request") { NSWorkspace.shared.open(url) }
+                                            }
+                                            moveButtons(previous: model.treeNeighbor(tree.path, in: root, offset: -1), next: model.treeNeighbor(tree.path, in: root, offset: 1)) { model.moveTree(tree.path, to: $0, in: root) }
+                                            if model.saved.worktreeOrder?[root] != nil {
+                                                Button("Reset Order") { withProfileAnimation { model.resetTreeOrder(root) } }
                                             }
                                             Button("Rename branch…") { renamedBranch = tree.branch; model.requestRename(tree) }
                                             Button("Remove worktree…", role: .destructive) { model.requestRemove(tree) }.disabled(tree.path == root || model.isFolder(root))
@@ -158,11 +176,15 @@ struct SidebarView: View {
                                     Spacer(minLength: 0)
                                     Text("\(model.visibleTrees(root).count)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
                                 }
+                                .contentShape(Rectangle())
                                 .contextMenu {
+                                    moveButtons(previous: model.rootNeighbor(root, offset: -1), next: model.rootNeighbor(root, offset: 1)) { model.moveRoot(root, to: $0) }
                                     Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: root) }
                                     Button("Remove from Grove…", role: .destructive) { model.requestRemoveRoot(root) }
                                 }
+                                .sidebarDrag(.repository(root), enabled: search.isEmpty, dragged: $dragged)
                             }
+                            .sidebarDrop(SidebarDrop(model: model, root: root, tree: nil, dragged: $dragged, target: $dropTarget), enabled: search.isEmpty)
                         }
                         if !search.isEmpty && !model.roots.contains(where: { !visibleMatches($0).isEmpty }) {
                             VStack(alignment: .leading, spacing: 8) {
@@ -183,6 +205,88 @@ struct SidebarView: View {
             .background(theme.material.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.sidebarBackground))
             .environment(\.appTheme, theme)
             .onChange(of: search) { _, _ in searchCollapsedRoots.removeAll() }
+    }
+    /// The menu alternative to dragging.
+    @ViewBuilder private func moveButtons(previous: String?, next: String?, move: @escaping (String) -> Void) -> some View {
+        Button("Move Up") { if let previous { withProfileAnimation { move(previous) } } }.disabled(previous == nil || !search.isEmpty)
+        Button("Move Down") { if let next { withProfileAnimation { move(next) } } }.disabled(next == nil || !search.isEmpty)
+    }
+}
+
+// MARK: - Sidebar drag to reorder
+
+private enum SidebarItem: Equatable { case repository(String), worktree(String) }
+
+private extension UTType {
+    /// Grove's own type, so a row cannot be dropped on a terminal and nothing
+    /// from another app lands here. Declared in package_app.py.
+    static let groveSidebarRow = UTType(exportedAs: "local.grove.sidebar-row")
+}
+
+/// Drop handling for a repository section (`tree` nil) or one of its worktree
+/// rows. A repository dragged over a row counts as over that row's section.
+private struct SidebarDrop: DropDelegate {
+    let model: Workspace
+    let root: String
+    let tree: String?
+    @Binding var dragged: SidebarItem?
+    @Binding var target: SidebarItem?
+    var item: SidebarItem { tree.map { .worktree($0) } ?? .repository(root) }
+    private var destination: SidebarItem? {
+        switch dragged {
+        case .repository(let path): return path == root ? nil : .repository(root)
+        case .worktree(let path): return tree.flatMap { model.canMoveTree(path, to: $0, in: root) ? .worktree($0) : nil }
+        case nil: return nil
+        }
+    }
+    /// The dragged row lands below this one when it comes from above.
+    var landsBelow: Bool {
+        let order: [String], from: String
+        switch dragged {
+        case .repository(let path): order = model.roots; from = path
+        case .worktree(let path): order = model.visibleTrees(root).map(\.path); from = path
+        case nil: return false
+        }
+        guard let start = order.firstIndex(of: from), let end = order.firstIndex(of: tree ?? root) else { return false }
+        return start < end
+    }
+    func validateDrop(info: DropInfo) -> Bool { destination != nil }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        if target != destination { target = destination }
+        return DropProposal(operation: destination == nil ? .forbidden : .move)
+    }
+    func dropExited(info: DropInfo) { target = nil }
+    func performDrop(info: DropInfo) -> Bool {
+        defer { dragged = nil; target = nil }
+        guard let dragged, destination != nil else { return false }
+        withProfileAnimation {
+            switch dragged {
+            case .repository(let path): model.moveRoot(path, to: root)
+            case .worktree(let path): if let tree { model.moveTree(path, to: tree, in: root) }
+            }
+        }
+        return true
+    }
+}
+
+private extension View {
+    @ViewBuilder func sidebarDrag(_ item: SidebarItem, enabled: Bool, dragged: Binding<SidebarItem?>) -> some View {
+        if enabled {
+            onDrag {
+                dragged.wrappedValue = item
+                let provider = NSItemProvider()
+                provider.registerDataRepresentation(forTypeIdentifier: UTType.groveSidebarRow.identifier, visibility: .ownProcess) { $0(Data(), nil); return nil }
+                return provider
+            }
+        } else { self }
+    }
+    /// Accepts drops and shows a line on the edge where the dragged row would land.
+    @ViewBuilder func sidebarDrop(_ drop: SidebarDrop, enabled: Bool) -> some View {
+        if enabled {
+            overlay(alignment: drop.target == drop.item && drop.landsBelow ? .bottom : .top) {
+                if drop.target == drop.item { Capsule().fill(GroveColor.primary).frame(height: 2).allowsHitTesting(false) }
+            }.onDrop(of: [.groveSidebarRow], delegate: drop)
+        } else { self }
     }
 }
 
@@ -788,7 +892,7 @@ struct WorktreeRow: View {
         HStack(spacing: 6) {
             Image(systemName: status.symbol)
                 .foregroundStyle(status.color)
-                .font(.system(size: 9))
+                .font(.system(size: 11))
                 .accessibilityLabel(status.accessibilityLabel)
             Text(tree.branch)
                 .font(.groveMonoSm)
@@ -796,14 +900,14 @@ struct WorktreeRow: View {
                 .lineLimit(1).truncationMode(.middle)
             if let summary, summary.dirty {
                 Text(compact || !summary.hasLineCounts ? "•" : "+\(summary.additions) −\(summary.deletions)")
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(GroveColor.onSurfaceVariant)
             }
             Spacer(minLength: 0)
             if status == .awaitingInput { chip("?", GroveColor.attentionContainer, GroveColor.onAttentionContainer) }
             if status == .failed { chip("err", GroveColor.errorContainer, GroveColor.onErrorContainer) }
             if let pr = pullRequest { PullRequestBadge(summary: pr) }
-            if model.saved.pinned.contains(tree.path) { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(GroveColor.primary) }
+            if model.saved.pinned.contains(tree.path) { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(GroveColor.primary) }
         }
         .padding(.horizontal, 8).padding(.vertical, compact ? 4 : 8)
         .background(isSelected ? GroveColor.primaryContainer : Color.clear, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
@@ -812,7 +916,7 @@ struct WorktreeRow: View {
         .accessibilityLabel("Worktree \(tree.branch), \(status.accessibilityLabel)\(summary?.dirty == true ? ", uncommitted changes" : "")\(pullRequest.map { ", " + $0.summary } ?? "")")
     }
     private func chip(_ text: String, _ fill: Color, _ ink: Color) -> some View {
-        Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(ink)
+        Text(text).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(ink)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(fill, in: RoundedRectangle(cornerRadius: GroveRadius.xs))
     }
@@ -1001,7 +1105,7 @@ struct PullRequestBadge: View {
             Image(systemName: symbol).font(.system(size: 8, weight: .bold))
             Text("#\(summary.number)")
         }
-        .font(.system(size: 10, design: .monospaced))
+        .font(.system(size: 11, design: .monospaced))
         .padding(.horizontal, 5).padding(.vertical, 2)
         .background(color.opacity(0.15), in: Capsule())
         .foregroundStyle(color)

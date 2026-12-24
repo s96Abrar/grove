@@ -12,31 +12,41 @@ struct FileBrowser: View {
     /// absolute path; empty outside a repository.
     @State private var status = StatusIndex()
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button { directory = URL(fileURLWithPath: directory ?? root).deletingLastPathComponent().path; load() } label: { Image(systemName: "arrow.up") }.accessibilityLabel("Parent folder").disabled((directory ?? root) == root)
-                Text(URL(fileURLWithPath: directory ?? root).lastPathComponent).font(.caption).lineLimit(1)
-                Spacer()
-                Button { load() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Reload files")
-            }.buttonStyle(.plain).padding(12)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                headerButton("arrow.up", "Parent folder") { directory = URL(fileURLWithPath: directory ?? root).deletingLastPathComponent().path; load() }
+                    .disabled((directory ?? root) == root)
+                Text(location).font(.groveLabelMd).lineLimit(1).truncationMode(.head).help(directory ?? root)
+                Spacer(minLength: 0)
+                headerButton("arrow.clockwise", "Reload files") { load() }
+            }.padding(.horizontal, 8).frame(height: GroveMetrics.tabBarHeight)
+            GroveDivider()
             List(files, id: \.path) { file in
                 Button {
                     if (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { directory = file.path; load() }
                     else { open(file) }
                 } label: {
-                    HStack(spacing: 4) {
-                        Label(file.lastPathComponent, systemImage: (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true ? "folder" : "doc.text").font(.system(size: 11)).lineLimit(1)
+                    HStack(spacing: 8) {
+                        Image(systemName: (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true ? "folder" : "doc.text")
+                            .foregroundStyle(GroveColor.onSurfaceVariant).frame(width: 16).accessibilityHidden(true)
+                        Text(file.lastPathComponent).foregroundStyle(GroveColor.onSurface).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 0)
                         if let marker = marker(for: file) {
-                            Text(marker.symbol).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(marker.color)
+                            Text(marker.symbol).font(.groveMonoSm.weight(.semibold)).foregroundStyle(marker.color)
                                 .help(marker.description).accessibilityLabel(marker.description)
                         }
-                    }
+                    }.font(.groveBodySm).frame(height: 24).contentShape(Rectangle())
                 }.buttonStyle(.plain).contextMenu { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) } }
+                .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
             }
-            if let error { Text(ErrorExplainer.explain(error)).font(.caption).foregroundStyle(GroveColor.error).padding().textSelection(.enabled) }
-            else if files.isEmpty { Text("No visible files in this folder.").font(.caption).foregroundStyle(.secondary).padding() }
-        }.frame(minWidth: 180, idealWidth: 220, maxWidth: 300).task { load() }
+            .listStyle(.plain).scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 24)
+            .overlay {
+                if let error { Text(ErrorExplainer.explain(error)).font(.groveBodySm).foregroundStyle(GroveColor.error).multilineTextAlignment(.center).padding().textSelection(.enabled) }
+                else if files.isEmpty { Text("No visible files in this folder.").font(.groveBodySm).foregroundStyle(GroveColor.onSurfaceVariant).multilineTextAlignment(.center).padding() }
+            }
+        }.background(GroveColor.surfaceContainer)
+        .frame(minWidth: 180, idealWidth: 220, maxWidth: 300).task { load() }
         .confirmationDialog("Open “\(confirming?.lastPathComponent ?? "")”?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
             Button("Open") { if let file = confirming { NSWorkspace.shared.open(file) }; confirming = nil }
             Button("Reveal in Finder") { if let file = confirming { NSWorkspace.shared.activateFileViewerSelecting([file]) }; confirming = nil }
@@ -44,6 +54,17 @@ struct FileBrowser: View {
         } message: {
             Text("This file can run code on your Mac. Files checked out with Git are not checked by Gatekeeper. Only open it if you trust this repository.")
         }
+    }
+    /// The current folder from the worktree's own folder down, e.g. "grove/Sources".
+    private var location: String {
+        let current = directory ?? root
+        let name = URL(fileURLWithPath: root).lastPathComponent
+        return current.hasPrefix(root + "/") ? name + current.dropFirst(root.count) : URL(fileURLWithPath: current).lastPathComponent
+    }
+    private func headerButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11)).frame(width: 28, height: 28).contentShape(Rectangle())
+        }.buttonStyle(.plain).foregroundStyle(GroveColor.onSurfaceVariant).help(label).accessibilityLabel(label)
     }
     /// Ordinary documents open directly; anything that can run code asks first.
     private func open(_ file: URL) {

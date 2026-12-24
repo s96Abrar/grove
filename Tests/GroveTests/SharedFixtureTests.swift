@@ -84,6 +84,7 @@ final class SharedFixtureTests: XCTestCase {
             let pinned = Set(item["pinned"] as? [String] ?? [])
             let model = try makeModel(roots: [root], trees: [root: trees], panes: panes, pinned: pinned)
             model.triageSort = item["triageSort"] as? Bool ?? true
+            if let manual = item["manual"] as? [String] { model.saved.worktreeOrder = [root: manual] }
             for snapshot in item["snapshots"] as? [[String: String]] ?? [] {
                 for (path, state) in snapshot {
                     if let record = panes[path] { model.session(record).state = state }

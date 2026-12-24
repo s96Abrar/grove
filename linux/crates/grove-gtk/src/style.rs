@@ -99,6 +99,18 @@ notebook.grove-tabs > stack { background-color: @grove_surface; }
 notebook.grove-tabs > header > tabs > tab button { min-width: 18px; min-height: 18px; padding: 0; }
 .grove-tab-tools button { min-height: 24px; min-width: 24px; padding: 0 4px; }
 
+/* File browser: surface-container. 37 px puts the header's border on the same line as the tab bar's (36 px plus the notebook's own pixel). */
+.grove-files { background-color: @grove_surface_container; color: @grove_on_surface; }
+.grove-files-header { min-height: 37px; padding: 0 8px; border-bottom: 1px solid @grove_outline_variant; }
+.grove-files list { background: none; padding: 4px 0; }
+.grove-files list > row { min-height: 24px; padding: 0 8px; margin: 0; font-size: 12px; background: none; color: @grove_on_surface; outline-offset: -2px; }
+.grove-files list > row:hover { background-color: alpha(@grove_on_surface, 0.05); }
+.grove-files list > row:focus-visible { outline: 2px solid @grove_primary; }
+.grove-files list > row:selected { background-color: @grove_primary_container; color: @grove_on_primary_container; }
+.grove-files list > row:selected .grove-quiet { color: @grove_on_primary_container; }
+.grove-files-message { padding: 16px; font-size: 12px; color: @grove_on_surface_variant; }
+.grove-files-message.error { color: @grove_error; }
+
 /* Pills and chips. */
 menubutton.grove-pill > button { background-image: none; background-color: @grove_surface_high; border-radius: 9999px; padding: 0 10px; min-height: 26px; color: @grove_on_surface_variant; font-size: 11px; font-weight: 500; border: none; box-shadow: none; }
 menubutton.grove-pill > button:hover, menubutton.grove-pill > button:checked { background-color: @grove_surface_highest; }
@@ -107,7 +119,7 @@ button.grove-attention-pill:hover { background-color: shade(@grove_attention_con
 button.grove-palette-chip { background-image: none; background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 6px; padding: 0 8px; min-height: 26px; color: @grove_on_surface_variant; box-shadow: none; }
 .grove-keychip { font-family: monospace; font-size: 11.5px; color: @grove_on_surface_variant; background-color: @grove_surface_high; border-radius: 4px; padding: 1px 6px; }
 .grove-keychip.on-surface { background-color: @grove_surface; }
-.grove-chip { font-family: monospace; font-size: 10px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
+.grove-chip { font-family: monospace; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
 .grove-chip.attention { background-color: @grove_attention_container; color: @grove_on_attention_container; }
 .grove-chip.error { background-color: @grove_error_container; color: @grove_on_error_container; }
 
@@ -138,11 +150,18 @@ button.grove-palette-chip { background-image: none; background-color: @grove_sur
 .grove-sidebar list > row.grove-heading:hover { background-color: alpha(@grove_on_surface, 0.03); }
 .grove-sidebar list > row:selected { background-color: @grove_primary_container; color: @grove_on_primary_container; box-shadow: inset 0 0 0 1px alpha(@grove_primary, 0.4); }
 .grove-sidebar list > row:selected .grove-branch, .grove-sidebar list > row:selected .grove-quiet { color: @grove_on_primary_container; }
+.grove-sidebar list > row:focus-visible { outline: 2px solid @grove_primary; }
+.grove-sidebar list > row.grove-dragging { background-color: @grove_surface_highest; }
+.grove-sidebar list > row.grove-dragging:selected { background-color: @grove_primary_container; }
+/* The line where a dragged row would land, in place of the theme's frame around the whole list. */
+.grove-sidebar list:drop(active) { box-shadow: none; }
+.grove-sidebar list > row.grove-drop-above, .grove-sidebar list > row.grove-drop-above:selected { box-shadow: inset 0 2px @grove_primary; }
+.grove-sidebar list > row.grove-drop-below, .grove-sidebar list > row.grove-drop-below:selected { box-shadow: inset 0 -2px @grove_primary; }
 .grove-sidebar list > row.compact { padding-top: 3px; padding-bottom: 3px; }
 .grove-branch { font-family: monospace; font-size: 11.5px; }
 .grove-branch.quiet { color: @grove_on_surface_variant; }
-.grove-mark { font-size: 9px; min-width: 10px; }
-.grove-detail { font-family: monospace; font-size: 10px; color: @grove_on_surface_variant; }
+.grove-mark { font-size: 11px; min-width: 10px; }
+.grove-detail { font-family: monospace; font-size: 11px; color: @grove_on_surface_variant; }
 .grove-pin { color: @grove_primary; }
 .grove-sidebar-footer { padding: 8px; border-top: 1px solid @grove_outline_variant; }
 button.grove-footer-row { background: none; border: none; box-shadow: none; min-height: 28px; padding: 0 8px; border-radius: 6px; color: @grove_on_surface; font-size: 12px; font-weight: 500; }

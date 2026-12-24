@@ -21,7 +21,7 @@ import tempfile
 import time
 import urllib.parse
 
-CHECKS = 34
+CHECKS = 35
 if len(sys.argv) != 2:
     sys.exit("usage: linux_app_check.py PATH_TO_GROVE_BINARY")
 GROVE = pathlib.Path(sys.argv[1]).resolve()
@@ -483,8 +483,9 @@ def main():
         launch_b.keys("ctrl+shift+g")
         launch_b.wait_runtime(lambda s: not s["changesVisible"], 10, "Ctrl+Shift+G hides the Changes view")
         launch_b.keys("ctrl+shift+b")
-        launch_b.wait_runtime(lambda s: s["filesVisible"], 10, "Ctrl+Shift+B shows the file browser")
+        launch_b.wait_runtime(lambda s: s["filesVisible"] and (s["files"] or {}).get("location") == scenario.repo.name and "tracked.txt" in s["files"]["entries"], 10, "Ctrl+Shift+B shows the file browser at the worktree's folder")
         launch_b.keys("ctrl+shift+b")
+        launch_b.wait_runtime(lambda s: not s["filesVisible"], 10, "Ctrl+Shift+B hides the file browser")
         git(scenario.repo, "checkout", "--", "tracked.txt")
         step(25, "the Changes view shows the diff, the sidebar shows +1 −1, and the file browser toggles")
 
@@ -712,6 +713,44 @@ def main():
         bad.keys("Escape", newest=True)
         wait_for(lambda: len(bad.windows()) == 1, 10, "Escape closes the error dialog")
         step(21, "a bad --add shows an error dialog that Escape closes")
+
+        # 35. The user's own order: a worktree and a repository move, Ctrl+1 follows, and a relaunch keeps it.
+        ordering = Scenario()
+        try:
+            repo, side, second = ordering.repo, ordering.root / "side", ordering.root / "second"
+            git(repo, "worktree", "add", "-q", "-b", "side", str(side))
+            second.mkdir()
+            git(second, "init", "-q", "-b", "main")
+            git(second, "commit", "-q", "--allow-empty", "-m", "initial")
+
+            def rows(*paths):
+                wanted = [f"{kind}:{path}" for kind, path in paths]
+                return lambda s: [row["key"] for row in s["sidebar"]] == wanted
+
+            plain_shells = {"GROVE_TMUX": "none"}
+            mover = ordering.launch(["--add", str(repo), "--add", str(second)], extra=plain_shells)
+            global_stops.append(mover)
+            mover.wait_runtime(rows(("root", repo), ("tree", repo), ("tree", side), ("root", second), ("tree", second)), 30, "worktrees start in branch order")
+            # What a drop does; the first one goes to another repository's worktree and is refused.
+            mover.control(f"action-v win.move-tree {json.dumps([str(repo), str(repo), str(second)]).replace('[', '(').replace(']', ')')}")
+            mover.control(f"action-v win.move-path-up {json.dumps(str(side))}")
+            mover.wait_runtime(rows(("root", repo), ("tree", side), ("tree", repo), ("root", second), ("tree", second)), 10, "Move Up puts the worktree first")
+            mover.control(f"action-v win.move-root {json.dumps([str(repo), str(second)]).replace('[', '(').replace(']', ')')}")
+            moved = rows(("root", second), ("tree", second), ("root", repo), ("tree", side), ("tree", repo))
+            mover.wait_runtime(moved, 10, "the repository moves below the other one")
+            mover.keys("ctrl+2")
+            mover.wait_runtime(lambda s: s["selected"] == str(side), 10, "Ctrl+2 follows the new order")
+            expect(mover.stop(signal.SIGTERM) == 0, "the reordered session quits with status 0")
+            expect(ordering.saved()["worktreeOrder"] == {str(repo): [str(side), str(repo)]}, "the order is saved")
+            (ordering.verify / "grove-runtime.json").unlink()
+            again = ordering.launch(extra=plain_shells)
+            global_stops.append(again)
+            again.wait_runtime(moved, 30, "a relaunch keeps the order")
+            again.control(f"action-v win.reset-order {json.dumps(str(side))}")
+            again.wait_runtime(rows(("root", second), ("tree", second), ("root", repo), ("tree", repo), ("tree", side)), 10, "Reset Order sorts by branch again")
+        finally:
+            ordering.close()
+        step(35, "a worktree and a repository keep the order the user gave them after a relaunch, until Reset Order")
     except Failure as failure:
         print(f"FAIL  {failure}", flush=True)
         for launch in global_stops:

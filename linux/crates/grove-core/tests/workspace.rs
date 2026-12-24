@@ -104,6 +104,82 @@ fn add_and_select_a_repository_and_a_plain_folder() {
     assert_eq!(reopened.roots(), workspace.roots());
 }
 
+/// The cases of Tests/GroveTests/SidebarOrderTests.swift.
+#[test]
+fn repositories_and_worktrees_keep_the_users_order() {
+    let sandbox = Sandbox::new("order");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let task = checkout(&mut workspace, "task");
+    // Repositories: down lands after the target, up lands before it.
+    workspace.saved.roots = vec![root.clone(), "/b".into(), "/c".into()];
+    assert!(workspace.move_root(&root, "/c"));
+    assert_eq!(workspace.roots(), ["/b", "/c", root.as_str()]);
+    assert!(workspace.move_root(&root, "/b"));
+    assert_eq!(workspace.roots(), [root.as_str(), "/b", "/c"]);
+    assert!(!workspace.move_root("/unknown", "/b"));
+    assert!(!workspace.move_root_by(&root, -1), "already first");
+    assert!(workspace.move_root_by("/c", -1));
+    assert_eq!(workspace.roots(), [root.as_str(), "/c", "/b"]);
+    workspace.saved.roots = vec![root.clone()];
+
+    let tree = |name: &str, branch: &str| Worktree { path: format!("{root}/{name}"), branch: branch.into() };
+    let (a, hidden) = (tree("a", "aaa"), tree("h", "hhh"));
+    let task_tree = Worktree { path: task.clone(), branch: "task".into() };
+    workspace.trees.insert(root.clone(), vec![a.clone(), hidden.clone(), task_tree.clone()]);
+    workspace.saved.archived = [hidden.path.clone()].into();
+    let order = |workspace: &Workspace| workspace.visible_trees(&root).into_iter().map(|tree| tree.branch).collect::<Vec<_>>();
+    assert_eq!(order(&workspace), ["aaa", "task"]);
+    assert_eq!(workspace.tree_neighbor(&a.path, &root, -1), None);
+    assert!(!workspace.has_manual_order(&root));
+    // Up past an archived worktree that is not shown.
+    assert!(workspace.move_tree_by(&task, -1));
+    assert_eq!(order(&workspace), ["task", "aaa"]);
+    assert_eq!(workspace.ordered_trees()[0].path, task, "Ctrl+1 follows the order");
+    assert!(!workspace.move_tree_by(&task, -1), "already first");
+    // A new worktree goes last, and the order is saved.
+    workspace.trees.get_mut(&root).expect("trees").push(tree("0", "000"));
+    assert_eq!(order(&workspace), ["task", "aaa", "000"]);
+    let saved = open(&sandbox).saved.worktree_order.expect("saved order");
+    assert_eq!(saved[&root], [task.clone(), a.path.clone(), hidden.path.clone()]);
+    // Pinned rows stay on top and do not mix with the others.
+    workspace.saved.pinned = [a.path.clone()].into();
+    assert_eq!(order(&workspace), ["aaa", "task", "000"]);
+    assert!(!workspace.move_tree(&task, &a.path, &root));
+    assert_eq!(workspace.tree_neighbor(&task, &root, -1), None);
+    assert_eq!(order(&workspace), ["aaa", "task", "000"]);
+    assert!(!workspace.can_move_tree(&task, "/other/x", &root));
+    let state = WindowState::from(&workspace);
+    let moves: Vec<(bool, bool)> = state
+        .sidebar
+        .iter()
+        .filter_map(|row| match row {
+            SidebarRow::Worktree { moves, manual: true, .. } => Some((moves.up, moves.down)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(moves, [(false, false), (false, true), (true, false)], "the menu offers the moves that work");
+    workspace.search = "a".into();
+    let state = WindowState::from(&workspace);
+    assert!(state.searching);
+    assert!(!state.sidebar.iter().any(|row| matches!(row, SidebarRow::Worktree { moves, .. } if moves.up || moves.down)), "off while searching");
+    workspace.search.clear();
+    // Removing a worktree drops it from the order; reset sorts automatically again.
+    let job = workspace.prepare_remove(&task_tree).expect("remove job");
+    let outcome = job.run();
+    assert_eq!(outcome, RemoveOutcome::Removed);
+    workspace.finish_remove(&job, outcome);
+    assert_eq!(workspace.saved.worktree_order.as_ref().expect("orders")[&root], [a.path.clone(), hidden.path.clone()]);
+    workspace.reset_tree_order(&root);
+    assert!(!workspace.has_manual_order(&root));
+    // Forgetting the repository forgets its order.
+    assert!(workspace.move_tree(&hidden.path, &tree("0", "000").path, &root));
+    let removal = workspace.prepare_remove_root(&root).expect("removal");
+    workspace.finish_remove_root(&removal, Ok(()));
+    assert!(!workspace.has_manual_order(&root));
+}
+
 #[test]
 fn create_then_remove_keeps_the_branch() {
     let sandbox = Sandbox::new("create");
