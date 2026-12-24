@@ -1,6 +1,8 @@
 //! Grove for Linux: a GTK 4 + VTE front end. The logic lives in grove-core
 //! (no GTK); this crate wires it to the screen. See docs/LINUX.md.
 mod app;
+#[cfg(feature = "latency-bench")]
+mod bench;
 mod changes;
 mod dialogs;
 mod files;
@@ -396,6 +398,8 @@ fn main() -> glib::ExitCode {
             };
             let app = App::new(application, verification.clone(), lock);
             app.apply_theme();
+            #[cfg(feature = "latency-bench")]
+            bench::prepare(&app);
             let quit = gio::SimpleAction::new("quit", None);
             quit.connect_activate(glib::clone!(
                 #[weak]
@@ -453,6 +457,8 @@ fn main() -> glib::ExitCode {
                 None => glib::ControlFlow::Break,
             });
             app.focus_terminal_soon();
+            #[cfg(feature = "latency-bench")]
+            bench::start(&app);
         }
     ));
 

@@ -11,6 +11,10 @@ publish.workspace = true
 name = "grove"
 path = "src/main.rs"
 
+[features]
+# The terminal latency benchmark (scripts/latency-linux.sh). Never on in packages.
+latency-bench = []
+
 [dependencies]
 grove-core.workspace = true
 gtk.workspace = true

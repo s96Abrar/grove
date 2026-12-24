@@ -29,6 +29,7 @@ cd linux
 cargo fmt --all --check
 echo "ok         cargo fmt"
 cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --features grove-gtk/latency-bench -- -D warnings
 echo "ok         cargo clippy"
 cargo test --locked
 echo "ok         cargo test"

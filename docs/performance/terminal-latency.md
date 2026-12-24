@@ -4,6 +4,8 @@
 
 It is a local tool, not a CI gate: it needs a visible window, and results depend on the Mac and its power mode. Compare runs from the same Mac in the same power mode. The benchmark is `scripts/bench/TerminalLatencyBench.swift`; `scripts/latency.sh` adds it to the test target while it runs.
 
+The [Linux version](#linux) is `make linux-latency`. Its checks have the same names, but do not compare its numbers with the Mac's: the two time different renderers on different machines.
+
 ## Checks
 
 | Check | What it catches |
@@ -41,3 +43,38 @@ M3 Pro, on battery with Low Power Mode on. One run of 100 keys per row.
 - Drawing is most of the delay. The answer is in the terminal's grid after about 0.4 ms (1.1 ms for `redraw`).
 - SwiftTerm's Metal renderer is opt-in and Grove does not turn it on. `GROVE_BENCH_METAL=1 make latency` measures it. It lowers p95 by about 1 ms for `typing`, 5 ms for `redraw` and 3 ms for `neighbor`, and takes drawing off the main thread. Throughput is the same. The lower `flood` frame rate is from one run and is not explained yet.
 - Not measured: plugged in, Low Power Mode off, external displays, memory and battery use.
+
+## Linux
+
+`make linux-latency` runs the same four checks in the real GTK app, with a tmux-backed pane running the same program (taken from the macOS benchmark), the same 100 keys and the same gaps. It is also a local tool, not a CI gate. A Grove window opens for each check, about a minute in all after the build: leave it in front, because the keys go to the focused window. The benchmark stops if Grove loses the focus.
+
+- **Key:** an outside tool presses each key, so it arrives through the display server. Timing starts when Grove's window gets it. The tool is `xdotool` on X11 and `wtype` on Wayland. GNOME and KDE refuse `wtype`. There, start `ydotoold` (it needs access to `/dev/uinput`) and set `GROVE_BENCH_PRESS` to `ydotool key 30:1 30:0`, or `ydotool key a` for the 0.1.8 that Ubuntu 24.04 ships. This has not been tried yet.
+- **Echo:** the answer is in VTE's grid.
+- **Draw:** GTK finished the next frame (`GdkFrameClock`'s paint). The GPU, the compositor and the display come on top and are not measured.
+- **`frames_per_key`:** frames from the key up to the one with its answer. The program writes its counter last, so the timed frame always holds the whole answer.
+
+`GDK_BACKEND`, `GSK_RENDERER`, `GROVE_TMUX=none` and `GROVE_BENCH_KEYS` work as usual; each result names the display server and the GSK renderer it used. The code is `linux/crates/grove-gtk/src/bench.rs`, behind the `latency-bench` Cargo feature. Packages are built without it.
+
+### Results: 2026-12-24, software drawing only
+
+**These are not desktop numbers.** They come from a cloud machine without a GPU or a screen: 4 virtual cores of a 2.3 GHz Xeon, Ubuntu 24.04, GTK 4.14.5, VTE 0.76.0, Mesa drawing in software. X11 is Xvfb and Wayland is headless Sway 1.9 at 60 Hz. Use them to see that the checks work and where the time goes. Two runs of 100 keys per row; p95 and the stall show both, the rest is the first run.
+
+| Check | Display | Renderer | p50 | p95 | p99 | Longest main-thread stall |
+|---|---|---|---|---|---|---|
+| `typing` | X11 | GskGLRenderer | 1.4 ms | 1.6 / 2.2 ms | 2.5 ms | 5.2 / 5.6 ms |
+| `redraw` | X11 | GskGLRenderer | 26.4 ms | 28.8 / 31.8 ms | 29.4 ms | 53.5 / 81.5 ms |
+| `neighbor` | X11 | GskGLRenderer | 11.0 ms | 22.3 / 23.3 ms | 23.4 ms | 14.4 / 14.3 ms |
+| `typing` | Wayland | GskGLRenderer | 3.1 ms | 3.5 / 4.7 ms | 7.4 ms | 4.9 / 4.2 ms |
+| `redraw` | Wayland | GskGLRenderer | 26.0 ms | 45.6 / 46.0 ms | 47.5 ms | 16.1 / 15.5 ms |
+| `neighbor` | Wayland | GskGLRenderer | 13.8 ms | 24.1 / 24.2 ms | 26.1 ms | 16.3 / 13.8 ms |
+
+| Check | Display | Renderer | Throughput | Frames per second | Longest main-thread stall |
+|---|---|---|---|---|---|
+| `flood` | X11 | GskGLRenderer | 9.9 / 8.6 MB/s | 46 / 48 | 20.9 / 13.5 ms |
+| `flood` | Wayland | GskGLRenderer | 9.7 / 10.5 MB/s | 51 / 48 | 11.1 / 9.8 ms |
+
+- `typing` takes one frame per key.
+- `redraw` takes about 1.8 frames per key. Through tmux a full screen reaches VTE in pieces: the first frame shows part of it and the counter comes with the next one, about 17 ms later. With `GROVE_TMUX=none` the median echo fell from 18.0 to 0.9 ms (60 keys, X11).
+- `redraw` p95 moves in whole frames. Another pair of X11 runs gave 31.0 and 45.2 ms, so do not read a jump of one frame as a change. For the other checks, runs agreed within about 3.5 ms.
+- `neighbor` does not hold up typing: every key was answered within 30 ms, and the longest stall is about one software-drawn frame. Most of the wait is for the next frame, because VTE takes in output once per frame while a split keeps drawing.
+- Not measured: a real desktop on X11 or Wayland, a GPU, `GskNglRenderer` or Vulkan, high refresh rates, memory and battery use.
