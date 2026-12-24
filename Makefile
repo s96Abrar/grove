@@ -1,4 +1,4 @@
-.PHONY: build check icon package release-preflight lint perf linux-build linux-check linux-package
+.PHONY: build check icon package release-preflight lint perf latency linux-build linux-check linux-package linux-latency
 build:
 	bash scripts/build-app.sh
 check:
@@ -16,9 +16,14 @@ lint:
 perf:
 	python3 scripts/perf.py
 
+latency:
+	bash scripts/latency.sh
+
 linux-build:
 	cd linux && cargo build --release --locked
 linux-check:
 	bash scripts/check-linux.sh
 linux-package:
 	python3 scripts/package-linux.py
+linux-latency:
+	bash scripts/latency-linux.sh
