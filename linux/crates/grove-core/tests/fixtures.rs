@@ -181,6 +181,9 @@ fn triage_commits_after_two_samples_and_orders_by_urgency() {
         workspace.triage_sort = case["triageSort"].as_bool().unwrap_or(true);
         workspace.saved.roots = vec![root.clone()];
         workspace.saved.pinned = set(&case["pinned"]);
+        if case["manual"].is_array() {
+            workspace.saved.worktree_order = Some(BTreeMap::from([(root.clone(), strings(&case["manual"]))]));
+        }
         let mut panes: BTreeMap<String, Id> = BTreeMap::new();
         let mut trees = Vec::new();
         for tree in case["trees"].as_array().expect("trees") {

@@ -445,14 +445,56 @@ import AppKit
     func pin(_ tree: Worktree) { if !saved.pinned.insert(tree.path).inserted { saved.pinned.remove(tree.path) }; save() }
     func archive(_ tree: Worktree) { if !saved.archived.insert(tree.path).inserted { saved.archived.remove(tree.path) }; save() }
     func visibleTrees(_ root: String) -> [Worktree] {
-        (trees[root] ?? []).filter { showArchived || !saved.archived.contains($0.path) }.sorted {
+        orderedTrees(root).filter { showArchived || !saved.archived.contains($0.path) }
+    }
+    /// Pinned first. Then the user's own order when they made one, with new
+    /// worktrees after it; otherwise by attention. Branch name breaks ties.
+    private func orderedTrees(_ root: String) -> [Worktree] {
+        let manual = saved.worktreeOrder?[root].map { Dictionary($0.enumerated().map { ($1, $0) }, uniquingKeysWith: min) }
+        return (trees[root] ?? []).sorted {
             if saved.pinned.contains($0.path) != saved.pinned.contains($1.path) { return saved.pinned.contains($0.path) }
-            if triageSort {
+            if let manual {
+                let left = manual[$0.path] ?? .max, right = manual[$1.path] ?? .max
+                if left != right { return left < right }
+            } else if triageSort {
                 let left = stableStatus(for: $0.path).sortRank, right = stableStatus(for: $1.path).sortRank
                 if left != right { return left < right }
             }
             return $0.branch.localizedStandardCompare($1.branch) == .orderedAscending
         }
+    }
+    func moveRoot(_ root: String, to target: String) {
+        guard let order = moving(root, to: target, in: saved.roots) else { return }
+        saved.roots = order; save()
+    }
+    /// Worktrees move only within their repository and their pinned or unpinned group.
+    func canMoveTree(_ path: String, to target: String, in root: String) -> Bool {
+        let paths = trees[root]?.map(\.path) ?? []
+        return path != target && paths.contains(path) && paths.contains(target)
+            && saved.pinned.contains(path) == saved.pinned.contains(target)
+    }
+    /// Switches the repository to manual order: attention no longer moves its rows.
+    func moveTree(_ path: String, to target: String, in root: String) {
+        guard canMoveTree(path, to: target, in: root),
+              let order = moving(path, to: target, in: orderedTrees(root).map(\.path)) else { return }
+        saved.worktreeOrder = saved.worktreeOrder ?? [:]
+        saved.worktreeOrder?[root] = order; save()
+    }
+    func resetTreeOrder(_ root: String) { saved.worktreeOrder?.removeValue(forKey: root); save() }
+    /// The row `offset` places away that this one can swap with, or nil at the end of its group.
+    func rootNeighbor(_ root: String, offset: Int) -> String? {
+        guard let index = roots.firstIndex(of: root), roots.indices.contains(index + offset) else { return nil }
+        return roots[index + offset]
+    }
+    func treeNeighbor(_ path: String, in root: String, offset: Int) -> String? {
+        let paths = visibleTrees(root).map(\.path)
+        guard let index = paths.firstIndex(of: path), paths.indices.contains(index + offset),
+              canMoveTree(path, to: paths[index + offset], in: root) else { return nil }
+        return paths[index + offset]
+    }
+    func moveSelectedTree(offset: Int) {
+        guard let tree = selected, let root = root(for: tree), let target = treeNeighbor(tree.path, in: root, offset: offset) else { return }
+        moveTree(tree.path, to: target, in: root)
     }
     func reload() async {
         guard !refreshing else { return }; refreshing = true; defer { refreshing = false }
@@ -578,7 +620,8 @@ import AppKit
             try await Task.detached { try Git.remove(tree, at: root) }.value
             for pane in panes { sessions.removeValue(forKey: pane.id) }
             saved.tabs.removeValue(forKey: tree.path); saved.activeTabs?.removeValue(forKey: tree.path)
-            saved.pinned.remove(tree.path); saved.archived.remove(tree.path); saved.mutedAlerts?.remove(tree.path); save()
+            saved.pinned.remove(tree.path); saved.archived.remove(tree.path); saved.mutedAlerts?.remove(tree.path)
+            saved.worktreeOrder?[root]?.removeAll { $0 == tree.path }; save()
             if deleteBranch && tree.branch != "detached HEAD" {
                 do {
                     try await Task.detached { try Git.deleteMergedBranch(tree.branch, at: root) }.value
@@ -613,6 +656,7 @@ import AppKit
         for pane in panes { sessions.removeValue(forKey: pane.id) }
         saved.roots.removeAll { $0 == root }
         saved.collapsedRoots?.remove(root)
+        saved.worktreeOrder?.removeValue(forKey: root)
         saved.scripts.removeAll { $0.root == root }
         for path in paths {
             saved.tabs.removeValue(forKey: path); saved.activeTabs?.removeValue(forKey: path)

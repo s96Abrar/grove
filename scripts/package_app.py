@@ -49,6 +49,7 @@ def main():
                     CFBundleShortVersionString=config['version'], CFBundleVersion=str(config['build']),
                     CFBundleIconFile='AppIcon', LSMinimumSystemVersion=config['minimum_macos'],
                     LSApplicationCategoryType='public.app-category.developer-tools', NSHighResolutionCapable=True,
+                    UTExportedTypeDeclarations=[dict(UTTypeIdentifier='local.grove.sidebar-row', UTTypeConformsTo=['public.data'])],
                     CFBundleURLTypes=[dict(CFBundleURLName=config['bundle_identifier'], CFBundleURLSchemes=['grove'])],
                     NSHumanReadableCopyright='Copyright © 2026 Grove contributors. MIT License.')
         (contents / 'Info.plist').write_bytes(plistlib.dumps(info))

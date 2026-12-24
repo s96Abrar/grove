@@ -239,6 +239,23 @@ pub struct SavedWorkspace {
     pub scripts: Vec<ScriptRecord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub muted_alerts: Option<BTreeSet<String>>,
+    /// Worktree paths in the order the user gave them, by root. A root without an entry is sorted automatically.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_order: Option<BTreeMap<String, Vec<String>>>,
+}
+
+/// `items` with `item` moved to where `target` is: after it when moving down, before it when
+/// moving up. None when nothing would change (WorkspaceState.moving).
+pub fn moving(item: &str, target: &str, items: &[String]) -> Option<Vec<String>> {
+    let from = items.iter().position(|candidate| candidate == item)?;
+    let to = items.iter().position(|candidate| candidate == target)?;
+    if from == to {
+        return None;
+    }
+    let mut result = items.to_vec();
+    let moved = result.remove(from);
+    result.insert(to, moved);
+    Some(result)
 }
 
 impl SavedWorkspace {
