@@ -483,8 +483,9 @@ def main():
         launch_b.keys("ctrl+shift+g")
         launch_b.wait_runtime(lambda s: not s["changesVisible"], 10, "Ctrl+Shift+G hides the Changes view")
         launch_b.keys("ctrl+shift+b")
-        launch_b.wait_runtime(lambda s: s["filesVisible"], 10, "Ctrl+Shift+B shows the file browser")
+        launch_b.wait_runtime(lambda s: s["filesVisible"] and (s["files"] or {}).get("location") == scenario.repo.name and "tracked.txt" in s["files"]["entries"], 10, "Ctrl+Shift+B shows the file browser at the worktree's folder")
         launch_b.keys("ctrl+shift+b")
+        launch_b.wait_runtime(lambda s: not s["filesVisible"], 10, "Ctrl+Shift+B hides the file browser")
         git(scenario.repo, "checkout", "--", "tracked.txt")
         step(25, "the Changes view shows the diff, the sidebar shows +1 −1, and the file browser toggles")
 
