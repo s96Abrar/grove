@@ -7,7 +7,7 @@ use grove_core::performance::Tier;
 use grove_core::state::{Id, SplitNode};
 use grove_core::status::WorktreeStatus;
 use grove_core::window_state::{
-    abbreviate_home, change_count_label, landing, plan_pages, reorder, same_rows, DraggedRow, Landing, Moves, PageOp, SidebarRow, TabView, WindowState,
+    change_count_label, landing, plan_pages, reorder, same_rows, DraggedRow, Landing, Moves, PageOp, SidebarRow, TabView, WindowState,
 };
 use gtk::gio;
 use gtk::glib;
@@ -40,25 +40,20 @@ pub const MIN_HEIGHT: i32 = 640;
 /// The main header's widgets.
 struct Header {
     crumbs: gtk::Box,
-    repo: gtk::Box,
     root: gtk::Label,
     branch: gtk::Label,
-    path: gtk::Label,
     switcher: gtk::Box,
     terminal: gtk::ToggleButton,
     changes: gtk::ToggleButton,
     changes_count: gtk::Label,
     attention: gtk::Button,
     attention_label: gtk::Label,
-    attention_keys: gtk::Label,
     palette: gtk::Button,
-    palette_keys: gtk::Label,
     performance: gtk::MenuButton,
     performance_icon: gtk::Image,
-    performance_label: gtk::Label,
     performance_note: gtk::Label,
     open: gtk::Box,
-    open_label: gtk::Label,
+    open_button: gtk::Button,
 }
 
 impl Header {
@@ -69,24 +64,21 @@ impl Header {
         separator.add_css_class("grove-breadcrumb-root");
         let branch = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::Middle).build();
         branch.add_css_class("grove-breadcrumb-branch");
-        let path = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::Middle).build();
-        path.add_css_class("grove-path-chip");
-        let repo = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        repo.append(&root);
-        repo.append(&separator);
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         crumbs.set_margin_start(8);
-        crumbs.append(&repo);
+        crumbs.append(&root);
+        crumbs.append(&separator);
         crumbs.append(&branch);
-        crumbs.append(&path);
 
-        let terminal = segment("Terminal", None);
-        terminal.set_tooltip_text(Some("Show the terminals"));
+        // The header's controls are icons; each tooltip starts with the control's name.
+        let terminal = segment("utilities-terminal-symbolic", None);
+        terminal.set_tooltip_text(Some("Terminal: show the terminals"));
+        terminal.update_property(&[gtk::accessible::Property::Label("Terminal")]);
         let changes_count = gtk::Label::new(None);
         changes_count.add_css_class("grove-count");
-        let changes = segment("Changes", Some(&changes_count));
+        let changes = segment("document-edit-symbolic", Some(&changes_count));
         changes.set_group(Some(&terminal));
-        changes.set_tooltip_text(Some("Review the working tree's changes (Ctrl+Shift+G)"));
+        changes.set_tooltip_text(Some("Changes: review the working tree's changes (Ctrl+Shift+G)"));
         changes.update_property(&[gtk::accessible::Property::Label("Changes")]);
         terminal.set_active(true);
         for (button, show) in [(&terminal, false), (&changes, true)] {
@@ -111,50 +103,29 @@ impl Header {
         views.append(&switcher);
         views.append(&files);
 
-        // Every label in the header may shorten, so the header fits the 1000 px minimum width;
-        // the breadcrumb's path shortens first.
         let attention_label = gtk::Label::new(None);
-        let attention_keys = gtk::Label::builder().label("Ctrl+Shift+A").ellipsize(gtk::pango::EllipsizeMode::End).build();
-        attention_keys.add_css_class("grove-mono-sm");
-        attention_keys.set_opacity(0.8);
-        let attention_content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        attention_label.add_css_class("grove-count");
+        let attention_content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        attention_content.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
         attention_content.append(&attention_label);
-        attention_content.append(&attention_keys);
         let attention = gtk::Button::builder().child(&attention_content).action_name("win.next-attention").visible(false).build();
         attention.add_css_class("grove-attention-pill");
         attention.set_valign(gtk::Align::Center);
-        attention.set_tooltip_text(Some("Next worktree that needs attention (Ctrl+Shift+A)"));
 
-        let palette_content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        palette_content.append(&gtk::Image::from_icon_name("system-search-symbolic"));
-        let palette_keys = gtk::Label::builder().label("Ctrl+Shift+P").ellipsize(gtk::pango::EllipsizeMode::End).build();
-        palette_keys.add_css_class("grove-mono-sm");
-        palette_content.append(&palette_keys);
-        let palette = gtk::Button::builder().child(&palette_content).action_name("win.palette").tooltip_text("Command palette (Ctrl+Shift+P)").build();
-        palette.add_css_class("grove-palette-chip");
+        let palette = icon_button("system-search-symbolic", "win.palette", "Command palette (Ctrl+Shift+P)", "Command palette");
+        palette.add_css_class("grove-icon");
         palette.set_valign(gtk::Align::Center);
-        palette.update_property(&[gtk::accessible::Property::Label("Command palette")]);
 
         let performance_icon = gtk::Image::from_icon_name("power-profile-performance-symbolic");
-        let performance_label = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        let performance_content = gtk::Box::new(gtk::Orientation::Horizontal, 5);
-        performance_content.append(&performance_icon);
-        performance_content.append(&performance_label);
         let performance_note = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(36).build();
         performance_note.add_css_class("grove-body-sm");
         performance_note.add_css_class("grove-quiet");
-        let performance =
-            gtk::MenuButton::builder().child(&performance_content).popover(&performance_popover(&performance_note)).tooltip_text("Performance profile").build();
-        performance.add_css_class("grove-pill");
+        let performance = gtk::MenuButton::builder().child(&performance_icon).popover(&performance_popover(&performance_note)).build();
+        performance.add_css_class("grove-icon");
         performance.set_has_frame(false);
         performance.set_valign(gtk::Align::Center);
 
-        let open_label = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).build();
-        let open_button = gtk::Button::builder()
-            .child(&open_label)
-            .action_name("win.open-in")
-            .tooltip_text("Open the worktree in the chosen app; the arrow chooses another")
-            .build();
+        let open_button = gtk::Button::builder().icon_name("document-send-symbolic").action_name("win.open-in").build();
         let open_menu = gtk::MenuButton::builder().icon_name("pan-down-symbolic").tooltip_text("Open in another app").build();
         open_menu.update_property(&[gtk::accessible::Property::Label("Choose an app to open the worktree in")]);
         let targets = gio::Menu::new();
@@ -162,41 +133,38 @@ impl Header {
             targets.append_item(&target_item(target.title(), "win.open-with", &target.id().to_variant()));
         }
         open_menu.set_menu_model(Some(&targets));
+        open_button.add_css_class("grove-icon");
+        open_menu.add_css_class("grove-icon");
         let open = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        open.add_css_class("linked");
+        open.add_css_class("grove-open");
         open.set_valign(gtk::Align::Center);
         open.append(&open_button);
         open.append(&open_menu);
 
         Header {
             crumbs,
-            repo,
             root,
             branch,
-            path,
             switcher: views,
             terminal,
             changes,
             changes_count,
             attention,
             attention_label,
-            attention_keys,
             palette,
-            palette_keys,
             performance,
             performance_icon,
-            performance_label,
             performance_note,
             open,
-            open_label,
+            open_button,
         }
     }
 }
 
-/// One segment of the Terminal | Changes switch: a label and an optional count.
-fn segment(label: &str, count: Option<&gtk::Label>) -> gtk::ToggleButton {
+/// One segment of the Terminal | Changes switch: an icon and an optional count.
+fn segment(icon: &str, count: Option<&gtk::Label>) -> gtk::ToggleButton {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    content.append(&gtk::Label::new(Some(label)));
+    content.append(&gtk::Image::from_icon_name(icon));
     if let Some(count) = count {
         content.append(count);
     }
@@ -205,7 +173,7 @@ fn segment(label: &str, count: Option<&gtk::Label>) -> gtk::ToggleButton {
     button
 }
 
-/// The performance pill's popover: Auto, High Performance or Efficient, and what Efficient changes.
+/// The performance button's popover: Auto, High Performance or Efficient, and what Efficient changes.
 fn performance_popover(note: &gtk::Label) -> gtk::Popover {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 10);
     content.set_margin_start(12);
@@ -252,7 +220,7 @@ struct RowWidgets {
 pub struct Extras {
     /// Offer "Mute notifications" in the worktree menu.
     pub notifications: bool,
-    /// "Open in X" for the toolbar button.
+    /// "Open in X", the toolbar button's name.
     pub open_title: String,
     /// Pull request links by worktree path, for "Open Pull Request".
     pub links: BTreeMap<String, String>,
@@ -261,8 +229,6 @@ pub struct Extras {
     /// The performance tier in effect, and why (Auto's triggers).
     pub tier: Option<grove_core::performance::Tier>,
     pub triggers: Vec<String>,
-    /// The home folder, shown as ~ in the header's path.
-    pub home: String,
 }
 
 pub struct Window {
@@ -273,9 +239,6 @@ pub struct Window {
     content: gtk::Stack,
     pub files_panel: gtk::Box,
     header: Header,
-    main_header: crate::fit::FitBox,
-    /// What the header showed when it was last fitted to its width.
-    header_key: RefCell<String>,
     /// The Scripts menu of every tab bar.
     scripts_menu: gio::Menu,
     scripts_shown: RefCell<Vec<(Id, String, String)>>,
@@ -449,7 +412,7 @@ impl Window {
 
         // Main header: breadcrumb, Terminal | Changes | Files, attention, palette, performance, Open.
         let header = Header::new();
-        let main_header = crate::fit::FitBox::new(6);
+        let main_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         main_header.add_css_class("grove-header");
         main_header.append(&header.crumbs);
         main_header.append(&header.switcher);
@@ -542,7 +505,6 @@ impl Window {
         let main = gtk::Box::new(gtk::Orientation::Vertical, 0);
         main.add_css_class("grove-main");
         main.append(&gtk::WindowHandle::builder().child(&main_header).build());
-        let fitted_header = main_header.clone();
         main.append(&find_bar);
         main.append(&content);
         main.append(&progress_bar);
@@ -569,8 +531,6 @@ impl Window {
             content,
             files_panel,
             header,
-            main_header: fitted_header,
-            header_key: RefCell::new(String::new()),
             scripts_menu: gio::Menu::new(),
             scripts_shown: RefCell::new(Vec::new()),
             find_bar,
@@ -592,12 +552,6 @@ impl Window {
         });
         this.connect_sidebar();
         this.connect_sidebar_drag();
-        let weak = Rc::downgrade(&this);
-        this.main_header.connect_width(move |_| {
-            if let Some(this) = weak.upgrade() {
-                this.fit_header();
-            }
-        });
         this
     }
 
@@ -844,8 +798,8 @@ impl Window {
                 self.stack.set_visible_child_name(path);
                 header.root.set_label(state.breadcrumb.as_deref().unwrap_or(""));
                 header.branch.set_label(branch);
-                header.path.set_label(&abbreviate_home(full, &extras.home));
-                header.path.set_tooltip_text(Some(full));
+                header.crumbs.set_tooltip_text(Some(full));
+                header.branch.update_property(&[gtk::accessible::Property::Description(full)]);
                 header.crumbs.set_visible(true);
                 header.switcher.set_visible(true);
                 header.open.set_visible(true);
@@ -867,29 +821,19 @@ impl Window {
             showing.set_active(true);
         }
         header.attention.set_visible(state.attention > 0);
-        header.attention_label.set_label(&format!("{} need attention", state.attention));
-        header.attention.update_property(&[gtk::accessible::Property::Label(&format!("{} need attention, go to the next", state.attention))]);
+        header.attention_label.set_label(&state.attention.to_string());
+        let waiting = if state.attention == 1 { "1 worktree needs".to_string() } else { format!("{} worktrees need", state.attention) };
+        header.attention.set_tooltip_text(Some(&format!("{waiting} attention: go to the next (Ctrl+Shift+A)")));
+        header.attention.update_property(&[gtk::accessible::Property::Label(&format!("{waiting} attention, go to the next"))]);
         if let Some(tier) = extras.tier {
             let efficient = tier == Tier::Efficient;
             header.performance_icon.set_icon_name(Some(if efficient { "power-profile-power-saver-symbolic" } else { "power-profile-performance-symbolic" }));
-            header.performance_label.set_label(tier.short_label());
+            header.performance.set_tooltip_text(Some(&tier.accessible_label()));
             header.performance.update_property(&[gtk::accessible::Property::Label(&tier.accessible_label())]);
             header.performance_note.set_label(&extras.triggers.join(", "));
             header.performance_note.set_visible(!extras.triggers.is_empty());
         }
         self.apply_toolbar(state, extras);
-        let key = format!(
-            "{}|{}|{}|{}|{}|{}",
-            header.root.label(),
-            header.branch.label(),
-            header.path.label(),
-            state.attention,
-            self.extras.borrow().open_title,
-            header.performance_label.label()
-        );
-        if self.header_key.replace(key.clone()) != key {
-            self.fit_header();
-        }
         self.notice_bar.set_visible(state.notice.is_some());
         self.notice.set_label(state.notice.as_deref().unwrap_or(""));
         self.persistent_notice.set_visible(state.persistent_notice.is_some());
@@ -904,10 +848,8 @@ impl Window {
         if let Some(notebook) = state.selected.as_ref().and_then(|path| self.notebooks.borrow().get(path).map(|n| n.script_buttons.clone())) {
             notebook.set_visible(toolbar.script_tab);
         }
-        // The label itself is set by `fit_header` (it may shorten to "Open").
-        if let Some(button) = self.header.open.first_child() {
-            button.update_property(&[gtk::accessible::Property::Label(&extras.open_title)]);
-        }
+        self.header.open_button.set_tooltip_text(Some(&format!("{}; the arrow chooses another app", extras.open_title)));
+        self.header.open_button.update_property(&[gtk::accessible::Property::Label(&extras.open_title)]);
         if *self.scripts_shown.borrow() != toolbar.scripts {
             self.scripts_menu.remove_all();
             let scripts = gio::Menu::new();
@@ -919,42 +861,6 @@ impl Window {
             }
             self.scripts_menu.append_section(None, &section(&[("Manage Scripts…", "win.manage-scripts"), ("Import grove.json…", "win.import-scripts")]));
             *self.scripts_shown.borrow_mut() = toolbar.scripts.clone();
-        }
-    }
-
-    /// Drops optional header labels, least useful first, until the header fits its width: the path
-    /// chip, the attention shortcut, the palette shortcut, the performance label, then "Open in X"
-    /// becomes "Open". The breadcrumb counts at most 160 px (it shortens itself beyond that).
-    fn fit_header(&self) {
-        let header = &self.header;
-        // Dropped in order as the header narrows; then "Open in X" becomes "Open", and last the repository crumb goes.
-        let optional: [gtk::Widget; 4] = [
-            header.path.clone().upcast(),
-            header.attention_keys.clone().upcast(),
-            header.palette_keys.clone().upcast(),
-            header.performance_label.clone().upcast(),
-        ];
-        let levels = optional.len() + 3;
-        let open_title = self.extras.borrow().open_title.clone();
-        let apply = |level: usize| {
-            for (index, widget) in optional.iter().enumerate() {
-                widget.set_visible(index >= level);
-            }
-            header.repo.set_visible(level < levels - 1);
-            let open = if level > optional.len() { "Open" } else { open_title.as_str() };
-            if header.open_label.label() != open {
-                header.open_label.set_label(open);
-            }
-        };
-        let width_at = |level: usize| {
-            apply(level);
-            let (_, natural, _, _) = self.main_header.measure(gtk::Orientation::Horizontal, -1);
-            let (_, crumbs, _, _) = header.crumbs.measure(gtk::Orientation::Horizontal, -1);
-            natural - crumbs + crumbs.min(160)
-        };
-        let available = self.main_header.width();
-        if available > 0 {
-            apply(crate::fit::level_for(available, levels, width_at));
         }
     }
 

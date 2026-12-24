@@ -74,13 +74,12 @@ separator { background-color: @grove_outline_variant; }
 .grove-sidebar .grove-header { padding-left: 4px; }
 
 .grove-header button { font-size: 12px; }
-.grove-header .linked > button, .grove-header .linked > menubutton > button { min-height: 28px; padding: 0 10px; }
+.grove-open > menubutton.grove-icon > button { min-width: 18px; }
 .grove-rotate { -gtk-icon-transform: rotate(90deg); }
 .grove-header windowcontrols button { min-width: 24px; min-height: 24px; padding: 2px; }
 .grove-app-title { font-size: 13px; font-weight: 600; margin-left: 6px; }
 .grove-breadcrumb-root { font-size: 12px; font-weight: 500; color: @grove_on_surface_variant; }
 .grove-breadcrumb-branch { font-family: monospace; font-size: 12.5px; font-weight: 500; }
-.grove-path-chip { font-family: monospace; font-size: 11.5px; color: @grove_on_surface_variant; background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 9999px; padding: 1px 8px; }
 
 /* Segmented Terminal | Changes switch and Files toggle. */
 .grove-switcher { background-color: @grove_surface_high; border-radius: 9999px; padding: 2px; }
@@ -112,11 +111,8 @@ notebook.grove-tabs > header > tabs > tab button { min-width: 18px; min-height: 
 .grove-files-message.error { color: @grove_error; }
 
 /* Pills and chips. */
-menubutton.grove-pill > button { background-image: none; background-color: @grove_surface_high; border-radius: 9999px; padding: 0 10px; min-height: 26px; color: @grove_on_surface_variant; font-size: 11px; font-weight: 500; border: none; box-shadow: none; }
-menubutton.grove-pill > button:hover, menubutton.grove-pill > button:checked { background-color: @grove_surface_highest; }
 button.grove-attention-pill { background-image: none; background-color: @grove_attention_container; color: @grove_on_attention_container; border: 1px solid alpha(@grove_attention, 0.3); border-radius: 9999px; padding: 0 10px; min-height: 24px; font-size: 11px; font-weight: 500; box-shadow: none; }
 button.grove-attention-pill:hover { background-color: shade(@grove_attention_container, 1.15); }
-button.grove-palette-chip { background-image: none; background-color: @grove_surface_high; border: 1px solid @grove_outline_variant; border-radius: 6px; padding: 0 8px; min-height: 26px; color: @grove_on_surface_variant; box-shadow: none; }
 .grove-keychip { font-family: monospace; font-size: 11.5px; color: @grove_on_surface_variant; background-color: @grove_surface_high; border-radius: 4px; padding: 1px 6px; }
 .grove-keychip.on-surface { background-color: @grove_surface; }
 .grove-chip { font-family: monospace; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
@@ -168,9 +164,9 @@ button.grove-footer-row { background: none; border: none; box-shadow: none; min-
 button.grove-footer-row:hover { background-color: alpha(@grove_on_surface, 0.06); }
 
 /* Header icon buttons. */
-button.grove-icon { background: none; border: none; box-shadow: none; min-width: 28px; min-height: 28px; padding: 0; border-radius: 6px; color: @grove_on_surface_variant; }
-button.grove-icon:hover { background-color: alpha(@grove_on_surface, 0.06); color: @grove_on_surface; }
-button.grove-icon:checked { background-color: @grove_primary_container; color: @grove_on_primary_container; }
+button.grove-icon, menubutton.grove-icon > button { background: none; border: none; box-shadow: none; min-width: 28px; min-height: 28px; padding: 0; border-radius: 6px; color: @grove_on_surface_variant; }
+button.grove-icon:hover, menubutton.grove-icon > button:hover { background-color: alpha(@grove_on_surface, 0.06); color: @grove_on_surface; }
+button.grove-icon:checked, menubutton.grove-icon > button:checked { background-color: @grove_primary_container; color: @grove_on_primary_container; }
 
 /* Buttons: primary and destructive. */
 /* The theme paints these with background-image, which would cover the colour. */

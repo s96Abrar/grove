@@ -73,7 +73,7 @@ VS Code receives the selected worktree folder. Terminal opens a separate system 
 
 ## Review Git changes and PR metadata
 
-The main header shows the repository and branch as a breadcrumb with the worktree path. A **Terminal | Changes** switch on its right changes the view (Changes shows the number of changed files), the **Files** button toggles the file browser, and the **⌘K** chip opens the command palette. The **⌘K** chip and the performance pill (**Efficient** or **High Perf**; click it to change the visual profile) sit just before the Terminal | Changes switch. When a worktree is waiting for input or has a failed pane, an orange **N need attention** pill appears; click it or press ⌘⇧A to jump there. Each tab in the tab bar has a status dot that turns red when one of its panes failed.
+The main header shows the repository and branch as a breadcrumb; point at it to see the worktree path. The controls beside it are icons, and each has a tooltip with its name. A **Terminal | Changes** switch (a terminal and a pencil) changes the view, with the number of changed files beside the pencil, and the **Files** button toggles the file browser. Just before the switch, the magnifying glass opens the command palette (⌘K), and the bolt (High Performance) or leaf (Efficient) changes the visual profile. When a worktree is waiting for input or has a failed pane, an orange warning mark appears with the number of worktrees; click it or press ⌘⇧A to jump to the next. Each tab in the tab bar has a status dot that turns red when one of its panes failed.
 
 If a pane's process fails to start or exits with an error, an inline banner in that pane explains what happened and offers **New terminal tab**; script tabs also offer **Restart script**. The pane's output stays visible below the banner.
 
@@ -83,7 +83,7 @@ For GitHub, first install/authenticate `gh` yourself, enable the GitHub setting,
 
 ## On Linux
 
-Grove for Linux ([docs/LINUX.md](LINUX.md)) has the same layout: the breadcrumb header with **Terminal | Changes**, **Files**, the **N need attention** pill, the palette chip and the **Efficient / High Perf** pill; status dots on tabs; the Changes view with its grouped file list and **Untracked**; the shared dialog shape; and the inline error banner in a failed pane. Shortcuts use Ctrl+Shift where the Mac uses Command: Ctrl+Shift+P opens the command palette, Ctrl+Shift+N creates a worktree, Ctrl+Shift+O adds a repository and Ctrl+Shift+A jumps to the next worktree needing attention. **Show archived worktrees** is in Settings → General and is remembered. Settings → Performance (or the header pill) chooses Auto, High Performance or Efficient; on Linux, Auto switches to Efficient while the system's power saver mode is on.
+Grove for Linux ([docs/LINUX.md](LINUX.md)) has the same layout: the breadcrumb header with the same icons (a gauge stands for the performance profile); status dots on tabs; the Changes view with its grouped file list and **Untracked**; the shared dialog shape; and the inline error banner in a failed pane. Shortcuts use Ctrl+Shift where the Mac uses Command: Ctrl+Shift+P opens the command palette, Ctrl+Shift+N creates a worktree, Ctrl+Shift+O adds a repository and Ctrl+Shift+A jumps to the next worktree needing attention. **Show archived worktrees** is in Settings → General and is remembered. Settings → Performance (or the header pill) chooses Auto, High Performance or Efficient; on Linux, Auto switches to Efficient while the system's power saver mode is on.
 
 ## CLI and deeplinks
 

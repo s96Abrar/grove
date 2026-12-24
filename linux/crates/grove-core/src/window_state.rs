@@ -309,7 +309,7 @@ pub struct WindowState {
     pub breadcrumb: Option<String>,
     /// Lines of `git status --short` of the selected worktree (the Changes switch's count).
     pub changes: usize,
-    /// Visible worktrees that failed or wait for input (the "N need attention" pill).
+    /// Visible worktrees that failed or wait for input (the count beside the header's warning mark).
     pub attention: usize,
     pub toolbar: Toolbar,
     /// The sidebar is filtered: rows cannot be dragged.

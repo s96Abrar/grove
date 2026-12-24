@@ -1470,7 +1470,6 @@ impl App {
             changes_visible: self.changes_visible.get(),
             tier: Some(self.tier()),
             triggers: self.performance_triggers().into_iter().map(String::from).collect(),
-            home: glib::home_dir().to_string_lossy().into_owned(),
             links: self
                 .workspace
                 .borrow()
