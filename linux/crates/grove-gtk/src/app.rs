@@ -1747,7 +1747,11 @@ impl App {
             "toolbarScriptTab": state.toolbar.script_tab,
             "lastFind": self.last_find.get(),
         });
-        let _ = std::fs::write(directory.join("grove-runtime.json"), document.to_string());
+        // Renamed into place, so the check reading it never sees half a file.
+        let partial = directory.join("grove-runtime.json.partial");
+        if std::fs::write(&partial, document.to_string()).is_ok() {
+            let _ = std::fs::rename(&partial, directory.join("grove-runtime.json"));
+        }
     }
 }
 
