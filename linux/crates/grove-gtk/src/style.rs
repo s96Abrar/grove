@@ -99,6 +99,18 @@ notebook.grove-tabs > stack { background-color: @grove_surface; }
 notebook.grove-tabs > header > tabs > tab button { min-width: 18px; min-height: 18px; padding: 0; }
 .grove-tab-tools button { min-height: 24px; min-width: 24px; padding: 0 4px; }
 
+/* File browser: surface-container. 37 px puts the header's border on the same line as the tab bar's (36 px plus the notebook's own pixel). */
+.grove-files { background-color: @grove_surface_container; color: @grove_on_surface; }
+.grove-files-header { min-height: 37px; padding: 0 8px; border-bottom: 1px solid @grove_outline_variant; }
+.grove-files list { background: none; padding: 4px 0; }
+.grove-files list > row { min-height: 24px; padding: 0 8px; margin: 0; font-size: 12px; background: none; color: @grove_on_surface; outline-offset: -2px; }
+.grove-files list > row:hover { background-color: alpha(@grove_on_surface, 0.05); }
+.grove-files list > row:focus-visible { outline: 2px solid @grove_primary; }
+.grove-files list > row:selected { background-color: @grove_primary_container; color: @grove_on_primary_container; }
+.grove-files list > row:selected .grove-quiet { color: @grove_on_primary_container; }
+.grove-files-message { padding: 16px; font-size: 12px; color: @grove_on_surface_variant; }
+.grove-files-message.error { color: @grove_error; }
+
 /* Pills and chips. */
 menubutton.grove-pill > button { background-image: none; background-color: @grove_surface_high; border-radius: 9999px; padding: 0 10px; min-height: 26px; color: @grove_on_surface_variant; font-size: 11px; font-weight: 500; border: none; box-shadow: none; }
 menubutton.grove-pill > button:hover, menubutton.grove-pill > button:checked { background-color: @grove_surface_highest; }

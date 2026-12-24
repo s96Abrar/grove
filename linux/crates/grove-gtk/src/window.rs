@@ -506,7 +506,7 @@ impl Window {
         stack.set_hexpand(true);
         stack.add_named(&empty_state(), Some("empty"));
         let files = FileBrowser::new();
-        let files_panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let files_panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         files_panel.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         files_panel.append(&files.widget);
         files_panel.set_visible(false);

@@ -1750,6 +1750,10 @@ impl App {
             .main_window()
             .and_then(|window| window.changes.top_row())
             .map(|(file, header, offset)| serde_json::json!({ "file": file, "header": header, "offset": offset }));
+        let files = self.main_window().filter(|_| self.files_visible.get()).map(|window| {
+            let (location, message, entries) = window.files.snapshot();
+            serde_json::json!({ "location": location, "message": message, "entries": entries })
+        });
         let document = serde_json::json!({
             "title": state.title,
             "selected": state.selected,
@@ -1765,6 +1769,7 @@ impl App {
             "tabsPerWorktree": tabs,
             "changesVisible": self.changes_visible.get(),
             "filesVisible": self.files_visible.get(),
+            "files": files,
             "statusText": workspace.status_text,
             "diffLength": workspace.diff_text.len(),
             "changesTop": changes_top,
