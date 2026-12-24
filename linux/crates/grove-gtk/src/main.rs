@@ -172,6 +172,8 @@ fn install_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) {
                 }
             }),
         ),
+        ("move-worktree-up", Box::new(|a| a.move_selected(-1))),
+        ("move-worktree-down", Box::new(|a| a.move_selected(1))),
         ("copy-path", Box::new(|a| a.copy_path(None))),
         ("copy-branch", Box::new(|a| a.copy_branch())),
         ("refresh", Box::new(|a| a.refresh_all())),
@@ -224,6 +226,11 @@ fn install_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) {
         ("pin-path", Box::new(|a, path| a.toggle_pin(&path))),
         ("archive-path", Box::new(|a, path| a.toggle_archive(&path))),
         ("mute-path", Box::new(|a, path| a.toggle_mute(&path))),
+        ("move-path-up", Box::new(|a, path| a.reorder(|workspace| workspace.move_tree_by(&path, -1)))),
+        ("move-path-down", Box::new(|a, path| a.reorder(|workspace| workspace.move_tree_by(&path, 1)))),
+        ("move-root-up", Box::new(|a, root| a.reorder(|workspace| workspace.move_root_by(&root, -1)))),
+        ("move-root-down", Box::new(|a, root| a.reorder(|workspace| workspace.move_root_by(&root, 1)))),
+        ("reset-order", Box::new(|a, path| a.reset_order(&path))),
         ("rename-path", Box::new(|a, path| a.rename_branch(path))),
         ("remove-path", Box::new(|a, path| a.remove_path(&path))),
         ("remove-root", Box::new(|a, root| a.remove_root(root))),
@@ -285,6 +292,28 @@ fn install_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) {
         }
     });
     window.add_action(&close_pane);
+
+    // Drops in the sidebar: a repository onto another, and a worktree onto another in its repository.
+    let move_root = gio::SimpleAction::new("move-root", Some(pair));
+    let weak = Rc::downgrade(app);
+    move_root.connect_activate(move |_, value| {
+        if let (Some(app), Some((root, target))) = (weak.upgrade(), value.and_then(|value| value.get::<(String, String)>())) {
+            app.reorder(|workspace| workspace.move_root(&root, &target));
+        }
+    });
+    window.add_action(&move_root);
+    let move_tree = gio::SimpleAction::new("move-tree", Some(glib::VariantTy::new("(sss)").expect("valid type")));
+    let weak = Rc::downgrade(app);
+    move_tree.connect_activate(move |_, value| {
+        if let (Some(app), Some((root, path, target))) = (weak.upgrade(), value.and_then(|value| value.get::<(String, String, String)>())) {
+            app.reorder(|workspace| workspace.move_tree(&path, &target, &root));
+        }
+    });
+    window.add_action(&move_tree);
+    // Never enabled: greys out a menu item that does not apply.
+    let unavailable = gio::SimpleAction::new("unavailable", None);
+    unavailable.set_enabled(false);
+    window.add_action(&unavailable);
 
     let go_to = gio::SimpleAction::new("go-to-worktree", Some(glib::VariantTy::INT32));
     let weak = Rc::downgrade(app);

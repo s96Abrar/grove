@@ -16,6 +16,13 @@ pub struct Badge {
     pub summary: String,
 }
 
+/// Whether Move Up and Move Down apply to a row. Both are off while searching, and so is dragging.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Moves {
+    pub up: bool,
+    pub down: bool,
+}
+
 /// One sidebar row. Structure (keys) decides rebuilds; labels update in place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SidebarRow {
@@ -25,6 +32,7 @@ pub enum SidebarRow {
         collapsed: bool,
         /// Worktrees listed under it (archived ones only while shown), whatever the search.
         count: usize,
+        moves: Moves,
     },
     Worktree {
         path: String,
@@ -37,6 +45,9 @@ pub enum SidebarRow {
         changes: Option<DiffSummary>,
         badge: Option<Badge>,
         compact: bool,
+        moves: Moves,
+        /// The repository's worktrees are in the user's own order (offer Reset Order).
+        manual: bool,
     },
     /// "No worktrees match …" while searching.
     Empty { text: String },
@@ -177,6 +188,59 @@ pub fn same_rows(current: &[SidebarRow], desired: &[SidebarRow]) -> bool {
     current.len() == desired.len() && current.iter().zip(desired).all(|(a, b)| a.key() == b.key())
 }
 
+/// A sidebar row being dragged: a repository's root or a worktree's path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DraggedRow {
+    Repository(String),
+    Worktree(String),
+}
+
+impl DraggedRow {
+    /// What dragging `row` moves; None for a message.
+    pub fn from_row(row: &SidebarRow) -> Option<DraggedRow> {
+        match row {
+            SidebarRow::Heading { root, .. } => Some(DraggedRow::Repository(root.clone())),
+            SidebarRow::Worktree { path, .. } => Some(DraggedRow::Worktree(path.clone())),
+            SidebarRow::Empty { .. } => None,
+        }
+    }
+}
+
+/// Where a dragged row would land.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Landing {
+    /// The row that shows the line, and whether the line is on its lower edge.
+    pub line: usize,
+    pub below: bool,
+    /// The repository moved to, or the repository of the worktree moved to.
+    pub root: String,
+    /// The worktree moved to; None when a repository moves.
+    pub tree: Option<String>,
+}
+
+/// Where `dragged` lands when it is dropped on row `over`, or None where it cannot be dropped. A
+/// row lands below the one it is dropped on when it comes from above. A repository dragged over a
+/// worktree counts as over that worktree's repository. Worktrees stay in their repository and
+/// among the pinned or the unpinned ones.
+pub fn landing(rows: &[SidebarRow], dragged: &DraggedRow, over: usize) -> Option<Landing> {
+    let is_heading = |row: &SidebarRow| matches!(row, SidebarRow::Heading { .. });
+    let heading = rows.get(..=over)?.iter().rposition(is_heading)?;
+    let end = rows.iter().skip(heading + 1).position(is_heading).map_or(rows.len(), |next| heading + 1 + next);
+    let SidebarRow::Heading { root, .. } = &rows[heading] else { return None };
+    match dragged {
+        DraggedRow::Repository(moved) => {
+            let from = rows.iter().position(|row| matches!(row, SidebarRow::Heading { root, .. } if root == moved))?;
+            let below = from < heading;
+            (from != heading).then(|| Landing { line: if below { end - 1 } else { heading }, below, root: root.clone(), tree: None })
+        }
+        DraggedRow::Worktree(moved) => {
+            let SidebarRow::Worktree { path, pinned, .. } = &rows[over] else { return None };
+            let from = (heading + 1..end).find(|&index| matches!(&rows[index], SidebarRow::Worktree { path, .. } if path == moved))?;
+            (from != over && rows[from].pinned() == *pinned).then(|| Landing { line: over, below: from < over, root: root.clone(), tree: Some(path.clone()) })
+        }
+    }
+}
+
 /// The last component of a path (the whole path when it has none).
 pub fn display_name(path: &str) -> String {
     Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string())
@@ -248,6 +312,8 @@ pub struct WindowState {
     /// Visible worktrees that failed or wait for input (the "N need attention" pill).
     pub attention: usize,
     pub toolbar: Toolbar,
+    /// The sidebar is filtered: rows cannot be dragged.
+    pub searching: bool,
     pub notice: Option<String>,
     pub persistent_notice: Option<String>,
     /// A running clone or fetch, shown with Cancel.
@@ -265,13 +331,17 @@ impl WindowState {
         let search = workspace.search.trim().to_lowercase();
         let mut sidebar = Vec::new();
         let mut matched = false;
-        for root in workspace.roots() {
+        let roots = workspace.roots();
+        for (place, root) in roots.iter().enumerate() {
             let name = display_name(root);
             // While searching, every repository is expanded so matches are visible.
             let collapsed = search.is_empty() && workspace.is_collapsed(root);
             let trees = workspace.visible_trees(root);
-            sidebar.push(SidebarRow::Heading { root: root.clone(), name, collapsed, count: trees.len() });
-            for tree in trees {
+            let moves = Moves { up: search.is_empty() && place > 0, down: search.is_empty() && place + 1 < roots.len() };
+            sidebar.push(SidebarRow::Heading { root: root.clone(), name, collapsed, count: trees.len(), moves });
+            let manual = workspace.has_manual_order(root);
+            let pins: Vec<bool> = trees.iter().map(|tree| workspace.saved.pinned.contains(&tree.path)).collect();
+            for (place, tree) in trees.into_iter().enumerate() {
                 if !search.is_empty() && !tree.branch.to_lowercase().contains(&search) {
                     continue;
                 }
@@ -286,15 +356,20 @@ impl WindowState {
                     number: summary.number,
                     summary: summary.summary(),
                 });
+                let pinned = pins[place];
+                let moves =
+                    Moves { up: search.is_empty() && place > 0 && pins[place - 1] == pinned, down: search.is_empty() && pins.get(place + 1) == Some(&pinned) };
                 sidebar.push(SidebarRow::Worktree {
                     status: workspace.stable_status(&tree.path),
                     selected,
-                    pinned: workspace.saved.pinned.contains(&tree.path),
+                    pinned,
                     archived: workspace.saved.archived.contains(&tree.path),
                     muted: workspace.is_muted(&tree.path),
                     changes: workspace.diff_stats.get(&tree.path).copied(),
                     badge,
                     compact: options.compact,
+                    moves,
+                    manual,
                     path: tree.path,
                     branch: tree.branch,
                 });
@@ -349,6 +424,7 @@ impl WindowState {
                 .filter(|tree| matches!(workspace.stable_status(&tree.path), WorktreeStatus::Failed | WorktreeStatus::AwaitingInput))
                 .count(),
             toolbar,
+            searching: !search.is_empty(),
             notice: workspace.notice.clone().or_else(|| workspace.background_error.clone()),
             persistent_notice: workspace.persistent_notice.clone(),
             progress: workspace.progress.clone(),
@@ -400,7 +476,52 @@ mod tests {
             changes: None,
             badge: None,
             compact: false,
+            moves: Moves::default(),
+            manual: false,
         }
+    }
+
+    fn sidebar_rows() -> Vec<SidebarRow> {
+        let heading = |root: &str| SidebarRow::Heading { root: root.into(), name: root.into(), collapsed: false, count: 0, moves: Moves::default() };
+        let tree = |path: &str, pin: bool| {
+            let mut row = tree_row(path);
+            if let SidebarRow::Worktree { path: own, pinned, .. } = &mut row {
+                *own = path.into();
+                *pinned = pin;
+            }
+            row
+        };
+        // web: a pinned one, then two; api: collapsed; docs: one.
+        vec![heading("web"), tree("w/main", true), tree("w/a", false), tree("w/b", false), heading("api"), heading("docs"), tree("d/main", false)]
+    }
+
+    #[test]
+    fn a_dragged_worktree_stays_in_its_repository_and_group() {
+        let rows = sidebar_rows();
+        let at = |path: &str, over: usize| landing(&rows, &DraggedRow::Worktree(path.into()), over);
+        let to = |line: usize, below: bool, tree: &str| Some(Landing { line, below, root: "web".into(), tree: Some(tree.into()) });
+        assert_eq!(at("w/a", 3), to(3, true, "w/b"), "down: below the target");
+        assert_eq!(at("w/b", 2), to(2, false, "w/a"), "up: above the target");
+        assert_eq!(at("w/a", 2), None, "on itself");
+        assert_eq!(at("w/a", 1), None, "a pinned worktree");
+        assert_eq!(at("w/main", 2), None, "a pinned worktree over an unpinned one");
+        assert_eq!(at("w/a", 0), None, "a heading");
+        assert_eq!(at("w/a", 6), None, "another repository");
+        assert_eq!(at("w/a", 99), None, "past the end");
+        assert_eq!(at("gone", 2), None, "a worktree that is no longer listed");
+    }
+
+    #[test]
+    fn a_dragged_repository_moves_past_whole_sections() {
+        let rows = sidebar_rows();
+        let at = |root: &str, over: usize| landing(&rows, &DraggedRow::Repository(root.into()), over);
+        let to = |line: usize, below: bool, root: &str| Some(Landing { line, below, root: root.into(), tree: None });
+        assert_eq!(at("web", 5), to(6, true, "docs"), "the line is under the section, not under its heading");
+        assert_eq!(at("web", 4), to(4, true, "api"), "a collapsed section is its heading");
+        assert_eq!(at("docs", 3), to(0, false, "web"), "over a worktree counts as over its repository");
+        assert_eq!(at("web", 2), None, "over its own section");
+        assert_eq!(DraggedRow::from_row(&rows[1]), Some(DraggedRow::Worktree("w/main".into())));
+        assert_eq!(DraggedRow::from_row(&SidebarRow::Empty { text: String::new() }), None);
     }
 
     #[test]
@@ -448,6 +569,8 @@ mod tests {
             changes: Some(summary),
             badge: Some(badge),
             compact: false,
+            moves: Moves::default(),
+            manual: false,
         };
         assert_eq!(row.detail(), "+3 −1");
         assert_eq!(row.badge(), Some(("✓ #7".to_string(), "tone-success")));

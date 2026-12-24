@@ -9,7 +9,7 @@ use crate::git::{self, DiffSummary, Worktree};
 use crate::process::Cancel;
 use crate::pull_request;
 use crate::scripts;
-use crate::state::{Id, PaneRecord, SavedWorkspace, ScriptRecord, SplitNode, Store, TabRecord};
+use crate::state::{moving, Id, PaneRecord, SavedWorkspace, ScriptRecord, SplitNode, Store, TabRecord};
 use crate::status::{self, PaneSample, TerminalState, WorktreeStatus};
 use crate::tmux::{self, Backend};
 use std::cmp::Ordering;
@@ -767,11 +767,14 @@ impl Workspace {
     /// Worktrees of a root in sidebar order: pinned first, then the user's own order when there is one
     /// (new worktrees after it), otherwise (with triage) by status, then branch name.
     pub fn visible_trees(&self, root: &str) -> Vec<Worktree> {
-        let mut trees: Vec<Worktree> = self
-            .trees
-            .get(root)
-            .map(|all| all.iter().filter(|tree| self.show_archived || !self.saved.archived.contains(&tree.path)).cloned().collect())
-            .unwrap_or_default();
+        let mut trees = self.sorted_trees(root);
+        trees.retain(|tree| self.show_archived || !self.saved.archived.contains(&tree.path));
+        trees
+    }
+
+    /// `visible_trees` with the archived worktrees in their places (Workspace.orderedTrees).
+    fn sorted_trees(&self, root: &str) -> Vec<Worktree> {
+        let mut trees = self.trees.get(root).cloned().unwrap_or_default();
         let manual = self.saved.worktree_order.as_ref().and_then(|orders| orders.get(root));
         trees.sort_by(|a, b| {
             let (pinned_a, pinned_b) = (self.saved.pinned.contains(&a.path), self.saved.pinned.contains(&b.path));
@@ -1090,6 +1093,72 @@ impl Workspace {
     pub fn import_scripts(&mut self, root: &str, imported: Vec<ScriptRecord>) {
         scripts::import(&mut self.saved.scripts, root, imported);
         self.save();
+    }
+
+    // MARK: Sidebar order
+
+    /// Moves a repository to where `target` is in the sidebar.
+    pub fn move_root(&mut self, root: &str, target: &str) -> bool {
+        let Some(order) = moving(root, target, &self.saved.roots) else { return false };
+        self.saved.roots = order;
+        self.save();
+        true
+    }
+
+    /// Worktrees move only within their repository and their pinned or unpinned group.
+    pub fn can_move_tree(&self, path: &str, target: &str, root: &str) -> bool {
+        let listed = |wanted: &str| self.trees.get(root).is_some_and(|trees| trees.iter().any(|tree| tree.path == wanted));
+        path != target && listed(path) && listed(target) && self.saved.pinned.contains(path) == self.saved.pinned.contains(target)
+    }
+
+    /// Moves a worktree to where `target` is. Switches the repository to manual order: attention no longer moves its rows.
+    pub fn move_tree(&mut self, path: &str, target: &str, root: &str) -> bool {
+        if !self.can_move_tree(path, target, root) {
+            return false;
+        }
+        let current: Vec<String> = self.sorted_trees(root).into_iter().map(|tree| tree.path).collect();
+        let Some(order) = moving(path, target, &current) else { return false };
+        self.saved.worktree_order.get_or_insert_with(BTreeMap::new).insert(root.to_string(), order);
+        self.save();
+        true
+    }
+
+    /// Whether the user has put this repository's worktrees in their own order.
+    pub fn has_manual_order(&self, root: &str) -> bool {
+        self.saved.worktree_order.as_ref().is_some_and(|orders| orders.contains_key(root))
+    }
+
+    /// Back to the automatic order.
+    pub fn reset_tree_order(&mut self, root: &str) {
+        if let Some(orders) = self.saved.worktree_order.as_mut() {
+            orders.remove(root);
+        }
+        self.save();
+    }
+
+    /// The repository `offset` places away, or None at the ends of the sidebar.
+    pub fn root_neighbor(&self, root: &str, offset: isize) -> Option<String> {
+        let index = self.saved.roots.iter().position(|candidate| candidate == root)?;
+        self.saved.roots.get(index.checked_add_signed(offset)?).cloned()
+    }
+
+    /// The visible worktree `offset` places away that this one can swap with, or None at the end of its group.
+    pub fn tree_neighbor(&self, path: &str, root: &str, offset: isize) -> Option<String> {
+        let trees = self.visible_trees(root);
+        let index = trees.iter().position(|tree| tree.path == path)?;
+        let target = trees.get(index.checked_add_signed(offset)?)?.path.clone();
+        self.can_move_tree(path, &target, root).then_some(target)
+    }
+
+    /// Moves a repository one place up (-1) or down (1).
+    pub fn move_root_by(&mut self, root: &str, offset: isize) -> bool {
+        self.root_neighbor(root, offset).is_some_and(|target| self.move_root(root, &target))
+    }
+
+    /// Moves a worktree one place up (-1) or down (1) among its visible neighbours.
+    pub fn move_tree_by(&mut self, path: &str, offset: isize) -> bool {
+        let Some(root) = self.tree_for_path(path).and_then(|tree| self.root_for(&tree)) else { return false };
+        self.tree_neighbor(path, &root, offset).is_some_and(|target| self.move_tree(path, &target, &root))
     }
 
     // MARK: Pin, archive, mute, collapse

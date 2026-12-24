@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Sidebar (macOS): drag repositories, and worktrees within a repository, to put them in your own order. **Move Up** and **Move Down** in the right-click menu do the same, as do **Move Worktree Up** and **Move Worktree Down** in the Workspace menu. Moving a worktree switches its repository to manual order, so **Sort worktrees by attention** no longer moves its rows; **Reset Order** in the worktree's right-click menu goes back. Pinned worktrees stay on top and new ones go last. Dragging is off while searching.
+- Sidebar (Linux): the same order controls: drag a repository or worktree, or use **Move Up**, **Move Down** and **Reset Order** in its right-click menu, or **Move Worktree Up** and **Move Worktree Down** in the main menu. Small text is now 11 px, and the extra **+** in the header is gone (**New worktree** is at the bottom). Tab from the search field now stops at the selected worktree, so the arrows and the Menu key work there; before, focus jumped on to the terminal. Closing a row's menu gives keyboard focus back.
 - Sidebar (macOS): worktree rows can be reached with the keyboard and VoiceOver reads them as buttons, small text is now 11 pt, the search field has a clear button, and the extra **+** in the header is gone (**New worktree** is at the bottom).
 
 ## 0.5.0 — 2026-12-16
