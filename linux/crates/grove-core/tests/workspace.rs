@@ -249,7 +249,7 @@ fn refused_removals_end_nothing() {
 }
 
 #[test]
-fn closing_a_tab_leaves_a_default_tab_and_a_second_close_is_blocked() {
+fn closing_the_last_tab_leaves_none_and_a_second_close_is_blocked() {
     let sandbox = Sandbox::new("tabs");
     let root = make_repo(&sandbox, "repo");
     let mut workspace = open(&sandbox);
@@ -265,8 +265,53 @@ fn closing_a_tab_leaves_a_default_tab_and_a_second_close_is_blocked() {
     let last = workspace.tabs(&root)[0].id;
     let job = workspace.prepare_close_tab(&root, last).expect("last close");
     workspace.finish_close_tab(&root, last, job.run());
-    assert_eq!(workspace.tabs(&root).len(), 1, "closing the last tab leaves one default tab");
-    assert_ne!(workspace.tabs(&root)[0].id, last);
+    assert!(workspace.tabs(&root).is_empty(), "closing the last tab opens no other");
+    assert_eq!(workspace.active_tab_id(&root), None);
+    // It stays closed when the worktree is selected again and after a relaunch.
+    assert!(workspace.select_path(&root));
+    assert!(workspace.tabs(&root).is_empty());
+    let mut reopened = open(&sandbox);
+    refresh(&mut reopened);
+    assert_eq!(selected_path(&reopened), Some(root.clone()));
+    assert!(reopened.spawnable_panes().is_empty(), "a relaunch opens no terminal");
+    assert!(reopened.add_tab(&root).is_some());
+    assert_eq!(reopened.spawnable_panes().len(), 1);
+}
+
+#[test]
+fn a_relaunch_starts_only_running_sessions_and_the_selected_worktree() {
+    let sandbox = Sandbox::new("dormant");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    repository(&mut workspace, &root);
+    let (live, ended) = (checkout(&mut workspace, "live"), checkout(&mut workspace, "ended"));
+    for path in [&live, &ended, &root] {
+        assert!(workspace.select_path(path));
+    }
+    let pane = |path: &str| workspace.tabs(path)[0].panes[0].id;
+    let (live_pane, ended_pane) = (pane(&live), pane(&ended));
+
+    let mut reopened = open(&sandbox);
+    reopened.hold_ended_panes(&[tmux::session_name(&live_pane.upper())].into());
+    refresh(&mut reopened);
+    let started = |workspace: &Workspace| workspace.spawnable_panes().into_iter().map(|(path, _)| path).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(started(&reopened), [root.clone(), live.clone()].into());
+    assert_eq!(reopened.dormant_panes(), &[ended_pane].into());
+    assert!(reopened.select_path(&ended), "selecting the worktree starts its saved terminal");
+    assert_eq!(started(&reopened), [root, live, ended].into());
+}
+
+#[test]
+fn a_worktree_grove_selects_itself_gets_no_terminal() {
+    let sandbox = Sandbox::new("autoselect");
+    let root = make_repo(&sandbox, "repo");
+    let mut workspace = open(&sandbox);
+    workspace.add_root(&root).expect("add");
+    refresh(&mut workspace);
+    assert_eq!(selected_path(&workspace), Some(root.clone()));
+    assert!(workspace.tabs(&root).is_empty());
+    assert!(workspace.select_path(&root));
+    assert_eq!(workspace.tabs(&root).len(), 1, "the user's first visit opens one");
 }
 
 #[test]

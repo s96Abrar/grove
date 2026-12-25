@@ -73,7 +73,8 @@ struct ChangesDiffView: View {
     var body: some View {
         let files = files
         let untracked = untracked
-        HStack(spacing: 0) {
+        // Top, not the default center: the right side is short when there is no diff to scroll.
+        HStack(alignment: .top, spacing: 0) {
             if !files.isEmpty || !untracked.isEmpty {
                 fileList(files, untracked: untracked)
                 GroveDivider(vertical: true)
@@ -123,7 +124,7 @@ struct ChangesDiffView: View {
                         }
                     }
                 }
-            }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }.frame(maxHeight: .infinity, alignment: .top)
     }
     private func fileList(_ files: [DiffFile], untracked: [String]) -> some View {

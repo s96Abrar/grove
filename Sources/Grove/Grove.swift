@@ -375,53 +375,42 @@ struct WorktreeHeader: View {
         model.roots.flatMap { model.visibleTrees($0) }
             .filter { [WorktreeStatus.failed, .awaitingInput].contains(model.stableStatus(for: $0.path)) }.count
     }
+    private var attentionTitle: String { attentionCount == 1 ? "1 worktree needs attention" : "\(attentionCount) worktrees need attention" }
     private var changeCount: Int { model.status.split(whereSeparator: \.isNewline).count }
     var body: some View {
         let attention = attentionCount
         HStack(spacing: 8) {
             if let tree = model.selected {
-                if let root = model.root(for: tree) {
-                    Text(URL(fileURLWithPath: root).lastPathComponent).font(.groveLabelMd).foregroundStyle(GroveColor.onSurfaceVariant).lineLimit(1)
-                    Text("›").font(.groveLabelMd).foregroundStyle(GroveColor.onSurfaceVariant)
-                }
-                Text(tree.branch).font(.groveMonoMd.weight(.medium)).foregroundStyle(GroveColor.onSurface).lineLimit(1).truncationMode(.middle)
-                Text((tree.path as NSString).abbreviatingWithTildeInPath)
-                    .font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
-                    .lineLimit(1).truncationMode(.middle)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(GroveColor.surfaceHigh, in: Capsule())
-                    .overlay(Capsule().strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
-                    .help(tree.path)
-                    .layoutPriority(-1)
+                HStack(spacing: 8) {
+                    if let root = model.root(for: tree) {
+                        Text(URL(fileURLWithPath: root).lastPathComponent).font(.groveLabelMd).foregroundStyle(GroveColor.onSurfaceVariant).lineLimit(1)
+                        Text("›").font(.groveLabelMd).foregroundStyle(GroveColor.onSurfaceVariant)
+                    }
+                    Text(tree.branch).font(.groveMonoMd.weight(.medium)).foregroundStyle(GroveColor.onSurface).lineLimit(1).truncationMode(.middle)
+                }.contentShape(Rectangle()).help(tree.path)
             }
             Spacer(minLength: 8)
             if attention > 0 {
                 Button { model.jumpToNextAttention() } label: {
-                    HStack(spacing: 6) {
-                        Text("\(attention) need attention").font(.groveLabelSm)
-                        Text("⌘⇧A").font(.groveMonoSm).opacity(0.8)
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill").font(.groveLabelSm)
+                        Text("\(attention)").font(.groveMonoSm)
                     }
                     .foregroundStyle(GroveColor.onAttentionContainer)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(GroveColor.attentionContainer, in: Capsule())
                     .overlay(Capsule().strokeBorder(GroveColor.attention.opacity(0.3), lineWidth: 1))
                 }.buttonStyle(.plain).fixedSize()
+                    .help(attentionTitle + ": go to the next (⌘⇧A)").accessibilityLabel(attentionTitle + ", go to the next")
             }
             Button { model.snapshotFocus(); model.palette = true } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "magnifyingglass")
-                    Text("⌘K").font(.groveMonoSm)
-                }
-                .foregroundStyle(GroveColor.onSurfaceVariant)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(GroveColor.surfaceHigh, in: RoundedRectangle(cornerRadius: GroveRadius.sm))
-                .overlay(RoundedRectangle(cornerRadius: GroveRadius.sm).strokeBorder(GroveColor.outlineVariant, lineWidth: 1))
-            }.buttonStyle(.plain).fixedSize().help("Command palette").accessibilityLabel("Command palette")
-            PerformancePill(profile: profile, arrowEdge: .bottom).fixedSize()
+                Image(systemName: "magnifyingglass").frame(width: 28, height: 28).contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(GroveColor.onSurfaceVariant).help("Command palette (⌘K)").accessibilityLabel("Command palette")
+            PerformanceButton(profile: profile, arrowEdge: .bottom).fixedSize()
             if let tree = model.selected {
                 HStack(spacing: 0) {
-                    segment("Terminal", count: 0, selected: !reviewing) { reviewing = false }
-                    segment("Changes", count: changeCount, selected: reviewing) {
+                    segment("Terminal", icon: "terminal", help: "Terminal: show the terminals", count: 0, selected: !reviewing) { reviewing = false }
+                    segment("Changes", icon: "pencil", help: "Changes: review the working tree's changes", count: changeCount, selected: reviewing) {
                         reviewing = true
                         Task { await model.reload(); await model.refreshChanges() }
                     }
@@ -441,10 +430,10 @@ struct WorktreeHeader: View {
         .padding(.horizontal, 16).frame(height: GroveMetrics.headerHeight)
         .background(GroveColor.surfaceContainer)
     }
-    private func segment(_ title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func segment(_ title: String, icon: String, help: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Text(title)
+                Image(systemName: icon).frame(width: 18, height: 16)
                 if count > 0 { Text("\(count)").font(.groveMonoSm) }
             }
             .font(.groveLabelMd)
@@ -452,7 +441,8 @@ struct WorktreeHeader: View {
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(selected ? GroveColor.primaryContainer : Color.clear, in: Capsule())
             .contentShape(Capsule())
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+        }.buttonStyle(.plain).help(help)
+            .accessibilityLabel(count > 0 ? "\(title), \(count)" : title).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -553,15 +543,12 @@ struct ContentView: View {
                     if let data = try? JSONSerialization.data(withJSONObject: info, options: .prettyPrinted) { try? data.write(to: URL(fileURLWithPath: path + "/grove-runtime.json")) }
                 }
             }
+            model.startStatusSampling()
             await model.reload()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(PerformanceProfileManager.shared.statusPollInterval)) } catch { break }
-                guard NSApp.isActive else {
-                    // In the background only the screen-based status sample runs
-                    // (no Git, no network), so waiting-for-input notifications can fire.
-                    if model.notifyAwaitingInput && model.detectAwaitingInput { model.recordStatusSnapshot() }
-                    continue
-                }
+                // In the background only the status sampling runs (no Git, no network).
+                guard NSApp.isActive else { continue }
                 await model.reload(); await model.refreshChanges(background: true); await model.pollDiffStats()
                 // Network lookups run beside the local poll so they never delay it.
                 Task { await model.pollPullRequests() }
@@ -700,6 +687,14 @@ struct SessionTabs: View {
                 if let layout = active.layout { splitView(layout, panes: active.panes) }
                 else if active.vertical { HSplitView { ForEach(active.panes) { pane in paneView(pane).frame(minWidth: 180) } } }
                 else { VSplitView { ForEach(active.panes) { pane in paneView(pane).frame(minHeight: 100) } } }
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "terminal").font(.system(size: 32)).foregroundStyle(GroveColor.onSurfaceVariant).accessibilityHidden(true)
+                    Text("No open terminals").font(.groveTitleSm)
+                    Button { model.addTab() } label: { HStack(spacing: 8) { Text("New terminal"); Text("⇧⌘T").font(.groveMonoSm) } }
+                        .buttonStyle(.borderedProminent).tint(GroveColor.primary).foregroundStyle(GroveColor.onPrimary)
+                        .accessibilityLabel("New terminal")
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -925,31 +920,26 @@ struct WorktreeRow: View {
     }
 }
 
-// MARK: - Performance status pill (SF Symbols, fixed-width label; trigger text lives in the popover only)
+// MARK: - Performance button (an SF Symbol with a tooltip; trigger text lives in the popover only)
 
-struct PerformancePill: View {
+struct PerformanceButton: View {
     @ObservedObject var profile: PerformanceProfileManager
     var arrowEdge: Edge = .trailing
     @State private var showPopover = false
+    private var title: String { "Performance profile: \(profile.effectiveTier == .efficient ? "Efficient" : "High Performance")" }
     var body: some View {
         Button {
             showPopover = true
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: profile.effectiveTier == .efficient ? "leaf.fill" : "bolt.fill")
-                Text(profile.effectiveTier == .efficient ? "Efficient" : "High Perf")
-                    .frame(width: 58, alignment: .leading)
-            }
-            .font(.system(size: 10, weight: .medium))
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(GroveColor.surfaceHigh, in: Capsule())
+            Image(systemName: profile.effectiveTier == .efficient ? "leaf.fill" : "bolt.fill")
+                .frame(width: 28, height: 28).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help("Performance profile")
+        .buttonStyle(.plain).foregroundStyle(GroveColor.onSurfaceVariant)
+        .help(title)
         .popover(isPresented: $showPopover, arrowEdge: arrowEdge) {
             PerformancePopover(profile: profile).frame(width: 300)
         }
-        .accessibilityLabel("Performance profile: \(profile.effectiveTier == .efficient ? "Efficient" : "High Performance")")
+        .accessibilityLabel(title)
     }
 }
 

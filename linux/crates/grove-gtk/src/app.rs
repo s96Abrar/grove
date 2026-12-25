@@ -15,7 +15,7 @@ use grove_core::rows::scan_window;
 use grove_core::scripts;
 use grove_core::settings::{self, Settings};
 use grove_core::state::{Id, Store};
-use grove_core::status::PaneSample;
+use grove_core::status::{PaneSample, TerminalState};
 use grove_core::tmux::{self, Backend};
 use grove_core::window_state::{SidebarOptions, WindowState};
 use grove_core::workspace::{LinkAction, Workspace};
@@ -31,6 +31,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use vte::prelude::*;
+
+/// How soon a changed status is sampled again. Longer than a program's screen redraw.
+const CONFIRM_DELAY: Duration = Duration::from_millis(300);
 
 pub struct App {
     pub application: gtk::Application,
@@ -49,7 +52,11 @@ pub struct App {
     captured: RefCell<BTreeMap<Id, Vec<String>>>,
     refresh_pending: Cell<bool>,
     showing_error: Cell<bool>,
-    ticking: Cell<bool>,
+    /// A worktree listing, or a status sample, started by the poll is still running.
+    listing: Cell<bool>,
+    sampling: Cell<bool>,
+    /// The second status sample after a change is scheduled.
+    confirming: Cell<bool>,
     /// Listings are numbered when they start; one older than the last applied is dropped, so a
     /// slow listing cannot undo a worktree that was just created, selected or removed.
     listings_started: Cell<u64>,
@@ -90,6 +97,11 @@ impl App {
         workspace.fetch_before_create = settings.fetch_before_create;
         workspace.triage_sort = settings.triage_sort;
         workspace.show_archived = settings.show_archived;
+        let live = match &available.backend {
+            Backend::Tmux(tmux) if settings.persistent_terminals => tmux::live_sessions(tmux),
+            _ => Default::default(),
+        };
+        workspace.hold_ended_panes(&live);
         let app = Rc::new(App {
             application: application.clone(),
             workspace: RefCell::new(workspace),
@@ -104,7 +116,9 @@ impl App {
             captured: RefCell::new(BTreeMap::new()),
             refresh_pending: Cell::new(false),
             showing_error: Cell::new(false),
-            ticking: Cell::new(false),
+            listing: Cell::new(false),
+            sampling: Cell::new(false),
+            confirming: Cell::new(false),
             listings_started: Cell::new(0),
             listing_applied: Cell::new(0),
             slow_running: Cell::new(false),
@@ -337,7 +351,7 @@ impl App {
     async fn list_and_apply(self: &Rc<Self>) {
         let roots = self.workspace.borrow().roots().to_vec();
         let number = self.start_listing();
-        let listing = gio::spawn_blocking(move || Workspace::list_roots(&roots)).await.unwrap_or_default();
+        let Ok(listing) = gio::spawn_blocking(move || Workspace::list_roots(&roots)).await else { return };
         self.apply_listing_and_prune(number, listing);
     }
 
@@ -525,9 +539,8 @@ impl App {
 
     /// Splits the active tab beside the focused pane: `vertical` is left / right.
     pub fn split(self: &Rc<Self>, vertical: bool) {
-        let Some((path, tab)) = self.active_tab() else {
-            return self.report("Select a worktree first. Add a repository with Ctrl+Shift+O if you have none.".into());
-        };
+        // Nothing to split in a worktree without terminals: this opens its first.
+        let Some((path, tab)) = self.active_tab() else { return self.new_tab() };
         let focused = self.active_pane_id();
         let new = self.workspace.borrow_mut().split(&path, tab, focused, vertical);
         self.changed();
@@ -1431,7 +1444,7 @@ impl App {
         ));
     }
 
-    /// Creates terminals for every saved pane (all worktrees), then applies the WindowState.
+    /// Creates terminals for the saved panes to start (`spawnable_panes`), then applies the WindowState.
     pub fn refresh(self: &Rc<Self>) {
         let Some(window) = self.main_window() else { return };
         // Collect first: the loop body borrows the workspace mutably.
@@ -1470,7 +1483,6 @@ impl App {
             changes_visible: self.changes_visible.get(),
             tier: Some(self.tier()),
             triggers: self.performance_triggers().into_iter().map(String::from).collect(),
-            home: glib::home_dir().to_string_lossy().into_owned(),
             links: self
                 .workspace
                 .borrow()
@@ -1579,10 +1591,12 @@ impl App {
 
     fn sample(&self) -> impl Fn(Id) -> PaneSample + '_ {
         let detect = self.settings.borrow().detect_awaiting_input;
+        let dormant = self.workspace.borrow().dormant_panes().clone();
         move |id| {
             let panes = self.panes.borrow();
             let Some(pane) = panes.get(&id) else {
-                return PaneSample { state: None, prompt_on_screen: false };
+                // Nothing runs in a pane on hold; any other one is about to start.
+                return PaneSample { state: dormant.contains(&id).then_some(TerminalState::Ended), prompt_on_screen: false };
             };
             let state = pane.state();
             let prompt = detect && state.samples_screen() && {
@@ -1596,26 +1610,43 @@ impl App {
         }
     }
 
-    /// Every poll interval: list worktrees (only while the window is active), capture tmux screens
-    /// on a worker thread, commit a status sample, and send waiting-for-input notifications. Every
-    /// fifth tick also refreshes the sidebar's change counts, the Changes text and pull requests.
+    /// Every second: list worktrees (only while the window is active) and sample the terminals. The two
+    /// run apart, so many or slow repositories never delay a waiting-for-input alert. Every fifth tick
+    /// also refreshes the sidebar's change counts, the Changes text and pull requests.
     pub fn tick(self: &Rc<Self>) {
         self.run_verification_commands();
         let count = self.ticks.get() + 1;
         self.ticks.set(count);
         let active = self.main_window().is_some_and(|w| w.window.is_active()) || self.verification.is_some();
-        if active && count.is_multiple_of(self.tier().slow_ticks()) {
+        self.sample_statuses();
+        if !active {
+            return;
+        }
+        if count.is_multiple_of(self.tier().slow_ticks()) {
             self.refresh_diff_stats();
             self.refresh_changes();
         }
-        if active {
-            self.poll_pull_requests();
-        }
-        if self.ticking.replace(true) {
+        self.poll_pull_requests();
+        if self.listing.replace(true) {
             return;
         }
-        let roots = self.workspace.borrow().roots().to_vec();
-        let number = if active { self.start_listing() } else { 0 };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = app)]
+            self,
+            async move {
+                app.list_and_apply().await;
+                app.listing.set(false);
+                app.changed();
+            }
+        ));
+    }
+
+    /// Captures tmux screens on a worker thread, commits a status sample and sends waiting-for-input
+    /// notifications. A status counts once two samples agree, so after a change the second follows quickly.
+    fn sample_statuses(self: &Rc<Self>) {
+        if self.sampling.replace(true) {
+            return;
+        }
         let sessions: Vec<(Id, String)> = self.panes.borrow().values().filter_map(|p| p.session.clone().map(|s| (p.id, s))).collect();
         let tmux_path = match &self.available.backend {
             Backend::Tmux(path) if self.settings.borrow().detect_awaiting_input => Some(path.clone()),
@@ -1625,30 +1656,30 @@ impl App {
             #[weak(rename_to = app)]
             self,
             async move {
-                let work = gio::spawn_blocking(move || {
-                    let listing = if active { Some(Workspace::list_roots(&roots)) } else { None };
-                    let captured: BTreeMap<Id, Vec<String>> = match &tmux_path {
-                        Some(tmux) => sessions.iter().filter_map(|(id, name)| tmux::capture_rows(name, tmux).map(|rows| (*id, rows))).collect(),
-                        None => BTreeMap::new(),
-                    };
-                    (listing, captured)
+                let work = gio::spawn_blocking(move || match &tmux_path {
+                    Some(tmux) => sessions.iter().filter_map(|(id, name)| tmux::capture_rows(name, tmux).map(|rows| (*id, rows))).collect(),
+                    None => BTreeMap::new(),
                 });
-                let Ok((listing, captured)) = work.await else {
-                    app.ticking.set(false);
-                    return;
-                };
+                let captured = work.await;
+                app.sampling.set(false);
+                let Ok(captured) = captured else { return };
                 *app.captured.borrow_mut() = captured;
-                if let Some(listing) = listing {
-                    app.apply_listing_and_prune(number, listing);
-                }
                 let sample = app.sample();
                 app.workspace.borrow_mut().record_status_snapshot(&sample);
                 drop(sample);
                 let focused = if app.main_window().is_some_and(|w| w.window.is_active()) { app.selected_path() } else { None };
                 let (arrivals, answered) = app.workspace.borrow_mut().attention_update(focused.as_deref());
                 app.notify(&arrivals, &answered);
-                app.ticking.set(false);
                 app.changed();
+                if app.workspace.borrow().status_unsettled() && !app.confirming.replace(true) {
+                    let weak = Rc::downgrade(&app);
+                    glib::timeout_add_local_once(CONFIRM_DELAY, move || {
+                        if let Some(app) = weak.upgrade() {
+                            app.confirming.set(false);
+                            app.sample_statuses();
+                        }
+                    });
+                }
             }
         ));
     }

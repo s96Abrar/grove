@@ -6,7 +6,6 @@ mod bench;
 mod changes;
 mod dialogs;
 mod files;
-mod fit;
 mod instance;
 mod palette;
 mod settings_window;
@@ -363,7 +362,7 @@ fn install_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) {
     });
     window.add_action(&show_changes);
 
-    // The performance profile (the header's pill): Auto, High Performance or Efficient, saved in settings.json.
+    // The performance profile (the header's gauge button): Auto, High Performance or Efficient, saved in settings.json.
     let profile = app.settings.borrow().performance_profile.clone();
     let performance = gio::SimpleAction::new_stateful("performance-profile", Some(glib::VariantTy::STRING), &profile.to_variant());
     let weak = Rc::downgrade(app);

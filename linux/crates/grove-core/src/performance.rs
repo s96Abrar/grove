@@ -60,14 +60,6 @@ impl Profile {
 }
 
 impl Tier {
-    /// The pill's text (fixed short labels, as on the Mac).
-    pub fn short_label(self) -> &'static str {
-        match self {
-            Tier::HighPerformance => "High Perf",
-            Tier::Efficient => "Efficient",
-        }
-    }
-
     pub fn label(self) -> &'static str {
         match self {
             Tier::HighPerformance => "High Performance",
@@ -75,7 +67,7 @@ impl Tier {
         }
     }
 
-    /// The pill's accessible name (the Mac's VoiceOver label).
+    /// The header button's tooltip and accessible name.
     pub fn accessible_label(self) -> String {
         format!("Performance profile: {}", self.label())
     }
