@@ -1,7 +1,7 @@
 import AppKit
 import UserNotifications
 
-/// Posts "waiting for input" notifications and routes clicks back to the
+/// Posts notifications about worktrees that need the user and routes clicks back to the
 /// worktree. Notifications carry only the branch and repository names, never
 /// terminal text.
 @MainActor final class AttentionNotifier: NSObject, UNUserNotificationCenterDelegate {
@@ -26,18 +26,17 @@ import UserNotifications
         return (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
 
-    func post(path: String, branch: String, repository: String) {
+    func post(_ kind: AttentionKind, path: String, branch: String, repository: String) {
         guard Self.available else { return }
         let content = UNMutableNotificationContent()
-        content.title = "\(branch) is waiting for input"
-        content.body = "A terminal in \(repository) is asking a question."
+        (content.title, content.body) = kind.message(branch: branch, repository: repository)
         content.sound = .default
         content.threadIdentifier = path
         content.userInfo = ["path": path]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "awaiting-input:" + path, content: content, trigger: nil))
     }
 
-    /// Remove delivered notifications for worktrees that are no longer waiting.
+    /// Remove delivered notifications for worktrees that no longer need the user.
     func withdraw(paths: [String]) {
         guard Self.available, !paths.isEmpty else { return }
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: paths.map { "awaiting-input:" + $0 })

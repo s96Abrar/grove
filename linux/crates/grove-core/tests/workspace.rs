@@ -404,9 +404,9 @@ fn window_state_shows_the_title_rows_notice_and_waiting_worktree() {
     let pane = workspace.tabs(&root)[0].panes[0].id;
     let waiting = |id: Id| {
         if id == pane {
-            PaneSample { state: Some(TerminalState::from_mac_state("Awaiting input")), prompt_on_screen: false }
+            PaneSample { state: Some(TerminalState::from_mac_state("Awaiting input")), prompt_on_screen: false, ..Default::default() }
         } else {
-            PaneSample { state: None, prompt_on_screen: false }
+            PaneSample { state: None, prompt_on_screen: false, ..Default::default() }
         }
     };
     let tab = workspace.tabs(&root)[0].id;

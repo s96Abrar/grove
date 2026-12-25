@@ -227,6 +227,146 @@
         "│   │",
         "╰───╯"
       ]
+    },
+    {
+      "name": "plain-text question above an input field",
+      "rows": [
+        "⏺ I can use Postgres or SQLite.",
+        "",
+        "  Which database should I use?",
+        "",
+        "────────────────────────────────────────",
+        "❯ ",
+        "────────────────────────────────────────",
+        "  ? for shortcuts"
+      ],
+      "expect": true
+    },
+    {
+      "name": "plain-text question above a boxed input field",
+      "rows": [
+        "Which database should I use?",
+        "╭────────────────────────────────────────╮",
+        "│ >                                      │",
+        "╰────────────────────────────────────────╯"
+      ],
+      "expect": true
+    },
+    {
+      "name": "plain-text question with a footer and no border",
+      "rows": [
+        "• Should I also update the tests?",
+        "",
+        "› Explain this codebase",
+        "",
+        "  98% context left · ? for shortcuts"
+      ],
+      "expect": true
+    },
+    {
+      "name": "agent idle without a question",
+      "rows": [
+        "⏺ Done. All tests pass.",
+        "",
+        "────────────────────────────────────────",
+        "❯ ",
+        "────────────────────────────────────────",
+        "  ? for shortcuts"
+      ],
+      "expect": false
+    },
+    {
+      "name": "plain-text question while the agent works",
+      "rows": [
+        "Which database should I use?",
+        "✻ Thinking… (12s · esc to interrupt)",
+        "────────────────────────────────────────",
+        "❯ ",
+        "────────────────────────────────────────"
+      ],
+      "expect": false
+    },
+    {
+      "name": "question in shell output above a starship prompt",
+      "rows": [
+        "Which database should I use?",
+        "",
+        "~/grove on main",
+        "❯"
+      ],
+      "expect": false
+    },
+    {
+      "name": "usage limit above an input field",
+      "rows": [
+        "⎿ You've hit your session limit · resets 3pm",
+        "",
+        "────────────────────────────────────────",
+        "❯ ",
+        "────────────────────────────────────────"
+      ],
+      "expect": true
+    },
+    {
+      "name": "usage limit in shell output",
+      "rows": [
+        "error: rate limit reached",
+        "user@host:~$"
+      ],
+      "expect": false
+    },
+    {
+      "name": "sudo password",
+      "rows": [
+        "[sudo] password for sam:"
+      ],
+      "expect": true
+    },
+    {
+      "name": "ssh passphrase",
+      "rows": [
+        "Enter passphrase for key '/home/sam/.ssh/id_ed25519':"
+      ],
+      "expect": true
+    },
+    {
+      "name": "ssh password",
+      "rows": [
+        "sam@example.test's password:"
+      ],
+      "expect": true
+    },
+    {
+      "name": "git username",
+      "rows": [
+        "Username for 'https://example.test':"
+      ],
+      "expect": true
+    },
+    {
+      "name": "host key confirmation",
+      "rows": [
+        "Are you sure you want to continue connecting (yes/no/[fingerprint])?"
+      ],
+      "expect": true
+    },
+    {
+      "name": "password mentioned in output",
+      "rows": [
+        "Password: changed",
+        "user@host:~$"
+      ],
+      "expect": false
+    },
+    {
+      "name": "dialog closed with escape is still a question",
+      "rows": [
+        "Do you want to proceed?",
+        "❯ 1. Yes",
+        "  2. No",
+        "Enter to confirm · Esc to cancel"
+      ],
+      "expect": true
     }
   ],
   "normalize": [
@@ -322,6 +462,336 @@
         ""
       ],
       "expect": []
+    }
+  ],
+  "working": [
+    {
+      "name": "claude code",
+      "rows": [
+        "✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)",
+        "────────────────────────────────────────",
+        "❯ ",
+        "────────────────────────────────────────"
+      ],
+      "expect": true
+    },
+    {
+      "name": "codex",
+      "rows": [
+        "• Working (8s • esc to interrupt)",
+        "› "
+      ],
+      "expect": true
+    },
+    {
+      "name": "gemini",
+      "rows": [
+        "⠏ Reading files (esc to cancel, 12s)"
+      ],
+      "expect": true
+    },
+    {
+      "name": "opencode",
+      "rows": [
+        "  ⬝⬝■■  esc interrupt"
+      ],
+      "expect": true
+    },
+    {
+      "name": "cursor",
+      "rows": [
+        "Generating…",
+        "ctrl+c to stop"
+      ],
+      "expect": true
+    },
+    {
+      "name": "idle agent",
+      "rows": [
+        "Done.",
+        "────────────────────────────────────────",
+        "❯ ",
+        "────────────────────────────────────────",
+        "? for shortcuts"
+      ],
+      "expect": false
+    },
+    {
+      "name": "dialog",
+      "rows": [
+        "Enter to confirm · Esc to cancel"
+      ],
+      "expect": false
+    },
+    {
+      "name": "shell",
+      "rows": [
+        "user@host:~$"
+      ],
+      "expect": false
+    }
+  ],
+  "activity": [
+    {
+      "name": "finished after two quiet seconds, until viewed",
+      "samples": [
+        {
+          "at": 0,
+          "working": true,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 1000,
+          "working": true,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 2000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 3000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 4000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": true
+        },
+        {
+          "at": 9000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": true
+        },
+        {
+          "at": 10000,
+          "working": false,
+          "awaiting": false,
+          "viewed": true,
+          "expect": false
+        },
+        {
+          "at": 11000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "a pause between steps is not the end",
+      "samples": [
+        {
+          "at": 0,
+          "working": true,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 1000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 2000,
+          "working": true,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 3000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 4500,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 5000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": true
+        }
+      ]
+    },
+    {
+      "name": "a question is not finished; the end after the answer is",
+      "samples": [
+        {
+          "at": 0,
+          "working": true,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 1000,
+          "working": false,
+          "awaiting": true,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 9000,
+          "working": false,
+          "awaiting": true,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 10000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 12000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": true
+        }
+      ]
+    },
+    {
+      "name": "a terminal that never worked never finishes",
+      "samples": [
+        {
+          "at": 0,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 5000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 9000,
+          "working": false,
+          "awaiting": true,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 20000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "finishing in front of the user is not reported",
+      "samples": [
+        {
+          "at": 0,
+          "working": true,
+          "awaiting": false,
+          "viewed": true,
+          "expect": false
+        },
+        {
+          "at": 1000,
+          "working": false,
+          "awaiting": false,
+          "viewed": true,
+          "expect": false
+        },
+        {
+          "at": 4000,
+          "working": false,
+          "awaiting": false,
+          "viewed": true,
+          "expect": false
+        },
+        {
+          "at": 5000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "working again clears it",
+      "samples": [
+        {
+          "at": 0,
+          "working": true,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 1000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 3000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": true
+        },
+        {
+          "at": 4000,
+          "working": true,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 5000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": false
+        },
+        {
+          "at": 7000,
+          "working": false,
+          "awaiting": false,
+          "viewed": false,
+          "expect": true
+        }
+      ]
     }
   ]
 }

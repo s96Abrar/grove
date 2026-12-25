@@ -5,11 +5,14 @@ use crate::dialogs;
 use crate::palette;
 use crate::terminal::{Context, Launch, Look, Pane};
 use crate::window::{Extras, Window};
+use grove_core::agent_prompt::AgentActivity;
+use grove_core::attention::AttentionKind;
 use grove_core::deeplink;
 use grove_core::git::{self, Worktree};
 use grove_core::open_target::{self, Target};
 use grove_core::paths;
 use grove_core::performance::{self, Profile, Tier};
+use grove_core::poll::PollBackoff;
 use grove_core::process::{self, Cancel};
 use grove_core::rows::scan_window;
 use grove_core::scripts;
@@ -24,7 +27,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -72,6 +75,16 @@ pub struct App {
     css: gtk::CssProvider,
     /// Verification only: notifications that were sent (there is no notification server under Xvfb).
     sent_notifications: RefCell<Vec<String>>,
+    /// What each terminal's agent is doing, from the last samples, and the clock they use.
+    activity: RefCell<BTreeMap<Id, AgentActivity>>,
+    working: RefCell<BTreeSet<Id>>,
+    finished: RefCell<BTreeSet<Id>>,
+    started: Instant,
+    /// When each worktree's Git summary is due, and the worktrees whose terminals changed since.
+    diff_polls: RefCell<PollBackoff>,
+    active_paths: RefCell<BTreeSet<String>>,
+    /// The Changes view compares with the base instead of HEAD.
+    since_base: Cell<bool>,
     /// The result of the last terminal search, for the verification snapshot.
     last_find: Cell<Option<bool>>,
     /// The system's power saver mode (Auto's trigger), and the tier last applied.
@@ -131,6 +144,13 @@ impl App {
             notice_timer: Cell::new(0),
             css: gtk::CssProvider::new(),
             sent_notifications: RefCell::new(Vec::new()),
+            activity: RefCell::new(BTreeMap::new()),
+            working: RefCell::new(BTreeSet::new()),
+            finished: RefCell::new(BTreeSet::new()),
+            started: Instant::now(),
+            diff_polls: RefCell::new(PollBackoff::default()),
+            active_paths: RefCell::new(BTreeSet::new()),
+            since_base: Cell::new(false),
             last_find: Cell::new(None),
             power_saver: Cell::new(false),
             applied_tier: Cell::new(None),
@@ -671,31 +691,37 @@ impl App {
             self,
             async move {
                 let scan = tree.path.clone();
-                let (unpushed, tmux_running) = gio::spawn_blocking(move || {
+                let (unpushed, tmux_running, ignored) = gio::spawn_blocking(move || {
                     let running = match &tmux_path {
                         Some(tmux) => {
                             sessions.iter().filter(|name| tmux::pane_command(name, tmux).is_some_and(|command| tmux::runs_program(&command, &shell))).count()
                         }
                         None => 0,
                     };
-                    (git::unpushed_count(&scan), running)
+                    (git::unpushed_count(&scan), running, git::ignored_entries(&scan).unwrap_or_default())
                 })
                 .await
-                .unwrap_or((None, 0));
-                let removal = dialogs::Removal { path: tree.path.clone(), branch: tree.branch.clone(), unpushed, running: plain_running + tmux_running };
+                .unwrap_or_default();
+                let removal = dialogs::Removal {
+                    path: tree.path.clone(),
+                    branch: tree.branch.clone(),
+                    unpushed,
+                    running: plain_running + tmux_running,
+                    ignored: ignored.clone(),
+                };
                 let weak = Rc::downgrade(&app);
                 dialogs::remove_worktree(&parent, removal, move |delete_branch| {
                     if let Some(app) = weak.upgrade() {
-                        let tree = tree.clone();
-                        glib::spawn_future_local(async move { app.remove_worktree_confirmed(tree, delete_branch).await });
+                        let (tree, ignored) = (tree.clone(), ignored.clone());
+                        glib::spawn_future_local(async move { app.remove_worktree_confirmed(tree, delete_branch, ignored).await });
                     }
                 });
             }
         ));
     }
 
-    async fn remove_worktree_confirmed(self: &Rc<Self>, tree: Worktree, delete_branch: bool) {
-        let Some(job) = self.workspace.borrow_mut().prepare_remove_with(&tree, delete_branch) else {
+    async fn remove_worktree_confirmed(self: &Rc<Self>, tree: Worktree, delete_branch: bool, ignored: Vec<String>) {
+        let Some(job) = self.workspace.borrow_mut().prepare_remove_with(&tree, delete_branch, ignored) else {
             self.changed();
             return;
         };
@@ -991,8 +1017,9 @@ impl App {
     }
 
     pub fn paste(&self) {
-        if let Some(terminal) = self.active_terminal() {
-            terminal.paste_clipboard();
+        let pane = self.active_pane_id().and_then(|id| self.panes.borrow().get(&id).cloned());
+        if let Some(pane) = pane {
+            pane.paste();
         }
     }
 
@@ -1080,6 +1107,13 @@ impl App {
         self.changed();
     }
 
+    /// Switches the Changes view between uncommitted work and everything since the base.
+    pub fn set_since_base(self: &Rc<Self>, since_base: bool) {
+        if self.since_base.replace(since_base) != since_base {
+            self.refresh_changes();
+        }
+    }
+
     /// Reloads the Changes text of the selected worktree (the full diff only while the view is shown).
     pub fn refresh_changes(self: &Rc<Self>) {
         let target = {
@@ -1088,34 +1122,72 @@ impl App {
         };
         let Some(path) = target else { return };
         let include_diff = self.changes_visible.get();
+        let since_base = self.since_base.get();
+        let base = if since_base { self.workspace.borrow().base_for(&path) } else { None };
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = app)]
             self,
             async move {
                 let scan = path.clone();
-                let result = gio::spawn_blocking(move || git::changes(&scan, include_diff)).await.unwrap_or_else(|_| Err("The worker thread failed.".into()));
+                let result = gio::spawn_blocking(move || git::changes(&scan, include_diff, base.as_ref()))
+                    .await
+                    .unwrap_or_else(|_| Err("The worker thread failed.".into()));
+                // The scope changed meanwhile: a newer refresh is on its way.
+                if app.since_base.get() != since_base {
+                    return;
+                }
                 app.workspace.borrow_mut().apply_changes(&path, result);
                 app.changed();
             }
         ));
     }
 
+    /// Refreshes every worktree's Git summary now.
     fn refresh_diff_stats(self: &Rc<Self>) {
+        self.diff_polls.borrow_mut().reset();
+        self.poll_diff_stats();
+    }
+
+    /// Refreshes the Git summaries that are due: the selected worktree and those with terminal output
+    /// at the tier's interval, quiet ones later each time.
+    fn poll_diff_stats(self: &Rc<Self>) {
         if self.slow_running.replace(true) {
             return;
         }
-        let paths = self.workspace.borrow().visible_paths();
+        // The tick count is the clock, in seconds.
+        let (now, interval) = (self.ticks.get(), self.tier().slow_ticks());
+        let mut active = self.active_paths.take();
+        active.extend(self.selected_path());
+        let paths = {
+            let workspace = self.workspace.borrow();
+            self.diff_polls.borrow_mut().due(&workspace.visible_paths(), &active, now, interval)
+        };
+        // Output seen before a worktree is due still counts when it is.
+        self.active_paths.borrow_mut().extend(active.iter().filter(|path| !paths.contains(path)).cloned());
+        if paths.is_empty() {
+            self.slow_running.set(false);
+            return;
+        }
+        let jobs: Vec<(String, Option<git::Base>)> = {
+            let workspace = self.workspace.borrow();
+            paths.iter().map(|path| (path.clone(), workspace.base_for(path))).collect()
+        };
         let line_counts = self.tier().line_counts();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = app)]
             self,
             async move {
                 let stats = gio::spawn_blocking(move || {
-                    paths.iter().filter_map(|path| git::diff_summary(path, line_counts).map(|summary| (path.clone(), summary))).collect::<BTreeMap<_, _>>()
+                    jobs.iter()
+                        .filter_map(|(path, base)| git::diff_summary(path, line_counts, base.as_ref()).map(|summary| (path.clone(), summary)))
+                        .collect::<BTreeMap<_, _>>()
                 })
                 .await
                 .unwrap_or_default();
-                app.workspace.borrow_mut().apply_diff_stats(stats);
+                let changed = app.workspace.borrow_mut().apply_diff_stats(&paths, &stats);
+                for path in &paths {
+                    app.diff_polls.borrow_mut().record(path, changed.contains(path) || active.contains(path), now, interval);
+                }
                 app.slow_running.set(false);
                 app.changed();
             }
@@ -1255,6 +1327,10 @@ impl App {
                 workspace.forget_pull_requests();
             }
         }
+        if before.base_ref != after.base_ref {
+            self.refresh_diff_stats();
+            self.refresh_changes();
+        }
         if before.persistent_terminals != after.persistent_terminals {
             self.update_persistence_notice();
         }
@@ -1382,18 +1458,19 @@ impl App {
         self.select(path);
     }
 
-    fn notify(&self, arrivals: &[String], answered: &[String]) {
+    fn notify(&self, arrivals: &[(String, AttentionKind)], answered: &[String]) {
         for path in answered {
             self.application.withdraw_notification(&notification_id(path));
         }
         if !self.settings.borrow().notifications_enabled() {
             return;
         }
-        for path in arrivals {
+        for (path, kind) in arrivals {
             let workspace = self.workspace.borrow();
             let Some(tree) = workspace.tree_for_path(path) else { continue };
-            let notification = gio::Notification::new(&format!("{} is waiting for input", tree.branch));
-            notification.set_body(Some(&format!("A terminal in {} is asking a question.", workspace.repository_name(path))));
+            let (title, body) = kind.message(&tree.branch, &workspace.repository_name(path));
+            let notification = gio::Notification::new(&title);
+            notification.set_body(Some(&body));
             notification.set_default_action_and_target_value("app.reveal", Some(&path.to_variant()));
             self.application.send_notification(Some(&notification_id(path)), &notification);
             if self.verification.is_some() {
@@ -1596,18 +1673,55 @@ impl App {
             let panes = self.panes.borrow();
             let Some(pane) = panes.get(&id) else {
                 // Nothing runs in a pane on hold; any other one is about to start.
-                return PaneSample { state: dormant.contains(&id).then_some(TerminalState::Ended), prompt_on_screen: false };
+                return PaneSample { state: dormant.contains(&id).then_some(TerminalState::Ended), ..PaneSample::default() };
             };
             let state = pane.state();
-            let prompt = detect && state.samples_screen() && {
-                let rows = match &pane.session {
-                    Some(_) => self.captured.borrow().get(&id).cloned().unwrap_or_default(),
-                    None => pane.vte_rows(),
-                };
-                agent_prompt::awaits_input(&scan_window(&rows, agent_prompt::ROWS_TO_SCAN))
-            };
-            PaneSample { state: Some(state), prompt_on_screen: prompt }
+            let prompt = detect && state.samples_screen() && agent_prompt::awaits_input(&self.screen(pane));
+            let live = detect && state.samples_screen();
+            PaneSample {
+                state: Some(state),
+                prompt_on_screen: prompt,
+                working: live && self.working.borrow().contains(&id),
+                finished: live && self.finished.borrow().contains(&id),
+            }
         }
+    }
+
+    /// The bottom rows of a pane's screen, from the last sample.
+    fn screen(&self, pane: &Pane) -> Vec<String> {
+        let rows = match &pane.session {
+            Some(_) => self.captured.borrow().get(&pane.id).cloned().unwrap_or_default(),
+            None => pane.vte_rows(),
+        };
+        scan_window(&rows, agent_prompt::ROWS_TO_SCAN)
+    }
+
+    /// Follows every terminal's agent after a new sample: working, or finished until its worktree is
+    /// looked at. `focused` is the selected worktree while the window is active.
+    fn follow_agents(&self, focused: Option<&str>) {
+        let detect = self.settings.borrow().detect_awaiting_input;
+        let panes = self.panes.borrow();
+        let mut activity = self.activity.borrow_mut();
+        activity.retain(|id, _| panes.contains_key(id));
+        let (mut working, mut finished) = (BTreeSet::new(), BTreeSet::new());
+        let now = self.started.elapsed().as_millis() as u64;
+        for (id, pane) in panes.iter() {
+            if !detect || !pane.state().samples_screen() {
+                activity.remove(id);
+                continue;
+            }
+            let rows = self.screen(pane);
+            let busy = agent_prompt::is_working(&rows);
+            if busy {
+                working.insert(*id);
+            }
+            let viewed = focused == Some(pane.context.path.as_str());
+            if activity.entry(*id).or_default().update(now, busy, agent_prompt::awaits_input(&rows), viewed) {
+                finished.insert(*id);
+            }
+        }
+        *self.working.borrow_mut() = working;
+        *self.finished.borrow_mut() = finished;
     }
 
     /// Every second: list worktrees (only while the window is active) and sample the terminals. The two
@@ -1623,7 +1737,7 @@ impl App {
             return;
         }
         if count.is_multiple_of(self.tier().slow_ticks()) {
-            self.refresh_diff_stats();
+            self.poll_diff_stats();
             self.refresh_changes();
         }
         self.poll_pull_requests();
@@ -1663,11 +1777,18 @@ impl App {
                 let captured = work.await;
                 app.sampling.set(false);
                 let Ok(captured) = captured else { return };
+                {
+                    // Terminal output is the sign that a worktree's files may have changed.
+                    let (panes, before) = (app.panes.borrow(), app.captured.borrow());
+                    let active = panes.values().filter(|pane| pane.session.is_none() || captured.get(&pane.id) != before.get(&pane.id));
+                    app.active_paths.borrow_mut().extend(active.map(|pane| pane.context.path.clone()));
+                }
                 *app.captured.borrow_mut() = captured;
+                let focused = if app.main_window().is_some_and(|w| w.window.is_active()) { app.selected_path() } else { None };
+                app.follow_agents(focused.as_deref());
                 let sample = app.sample();
                 app.workspace.borrow_mut().record_status_snapshot(&sample);
                 drop(sample);
-                let focused = if app.main_window().is_some_and(|w| w.window.is_active()) { app.selected_path() } else { None };
                 let (arrivals, answered) = app.workspace.borrow_mut().attention_update(focused.as_deref());
                 app.notify(&arrivals, &answered);
                 app.changed();
@@ -1803,6 +1924,7 @@ impl App {
             "files": files,
             "statusText": workspace.status_text,
             "diffLength": workspace.diff_text.len(),
+            "sinceBase": self.since_base.get(),
             "changesTop": changes_top,
             "scripts": workspace.saved.scripts.iter().map(|script| script.name.clone()).collect::<Vec<_>>(),
             "pinned": workspace.saved.pinned.iter().cloned().collect::<Vec<_>>(),

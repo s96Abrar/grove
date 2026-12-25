@@ -6,6 +6,8 @@
 pub enum WorktreeStatus {
     AwaitingInput,
     Failed,
+    /// An agent stopped working and the user has not looked at it yet.
+    Finished,
     Completed,
     Running,
     Idle,
@@ -14,12 +16,17 @@ pub enum WorktreeStatus {
 }
 
 impl WorktreeStatus {
-    /// Triage precedence: failed first (needs action), then awaiting input, then completed, then running.
+    /// Whether the user should look: a failure, a question or a finished agent.
+    pub fn needs_attention(self) -> bool {
+        matches!(self, WorktreeStatus::Failed | WorktreeStatus::AwaitingInput | WorktreeStatus::Finished)
+    }
+
+    /// Triage precedence: failed first (needs action), then awaiting input, then finished and completed, then running.
     pub fn sort_rank(self) -> u8 {
         match self {
             WorktreeStatus::Failed => 0,
             WorktreeStatus::AwaitingInput => 1,
-            WorktreeStatus::Completed => 2,
+            WorktreeStatus::Finished | WorktreeStatus::Completed => 2,
             WorktreeStatus::Running => 3,
             WorktreeStatus::Idle | WorktreeStatus::Ended | WorktreeStatus::Starting => 4,
         }
@@ -30,7 +37,7 @@ impl WorktreeStatus {
         match self {
             WorktreeStatus::AwaitingInput => "?",
             WorktreeStatus::Failed => "!",
-            WorktreeStatus::Completed => "✓",
+            WorktreeStatus::Finished | WorktreeStatus::Completed => "✓",
             WorktreeStatus::Running => "▶",
             WorktreeStatus::Idle => "•",
             WorktreeStatus::Ended => "◦",
@@ -43,6 +50,7 @@ impl WorktreeStatus {
         match self {
             WorktreeStatus::AwaitingInput => "status-awaiting",
             WorktreeStatus::Failed => "status-failed",
+            WorktreeStatus::Finished => "status-finished",
             WorktreeStatus::Completed => "status-completed",
             WorktreeStatus::Running => "status-running",
             WorktreeStatus::Idle => "status-idle",
@@ -56,6 +64,7 @@ impl WorktreeStatus {
         match self {
             WorktreeStatus::AwaitingInput => "Awaiting input",
             WorktreeStatus::Failed => "Failed",
+            WorktreeStatus::Finished => "Finished, your turn",
             WorktreeStatus::Completed => "Completed, ready for review",
             WorktreeStatus::Running => "Running",
             WorktreeStatus::Idle => "Idle",
@@ -171,21 +180,28 @@ impl TerminalState {
     }
 }
 
-/// One pane at sampling time: its state (None: no session yet) and whether a prompt is on screen.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One pane at sampling time: its state (None: no session yet), whether a prompt is on screen, and
+/// whether an agent in it is working or has finished.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaneSample {
     pub state: Option<TerminalState>,
     pub prompt_on_screen: bool,
+    pub working: bool,
+    pub finished: bool,
 }
 
 /// The status of one pane, including the prompt rule (Workspace.status(for:)).
 pub fn pane_status(sample: &PaneSample) -> WorktreeStatus {
     let Some(state) = &sample.state else { return WorktreeStatus::Starting };
     let parsed = parse(&state.as_mac_state());
-    if sample.prompt_on_screen && state.samples_screen() && matches!(parsed, WorktreeStatus::Idle | WorktreeStatus::Running) {
-        WorktreeStatus::AwaitingInput
-    } else {
-        parsed
+    if !(state.samples_screen() && matches!(parsed, WorktreeStatus::Idle | WorktreeStatus::Running)) {
+        return parsed;
+    }
+    match sample {
+        PaneSample { prompt_on_screen: true, .. } => WorktreeStatus::AwaitingInput,
+        PaneSample { working: true, .. } => WorktreeStatus::Running,
+        PaneSample { finished: true, .. } => WorktreeStatus::Finished,
+        _ => parsed,
     }
 }
 

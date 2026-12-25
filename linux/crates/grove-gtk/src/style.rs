@@ -117,18 +117,19 @@ button.grove-attention-pill:hover { background-color: shade(@grove_attention_con
 .grove-keychip.on-surface { background-color: @grove_surface; }
 .grove-chip { font-family: monospace; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
 .grove-chip.attention { background-color: @grove_attention_container; color: @grove_on_attention_container; }
+.grove-chip.success { background-color: alpha(@grove_success, 0.18); color: @grove_success; }
 .grove-chip.error { background-color: @grove_error_container; color: @grove_on_error_container; }
 
 /* Status colours: orange only for waiting for input, red for errors and removal. */
 .status-awaiting { color: @grove_attention; }
 .status-failed { color: @grove_error; }
-.status-completed { color: @grove_success; }
+.status-finished, .status-completed { color: @grove_success; }
 .status-running { color: @grove_primary; }
 .status-idle, .status-ended, .status-starting { color: @grove_on_surface_variant; }
 .grove-dot { min-width: 8px; min-height: 8px; border-radius: 9999px; background-color: @grove_on_surface_variant; }
 .grove-dot.status-awaiting { background-color: @grove_attention; }
 .grove-dot.status-failed { background-color: @grove_error; }
-.grove-dot.status-completed { background-color: @grove_success; }
+.grove-dot.status-finished, .grove-dot.status-completed { background-color: @grove_success; }
 .grove-dot.status-running { background-color: @grove_primary; }
 .tone-success { color: @grove_success; }
 .tone-error { color: @grove_error; }
@@ -190,7 +191,7 @@ checkbutton check:checked, checkbutton radio:checked { background-color: @grove_
 .grove-pane-title { font-family: monospace; font-size: 11px; background-color: @grove_surface_high; border-radius: 4px; padding: 1px 8px; }
 .grove-pane-focused .grove-pane-title { background-color: @grove_primary_container; color: @grove_on_primary_container; }
 .grove-pane-state { font-family: monospace; font-size: 11px; color: @grove_on_surface_variant; }
-.grove-pane-state.status-running, .grove-pane-state.status-completed { color: @grove_success; }
+.grove-pane-state.status-running, .grove-pane-state.status-finished, .grove-pane-state.status-completed { color: @grove_success; }
 .grove-pane-state.status-failed { color: @grove_error; }
 .grove-pane-header button { min-height: 0; min-width: 0; padding: 0 6px; font-size: 11px; }
 .grove-banner-error { background-color: @grove_error_container; color: @grove_on_error_container; border: 1px solid alpha(@grove_error, 0.4); border-radius: 10px; padding: 16px; margin: 12px; }

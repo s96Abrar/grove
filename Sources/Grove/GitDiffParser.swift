@@ -68,6 +68,36 @@ enum GitDiffParser {
         return path
     }
 
+    /// Quotes a path as Git does when it has control or non-ASCII bytes, quotes or backslashes (the inverse of `decodedPath`).
+    private static func quotedPath(_ path: String) -> String {
+        guard path.utf8.contains(where: { $0 < 0x20 || $0 >= 0x7f || $0 == 34 || $0 == 92 }) else { return path }
+        var body = ""
+        for byte in path.utf8 {
+            switch byte {
+            case 34, 92: body += "\\" + String(UnicodeScalar(byte))
+            case 0x20...0x7e: body += String(UnicodeScalar(byte))
+            default:
+                let octal = String(byte, radix: 8)
+                body += "\\" + String(repeating: "0", count: 3 - octal.count) + octal
+            }
+        }
+        return "\"" + body + "\""
+    }
+
+    /// The `git diff` section of a file that is not in the index yet, and its number of lines.
+    static func newFileSection(path: String, mode: String, content: Data) -> (text: String, lines: Int) {
+        let old = quotedPath("a/" + path), new = quotedPath("b/" + path)
+        let header = "diff --git \(old) \(new)\nnew file mode \(mode)\n"
+        // Git's own rule: a NUL byte near the start means binary.
+        if content.prefix(8_000).contains(0) { return (header + "Binary files /dev/null and \(new) differ\n", 0) }
+        if content.isEmpty { return (header, 0) }
+        // Split bytes, not characters: "\r\n" is one character in Swift.
+        let ended = content.last == 10
+        let lines = (ended ? content.dropLast() : content).split(separator: 10, omittingEmptySubsequences: false)
+        let body = lines.map { "+" + String(decoding: $0, as: UTF8.self) }.joined(separator: "\n")
+        return (header + "--- /dev/null\n+++ \(new)\n@@ -0,0 +1,\(lines.count) @@\n" + body + "\n" + (ended ? "" : "\\ No newline at end of file\n"), lines.count)
+    }
+
     private static func headerPaths(_ header: String) -> (String, String) {
         let text = String(header.dropFirst("diff --git ".count))
         if text.first == "\"" {
@@ -102,7 +132,8 @@ enum GitDiffParser {
 
     static func parse(_ raw: String) -> [DiffFile] {
         guard raw.hasPrefix("diff --git") else { return [] }
-        let lines = raw.components(separatedBy: "\n")
+        // Split bytes, not characters: "\r\n" is one character in Swift.
+        let lines = raw.utf8.split(separator: 10, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
         var files: [DiffFile] = []
         var index = 0
         while index < lines.count {

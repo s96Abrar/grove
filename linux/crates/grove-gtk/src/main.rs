@@ -362,6 +362,17 @@ fn install_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) {
     });
     window.add_action(&show_changes);
 
+    // What the Changes view compares with: "uncommitted" (HEAD) or "base".
+    let scope = gio::SimpleAction::new_stateful("changes-scope", Some(glib::VariantTy::STRING), &"uncommitted".to_variant());
+    let weak = Rc::downgrade(app);
+    scope.connect_change_state(move |action, value| {
+        let (Some(app), Some(id)) = (weak.upgrade(), value.and_then(|value| value.get::<String>())) else { return };
+        let since_base = id == "base";
+        action.set_state(&(if since_base { "base" } else { "uncommitted" }).to_variant());
+        app.set_since_base(since_base);
+    });
+    window.add_action(&scope);
+
     // The performance profile (the header's gauge button): Auto, High Performance or Efficient, saved in settings.json.
     let profile = app.settings.borrow().performance_profile.clone();
     let performance = gio::SimpleAction::new_stateful("performance-profile", Some(glib::VariantTy::STRING), &profile.to_variant());

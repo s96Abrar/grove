@@ -4,8 +4,9 @@
 //! result back on the main thread. The Mac order is kept: validate, end the
 //! sessions, remove the checkout, then forget the metadata. A refusal ends
 //! nothing.
+use crate::attention::AttentionKind;
 use crate::deeplink::{self, Link};
-use crate::git::{self, DiffSummary, Worktree};
+use crate::git::{self, Base, Created, DiffSummary, Worktree};
 use crate::process::Cancel;
 use crate::pull_request;
 use crate::scripts;
@@ -56,7 +57,8 @@ pub struct Workspace {
     /// "Cloning URL…" or "Fetching before creating BRANCH…", shown with Cancel.
     pub progress: Option<String>,
     notice_serial: u64,
-    last_waiting: BTreeSet<String>,
+    /// Why each worktree needed the user at the last sample.
+    last_attention: BTreeMap<String, AttentionKind>,
     /// Saved panes whose session is no longer running: started only once their worktree is selected.
     dormant: BTreeSet<Id>,
 }
@@ -124,12 +126,14 @@ pub struct RemoveJob {
     pub tree: Worktree,
     pub panes: Vec<Id>,
     pub delete_branch: bool,
+    /// Ignored files and folders the user agreed to delete with the checkout.
+    pub ignored: Vec<String>,
     backend: Backend,
 }
 
 impl RemoveJob {
     pub fn run(&self) -> RemoveOutcome {
-        if let Err(message) = git::validate_removal(&self.tree, &self.root) {
+        if let Err(message) = git::validate_removal(&self.tree, &self.root, &self.ignored) {
             return RemoveOutcome::Refused(message);
         }
         let mut ended = false;
@@ -146,7 +150,7 @@ impl RemoveJob {
                 ended = true;
             }
         }
-        match git::remove(&self.tree, &self.root) {
+        match git::remove(&self.tree, &self.root, &self.ignored) {
             Ok(()) if self.delete_branch && self.tree.branch != "detached HEAD" => {
                 RemoveOutcome::RemovedWithBranch(git::delete_merged_branch(&self.tree.branch, &self.root))
             }
@@ -174,12 +178,12 @@ pub struct CreateJob {
 }
 
 impl CreateJob {
-    pub fn run(&self) -> Result<String, String> {
+    pub fn run(&self) -> Result<Created, String> {
         self.run_with(&Cancel::new())
     }
 
     /// Fetches first when asked; a cancelled fetch gives `Err(FETCH_CANCELLED)` and creates nothing.
-    pub fn run_with(&self, cancel: &Cancel) -> Result<String, String> {
+    pub fn run_with(&self, cancel: &Cancel) -> Result<Created, String> {
         if self.fetch {
             if let Err(message) = crate::process::run("git", &git::fetch_args(&self.root), &self.root, cancel) {
                 return Err(if cancel.is_cancelled() { FETCH_CANCELLED.to_string() } else { message });
@@ -267,7 +271,7 @@ impl Workspace {
             search: String::new(),
             progress: None,
             notice_serial: 0,
-            last_waiting: BTreeSet::new(),
+            last_attention: BTreeMap::new(),
             dormant: BTreeSet::new(),
         };
         match workspace.store.load() {
@@ -599,11 +603,12 @@ impl Workspace {
     }
 
     pub fn prepare_remove(&mut self, tree: &Worktree) -> Option<RemoveJob> {
-        self.prepare_remove_with(tree, false)
+        self.prepare_remove_with(tree, false, Vec::new())
     }
 
     /// Starts removing a worktree; with `delete_branch`, its branch is deleted afterwards if Git considers it merged.
-    pub fn prepare_remove_with(&mut self, tree: &Worktree, delete_branch: bool) -> Option<RemoveJob> {
+    /// `ignored` are the ignored files the user agreed to delete.
+    pub fn prepare_remove_with(&mut self, tree: &Worktree, delete_branch: bool, ignored: Vec<String>) -> Option<RemoveJob> {
         let root = self.root_for(tree)?;
         if self.removing.contains(&tree.path) {
             return None;
@@ -615,7 +620,7 @@ impl Workspace {
         }
         let panes = tabs.iter().flat_map(|candidate| candidate.panes.iter().map(|pane| pane.id)).collect();
         self.removing.insert(tree.path.clone());
-        Some(RemoveJob { root, tree: tree.clone(), panes, delete_branch, backend: self.backend.clone() })
+        Some(RemoveJob { root, tree: tree.clone(), panes, delete_branch, ignored, backend: self.backend.clone() })
     }
 
     pub fn finish_remove(&mut self, job: &RemoveJob, outcome: RemoveOutcome) -> Vec<Id> {
@@ -627,7 +632,8 @@ impl Workspace {
             RemoveOutcome::RemovedWithBranch(Ok(())) => self.show_notice(&format!("Removed the worktree and deleted branch “{branch}”.")),
             RemoveOutcome::RemovedWithBranch(Err(details)) => {
                 self.error = Some(format!(
-                    "The worktree was removed, but branch “{branch}” was kept because it has commits that are not merged. To delete it anyway, run git branch -D {branch} in a terminal.\n\nDetails: {}",
+                    "The worktree was removed, but branch “{branch}” was kept because it has commits that are not merged. To delete it anyway, run git branch -D {} in a terminal.\n\nDetails: {}",
+                    if branch.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)) { branch.clone() } else { tmux::quote(&branch) },
                     details.trim()
                 ));
             }
@@ -743,10 +749,27 @@ impl Workspace {
         }
     }
 
-    /// Returns the new checkout's path, or records the error.
-    pub fn finish_create(&mut self, result: Result<String, String>) -> Option<String> {
+    /// Returns the new checkout's path, or records the error. Says what was opened or copied.
+    pub fn finish_create(&mut self, result: Result<Created, String>) -> Option<String> {
         match result {
-            Ok(path) => Some(path),
+            Ok(created) => {
+                let mut parts = Vec::new();
+                match created.existing.as_deref() {
+                    Some("local") => parts.push("Opened the existing branch.".to_string()),
+                    Some(remote) => parts.push(format!("Opened the branch from {remote}.")),
+                    None => {}
+                }
+                match &created.included {
+                    Ok(0) => {}
+                    Ok(1) => parts.push("Copied 1 file named in .worktreeinclude.".into()),
+                    Ok(count) => parts.push(format!("Copied {count} files named in .worktreeinclude.")),
+                    Err(message) => self.error = Some(format!("The worktree was created, but copying the files named in .worktreeinclude stopped: {message}")),
+                }
+                if !parts.is_empty() {
+                    self.show_notice(&parts.join(" "));
+                }
+                Some(created.path)
+            }
             Err(message) if message == FETCH_CANCELLED => {
                 self.show_notice(FETCH_CANCELLED);
                 None
@@ -828,11 +851,10 @@ impl Workspace {
         trees
     }
 
-    /// The worktree after the selected one in sidebar order that needs attention (failed or awaiting input), wrapping.
+    /// The worktree after the selected one in sidebar order that needs attention (failed, awaiting input or finished), wrapping.
     pub fn next_attention(&self, sample: &dyn Fn(Id) -> PaneSample) -> Option<Worktree> {
         let ordered: Vec<Worktree> = self.saved.roots.iter().flat_map(|root| self.visible_trees(root)).collect();
-        let attention: Vec<Worktree> =
-            ordered.into_iter().filter(|tree| matches!(self.status_for(&tree.path, sample), WorktreeStatus::Failed | WorktreeStatus::AwaitingInput)).collect();
+        let attention: Vec<Worktree> = ordered.into_iter().filter(|tree| self.status_for(&tree.path, sample).needs_attention()).collect();
         if attention.is_empty() {
             return None;
         }
@@ -1286,14 +1308,22 @@ impl Workspace {
         self.stable.iter().filter(|(_, status)| **status == WorktreeStatus::AwaitingInput).map(|(path, _)| path.clone()).collect()
     }
 
-    /// After a status sample: worktrees that started waiting (to notify) and those no longer waiting (to withdraw).
-    /// `focused` is the selected worktree while the window is active.
-    pub fn attention_update(&mut self, focused: Option<&str>) -> (Vec<String>, Vec<String>) {
-        let waiting = self.waiting_paths();
+    /// After a status sample: worktrees that now need the user and why (to notify), and those that no
+    /// longer do (to withdraw). `focused` is the selected worktree while the window is active.
+    pub fn attention_update(&mut self, focused: Option<&str>) -> (Vec<(String, AttentionKind)>, Vec<String>) {
+        let current: BTreeMap<String, AttentionKind> =
+            self.stable.iter().filter_map(|(path, status)| Some((path.clone(), AttentionKind::of(*status)?))).collect();
         let muted = self.saved.muted_alerts.clone().unwrap_or_default();
-        let arrivals = crate::attention::newly_waiting(&self.last_waiting, &waiting, &muted, focused);
-        let answered = self.last_waiting.difference(&waiting).cloned().collect();
-        self.last_waiting = waiting;
+        let of = |all: &BTreeMap<String, AttentionKind>, kind| all.iter().filter(|(_, k)| **k == kind).map(|(path, _)| path.clone()).collect::<BTreeSet<_>>();
+        let arrivals = AttentionKind::ALL
+            .iter()
+            .flat_map(|kind| {
+                let new = crate::attention::newly_waiting(&of(&self.last_attention, *kind), &of(&current, *kind), &muted, focused);
+                new.into_iter().map(|path| (path, *kind))
+            })
+            .collect();
+        let answered = self.last_attention.keys().filter(|path| !current.contains_key(*path)).cloned().collect();
+        self.last_attention = current;
         (arrivals, answered)
     }
 
@@ -1310,8 +1340,29 @@ impl Workspace {
         self.ordered_trees().into_iter().map(|tree| tree.path).collect()
     }
 
-    pub fn apply_diff_stats(&mut self, stats: BTreeMap<String, DiffSummary>) {
-        self.diff_stats = stats;
+    /// Applies the summaries of the `checked` worktrees (none: clean) and keeps the others that are
+    /// still listed. Returns the paths whose summary changed.
+    pub fn apply_diff_stats(&mut self, checked: &[String], stats: &BTreeMap<String, DiffSummary>) -> BTreeSet<String> {
+        let listed: BTreeSet<String> = self.visible_paths().into_iter().collect();
+        self.diff_stats.retain(|path, _| listed.contains(path));
+        let mut changed = BTreeSet::new();
+        for path in checked.iter().filter(|path| listed.contains(*path)) {
+            let new = stats.get(path).copied();
+            if self.diff_stats.get(path).copied() != new {
+                changed.insert(path.clone());
+                match new {
+                    Some(summary) => self.diff_stats.insert(path.clone(), summary),
+                    None => self.diff_stats.remove(path),
+                };
+            }
+        }
+        changed
+    }
+
+    /// What the worktree at `path` is compared with; None for a plain folder.
+    pub fn base_for(&self, path: &str) -> Option<Base> {
+        let root = self.root_for(&self.tree_for_path(path)?)?;
+        (!Workspace::is_folder(&root)).then(|| Base { root, reference: self.base_ref.clone() })
     }
 
     /// Up to three worktrees due for a pull request lookup; each is marked as checked now.
@@ -1469,7 +1520,7 @@ fn compare_chunks(x: &str, y: &str) -> Ordering {
 
 /// The state a freshly created pane is in, used by sample closures in tests and in grove-gtk.
 pub fn sample_for(state: Option<TerminalState>, prompt_on_screen: bool) -> PaneSample {
-    PaneSample { state, prompt_on_screen }
+    PaneSample { state, prompt_on_screen, ..PaneSample::default() }
 }
 
 fn basename(path: &str) -> String {
@@ -1483,7 +1534,12 @@ pub fn dialog_title(message: &str) -> &'static str {
         "Folder not found"
     } else if message.contains("Select a Git repository") || message.contains("Select a worktree") || message.contains("Select the repository") {
         "Nothing selected"
-    } else if lower.contains("uncommitted") || lower.contains("locked") || lower.contains("main checkout") || lower.contains("no longer registered") {
+    } else if lower.contains("uncommitted")
+        || lower.contains("not confirmed for deletion")
+        || lower.contains("locked")
+        || lower.contains("main checkout")
+        || lower.contains("no longer registered")
+    {
         "Worktree not removed"
     } else if lower.contains("tab") {
         "Tab not changed"

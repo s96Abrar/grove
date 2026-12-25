@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Terminals (macOS and Linux): the mouse wheel and trackpad scroll the history of persistent terminals; before, they put earlier commands at the prompt. Shift+Page Up and Shift+Page Down do the same. Typing returns to the prompt without losing a key, and selecting text works as before. Sessions that are already running get this the next time they reattach.
+- Changes view (macOS and Linux): new files are shown in the diff and counted in the sidebar; before, only their names were listed. **Since base** shows everything since the branch left its base, so work is still there after the agent commits it, and the sidebar shows the number of commits (`↑2`).
+- Agents (macOS and Linux): a worktree is now marked **finished** when its agent stops working, until you look at it. Questions in plain text above an agent's input box, usage limit messages, and password, passphrase and host key prompts count as waiting for input.
+- Notifications (macOS and Linux) say what happened: "needs an answer", "is finished" or "failed". They still never contain terminal text.
+- Worktrees (macOS and Linux): a worktree with ignored files such as `node_modules/` or `.env` can be removed. The dialog names them first, and changed or new files still block removal. **New worktree** opens a branch that already exists, here or on a remote, and accepts every branch name Git accepts up to 100 characters, such as `release/1.2` and `fix#42`. Ignored files named in `.worktreeinclude` are copied into new worktrees.
+- Terminals (macOS and Linux): a tab can be closed after its tmux server has exited. Before, Grove reported "no server running" and kept the tab.
+- Performance (macOS and Linux): worktrees without activity are checked with Git less and less often, down to once a minute, instead of every 5 s.
+- Changes view (macOS): files with Windows line endings are split into lines correctly.
 - Terminals (macOS and Linux): a closed terminal stays closed. Closing the last tab of a worktree no longer opens a new one, there or at the next launch; the worktree shows **New terminal** instead. On Linux, a launch no longer starts a shell in every worktree with saved tabs: it reattaches the sessions that are still running, and other saved tabs start when you select their worktree.
 - Waiting for input: faster alerts and faster clearing after you answer. On macOS the terminals are now checked every second (every 3 s in the Efficient profile) instead of with the Git refresh, which took 5 to 10 s (15 to 30 s in Efficient), and App Nap no longer slows the check while notifications are on. On Linux the check no longer waits for Git to list every repository.
 - Changes view (macOS): starts at the top when only untracked files changed; it was centered vertically.

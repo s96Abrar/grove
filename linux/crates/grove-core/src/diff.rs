@@ -124,6 +124,49 @@ pub fn decoded_path(raw: &str, strip_prefix: bool) -> String {
     path
 }
 
+/// Quotes a path as Git does when it has control or non-ASCII bytes, quotes or backslashes (the inverse of `decoded_path`).
+fn quoted_path(path: &str) -> String {
+    if !path.bytes().any(|byte| !(0x20..0x7f).contains(&byte) || byte == b'"' || byte == b'\\') {
+        return path.to_string();
+    }
+    let body: String = path
+        .bytes()
+        .map(|byte| match byte {
+            b'"' | b'\\' => format!("\\{}", byte as char),
+            0x20..=0x7e => (byte as char).to_string(),
+            _ => format!("\\{byte:03o}"),
+        })
+        .collect();
+    format!("\"{body}\"")
+}
+
+/// The `git diff` section of a file that is not in the index yet, and its number of lines.
+pub fn new_file_section(path: &str, mode: &str, content: &[u8]) -> (String, usize) {
+    let (old, new) = (quoted_path(&format!("a/{path}")), quoted_path(&format!("b/{path}")));
+    let mut text = format!("diff --git {old} {new}\nnew file mode {mode}\n");
+    // Git's own rule: a NUL byte near the start means binary.
+    if content[..content.len().min(8_000)].contains(&0) {
+        text.push_str(&format!("Binary files /dev/null and {new} differ\n"));
+        return (text, 0);
+    }
+    if content.is_empty() {
+        return (text, 0);
+    }
+    let content = String::from_utf8_lossy(content);
+    let body = content.strip_suffix('\n').unwrap_or(&content);
+    let count = body.split('\n').count();
+    text.push_str(&format!("--- /dev/null\n+++ {new}\n@@ -0,0 +1,{count} @@\n"));
+    for line in body.split('\n') {
+        text.push('+');
+        text.push_str(line);
+        text.push('\n');
+    }
+    if !content.ends_with('\n') {
+        text.push_str("\\ No newline at end of file\n");
+    }
+    (text, count)
+}
+
 fn trim_spaces(text: &str) -> &str {
     text.trim_matches(|c: char| c == ' ' || c == '\t')
 }

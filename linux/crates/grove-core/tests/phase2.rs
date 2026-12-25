@@ -1,6 +1,7 @@
 //! Phase 2 workspace behaviour against real Git repositories: splits, scripts,
 //! pins and archives, rename, merged-branch deletion, fetch before create,
 //! reset, links, alerts and the sidebar. No tmux (the backend is Disabled).
+use grove_core::attention::AttentionKind;
 use grove_core::deeplink::{self, Link};
 use grove_core::git::{self, Worktree};
 use grove_core::process::{self, Cancel};
@@ -194,7 +195,7 @@ fn rename_and_merged_branch_deletion() {
     assert!(workspace.prepare_rename(&merged, "-bad").is_none());
     assert!(workspace.error.take().is_some());
     // A branch with nothing new is merged: removal deletes it.
-    let job = workspace.prepare_remove_with(&tree, true).expect("remove");
+    let job = workspace.prepare_remove_with(&tree, true, Vec::new()).expect("remove");
     let outcome = job.run();
     assert_eq!(outcome, RemoveOutcome::RemovedWithBranch(Ok(())));
     workspace.finish_remove(&job, outcome);
@@ -204,7 +205,7 @@ fn rename_and_merged_branch_deletion() {
     let unmerged = checkout(&mut workspace, "unmerged");
     git_in(&unmerged, &["commit", "-q", "--allow-empty", "-m", "work"]);
     let tree = workspace.tree_for_path(&unmerged).expect("listed");
-    let job = workspace.prepare_remove_with(&tree, true).expect("remove");
+    let job = workspace.prepare_remove_with(&tree, true, Vec::new()).expect("remove");
     let outcome = job.run();
     assert!(matches!(outcome, RemoveOutcome::RemovedWithBranch(Err(_))), "{outcome:?}");
     workspace.finish_remove(&job, outcome);
@@ -288,15 +289,15 @@ fn alerts_arrive_once_skip_muted_and_focused_worktrees() {
     let other = checkout(&mut workspace, "other");
     workspace.select_path(&other);
     let panes: Vec<_> = workspace.all_panes();
-    let waiting = |_: grove_core::state::Id| PaneSample { state: Some(TerminalState::Shell), prompt_on_screen: true };
+    let waiting = |_: grove_core::state::Id| PaneSample { state: Some(TerminalState::Shell), prompt_on_screen: true, ..Default::default() };
     workspace.record_status_snapshot(&waiting);
     workspace.record_status_snapshot(&waiting);
     assert_eq!(workspace.waiting_paths().len(), panes.len());
     let (arrivals, answered) = workspace.attention_update(Some(&other));
-    assert_eq!(arrivals, vec![root.clone()], "the focused worktree does not alert");
+    assert_eq!(arrivals, vec![(root.clone(), AttentionKind::Answer)], "the focused worktree does not alert");
     assert!(answered.is_empty());
-    assert_eq!(workspace.attention_update(None).0, Vec::<String>::new(), "an alert arrives once");
-    let idle = |_: grove_core::state::Id| PaneSample { state: Some(TerminalState::Shell), prompt_on_screen: false };
+    assert_eq!(workspace.attention_update(None).0, Vec::new(), "an alert arrives once");
+    let idle = |_: grove_core::state::Id| PaneSample { state: Some(TerminalState::Shell), prompt_on_screen: false, ..Default::default() };
     workspace.record_status_snapshot(&idle);
     workspace.record_status_snapshot(&idle);
     let (_, answered) = workspace.attention_update(None);
@@ -304,7 +305,7 @@ fn alerts_arrive_once_skip_muted_and_focused_worktrees() {
     workspace.toggle_mute(&root);
     workspace.record_status_snapshot(&waiting);
     workspace.record_status_snapshot(&waiting);
-    assert_eq!(workspace.attention_update(None).0, vec![other.clone()], "a muted worktree does not alert");
+    assert_eq!(workspace.attention_update(None).0, vec![(other.clone(), AttentionKind::Answer)], "a muted worktree does not alert");
     assert_eq!(workspace.repository_name(&other), "repo");
 }
 
@@ -312,20 +313,20 @@ fn alerts_arrive_once_skip_muted_and_focused_worktrees() {
 fn changes_and_diff_stats_read_the_worktree() {
     let sandbox = Sandbox::new("changes");
     let (mut workspace, root) = setup(&sandbox);
-    assert_eq!(git::diff_summary(&root, true), None, "a clean worktree has no summary");
+    assert_eq!(git::diff_summary(&root, true, None), None, "a clean worktree has no summary");
     std::fs::write(Path::new(&root).join("tracked.txt"), "one\n").expect("write");
     git_in(&root, &["add", "tracked.txt"]);
     git_in(&root, &["commit", "-q", "-m", "tracked"]);
     std::fs::write(Path::new(&root).join("tracked.txt"), "one\ntwo\nthree\n").expect("write");
     std::fs::write(Path::new(&root).join("new.txt"), "x\n").expect("write");
-    let summary = git::diff_summary(&root, true).expect("dirty");
-    assert_eq!((summary.additions, summary.deletions, summary.has_line_counts), (2, 0, true));
-    let changes = git::changes(&root, true);
+    let summary = git::diff_summary(&root, true, None).expect("dirty");
+    assert_eq!((summary.additions, summary.deletions, summary.has_line_counts), (3, 0, true), "a new file's lines count");
+    let changes = git::changes(&root, true, None);
     workspace.apply_changes(&root, changes);
     assert!(workspace.status_text.contains("?? new.txt"));
     let files = grove_core::diff::parse(&workspace.diff_text);
-    assert_eq!(files.len(), 1);
-    assert_eq!(files[0].path, "tracked.txt");
+    let shown: Vec<_> = files.iter().map(|file| (file.path.as_str(), file.new_file, file.additions)).collect();
+    assert_eq!(shown, [("tracked.txt", false, 2), ("new.txt", true, 1)]);
     let index = git::status_index(&root);
     assert!(index.files.keys().any(|path| path.ends_with("/new.txt")));
     // A different selection ignores late results.

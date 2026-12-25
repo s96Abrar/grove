@@ -1,9 +1,10 @@
 //! Runs the shared JSON fixtures in Checks/fixtures against the Rust core.
 //! The same files are checked by SharedFixtureCheck.swift (Linux and macOS)
 //! and by Tests/GroveTests/SharedFixtureTests.swift (macOS).
-use grove_core::agent_prompt::{awaits_input, normalize, ROWS_TO_SCAN};
-use grove_core::attention::{badge, newly_waiting};
+use grove_core::agent_prompt::{awaits_input, is_working, normalize, AgentActivity, ROWS_TO_SCAN};
+use grove_core::attention::{badge, newly_waiting, AttentionKind};
 use grove_core::git::branch_name_problem;
+use grove_core::poll::PollBackoff;
 use grove_core::state::Store;
 use grove_core::state::{decode, encode, DecodeError, Id, PaneRecord, TabRecord};
 use grove_core::status::{failure_title, parse, rollup, PaneSample, TerminalState, WorktreeStatus};
@@ -41,6 +42,7 @@ fn status_named(name: &str) -> WorktreeStatus {
         "awaitingInput" => WorktreeStatus::AwaitingInput,
         "failed" => WorktreeStatus::Failed,
         "completed" => WorktreeStatus::Completed,
+        "finished" => WorktreeStatus::Finished,
         other => panic!("unknown status name {other}"),
     }
 }
@@ -62,6 +64,17 @@ fn agent_prompt_matches_the_swift_cases() {
     for case in fixture["normalize"].as_array().expect("normalize") {
         assert_eq!(normalize(case["input"].as_str().expect("input")), case["output"].as_str().expect("output"));
     }
+    for case in fixture["working"].as_array().expect("working") {
+        assert_eq!(is_working(&strings(&case["rows"])), case["expect"].as_bool().expect("expect"), "{}", case["name"]);
+    }
+    for case in fixture["activity"].as_array().expect("activity") {
+        let mut activity = AgentActivity::default();
+        for sample in case["samples"].as_array().expect("samples") {
+            let flag = |key: &str| sample[key].as_bool().expect("flag");
+            let at = sample["at"].as_u64().expect("at");
+            assert_eq!(activity.update(at, flag("working"), flag("awaiting"), flag("viewed")), flag("expect"), "{} at {at}", case["name"]);
+        }
+    }
 }
 
 #[test]
@@ -81,6 +94,39 @@ fn attention_alerts_match_the_swift_sets() {
     }
     for case in fixture["badge"].as_array().expect("badge") {
         assert_eq!(badge(&set(&case["waiting"]), &set(&case["muted"])), case["expect"].as_str().map(str::to_string), "{}", case["name"]);
+    }
+    for (kind, case) in AttentionKind::ALL.iter().zip(fixture["messages"].as_array().expect("messages")) {
+        let (title, body) = kind.message(case["branch"].as_str().expect("branch"), case["repository"].as_str().expect("repository"));
+        assert_eq!((Some(title.as_str()), Some(body.as_str())), (case["title"].as_str(), case["body"].as_str()));
+    }
+}
+
+#[test]
+fn quiet_worktrees_are_checked_later_each_time() {
+    let fixture = fixture("poll-backoff");
+    let base = fixture["base"].as_u64().expect("base");
+    for case in cases(&fixture) {
+        let paths = strings(&case["paths"]);
+        let mut backoff = PollBackoff::default();
+        for step in case["steps"].as_array().expect("steps") {
+            let (now, active) = (step["at"].as_u64().expect("at"), set(&step["active"]));
+            let due = backoff.due(&paths, &active, now, base);
+            assert_eq!(due, strings(&step["due"]), "{} at {now}", case["name"]);
+            for path in due {
+                backoff.record(&path, active.contains(&path), now, base);
+            }
+        }
+    }
+}
+
+#[test]
+fn new_files_become_diff_sections() {
+    for case in fixture("diff")["newFiles"].as_array().expect("newFiles") {
+        let text = |key: &str| case[key].as_str().expect("text");
+        let (section, lines) = grove_core::diff::new_file_section(text("path"), text("mode"), text("content").as_bytes());
+        assert_eq!((section.as_str(), Some(lines as u64)), (text("expect"), case["lines"].as_u64()), "{}", case["name"]);
+        let parsed = grove_core::diff::parse(&section);
+        assert_eq!((parsed[0].path.as_str(), parsed[0].new_file, parsed[0].additions), (text("path"), true, lines), "{}", case["name"]);
     }
 }
 
@@ -134,6 +180,16 @@ fn tmux_environment_and_wrapper_match_the_mac() {
         .replace(&format!("'{tmux}'"), "'{TMUX}'")
         .replace(&format!("'{config}'"), "'{CONFIG}'");
     assert_eq!(body, wrapper_case["expect"].as_str().expect("expect"));
+    for case in fixture["scroll"].as_array().expect("scroll") {
+        let args = grove_core::tmux::scroll_args(case["session"].as_str().expect("session"), case["lines"].as_i64().expect("lines") as i32);
+        assert_eq!(args, strings(&case["expect"]), "{}", case["name"]);
+    }
+    for case in fixture["noServer"].as_array().expect("noServer") {
+        let output = case["output"].as_str().expect("output");
+        assert_eq!(grove_core::tmux::says_no_server(output), case["expect"].as_bool().expect("expect"), "{output}");
+    }
+    let unscroll = &fixture["unscroll"];
+    assert_eq!(grove_core::tmux::unscroll_args(unscroll["session"].as_str().expect("session")), strings(&unscroll["expect"]));
 }
 
 #[test]
@@ -154,7 +210,7 @@ fn status_parse_and_rank_match_the_swift_states() {
 }
 
 fn sample_for_state(state: Option<&str>, prompt: bool) -> PaneSample {
-    PaneSample { state: state.map(TerminalState::from_mac_state), prompt_on_screen: prompt }
+    PaneSample { state: state.map(TerminalState::from_mac_state), prompt_on_screen: prompt, ..Default::default() }
 }
 
 #[test]
@@ -171,6 +227,17 @@ fn rollup_matches_the_swift_roll_up() {
             .collect();
         assert_eq!(rollup(&samples), status_named(case["expect"].as_str().expect("expect")), "{}", case["name"]);
     }
+}
+
+#[test]
+fn the_screen_adds_to_a_live_terminals_state() {
+    for case in fixture("status")["samples"].as_array().expect("samples") {
+        let flag = |key: &str| case[key].as_bool().expect("flag");
+        let mut sample = sample_for_state(case["state"].as_str(), flag("prompt"));
+        (sample.working, sample.finished) = (flag("working"), flag("finished"));
+        assert_eq!(rollup(&[sample]), status_named(case["expect"].as_str().expect("expect")), "{}", case["name"]);
+    }
+    assert_eq!(WorktreeStatus::Finished.sort_rank(), WorktreeStatus::Completed.sort_rank());
 }
 
 #[test]

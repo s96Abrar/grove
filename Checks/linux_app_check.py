@@ -21,7 +21,7 @@ import tempfile
 import time
 import urllib.parse
 
-CHECKS = 36
+CHECKS = 39
 if len(sys.argv) != 2:
     sys.exit("usage: linux_app_check.py PATH_TO_GROVE_BINARY")
 GROVE = pathlib.Path(sys.argv[1]).resolve()
@@ -265,6 +265,10 @@ def selected_row(snapshot):
 
 def row_for(snapshot, branch):
     return next((row for row in snapshot["sidebar"] if row["accessible"].startswith(branch + ", ")), None)
+
+
+def row_for_path(snapshot, path):
+    return next((row for row in snapshot["sidebar"] if row["key"] == f"tree:{path}"), {"accessible": "", "detail": ""})
 
 
 def title_of(snapshot):
@@ -613,6 +617,79 @@ def main():
         launch_b.wait_runtime(lambda s: s["title"] == "Grove", 25, "answering clears it")
         expect(launch_b.runtime()["notifications"].count(repo) == 1, "one notification per arrival")
         step(32, "with notifications on, a worktree that starts waiting in the background sends one notification")
+
+        # 37. An agent that worked and went quiet in the background is finished, until its worktree is looked at.
+        tmux("send-keys", "-t", f"={name}:", "clear; echo '(2s • esc to interrupt)'; sleep 4; clear; echo done", "Enter")
+        launch_b.wait_runtime(lambda s: "Finished, your turn" in row_for_path(s, repo)["accessible"], 25, "the agent's worktree is finished")
+        launch_b.wait_runtime(lambda s: s["notifications"].count(repo) == 2, 10, "it is announced once")
+        launch_b.control(f"select {repo}")
+        launch_b.focus()
+        launch_b.wait_runtime(lambda s: "Finished" not in row_for_path(s, repo)["accessible"], 15, "looking at it clears it")
+        step(37, "an agent that stops in the background is shown as finished, announced once, and cleared by looking at it")
+
+        # 38. The wheel scrolls the history that tmux keeps; a key returns to the prompt. Full-screen programs get arrows.
+        snapshot = launch_b.wait_runtime(lambda s: s["selected"] == repo and s["activePane"], 10, "the repository's terminal is active")
+        wheel_session = next(p["session"] for p in snapshot["panes"] if p["id"] == snapshot["activePane"])
+
+        def pane_value(variable):
+            return tmux("display-message", "-p", "-t", f"={wheel_session}:", f"#{{{variable}}}").stdout.strip()
+
+        def wheel(button, notches):
+            main_window = launch_b.windows()[0]
+            subprocess.run(["xdotool", "mousemove", "--window", str(main_window), "700", "400"], env=clean_env(), check=True, timeout=20)
+            subprocess.run(["xdotool", "click", "--repeat", str(notches), "--delay", "30", str(button)], env=clean_env(), check=True, timeout=20)
+
+        tmux("send-keys", "-t", f"={wheel_session}:", "clear; seq 1 300", "Enter")
+        wait_for(lambda: "300" in tmux("capture-pane", "-p", "-t", f"={wheel_session}:").stdout, 10, "the output is there")
+        wheel(4, 5)
+        wait_for(lambda: pane_value("scroll_position") == "15", 10, "five notches scroll 15 lines back")
+        wheel(5, 2)
+        wait_for(lambda: pane_value("scroll_position") == "9", 10, "two notches scroll 6 lines forward")
+        launch_b.focus()
+        subprocess.run(["xdotool", "type", "--delay", "20", "--", "typed-while-back"], env=clean_env(), check=True, timeout=20)
+        wait_for(lambda: pane_value("pane_in_mode") == "0" and "typed-while-back" in tmux("capture-pane", "-p", "-t", f"={wheel_session}:").stdout, 10, "typing returns to the prompt and loses no key")
+        launch_b.keys("ctrl+u")
+        launch_b.keys("shift+Prior")
+        wait_for(lambda: int(pane_value("scroll_position") or 0) > 9, 10, "Shift+Page Up scrolls a page back")
+        launch_b.keys("Escape")
+        wait_for(lambda: pane_value("pane_in_mode") == "0", 10, "Escape returns to the prompt")
+        tmux("send-keys", "-t", f"={wheel_session}:", "seq 1 300 | less", "Enter")
+        wait_for(lambda: pane_value("alternate_on") == "1", 10, "less is open")
+        wheel(5, 2)
+        wait_for(lambda: tmux("capture-pane", "-p", "-t", f"={wheel_session}:").stdout.startswith("7\n"), 10, "less scrolls six lines")
+        expect(pane_value("pane_in_mode") == "0", "the wheel does not take less into the history")
+        tmux("send-keys", "-t", f"={wheel_session}:", "q")
+        step(38, "the wheel and Shift+Page Up scroll the terminal's history, typing returns to the prompt, and less still scrolls")
+
+        # 39. An existing branch is opened; new files and commits since the base are shown; ignored files go only as shown.
+        git(scenario.repo, "branch", "fix#42")
+        launch_b.keys("ctrl+shift+n")
+        time.sleep(1)
+        launch_b.type_line("fix#42", newest=True)
+        snapshot = launch_b.wait_runtime(lambda s: s["header"] and s["header"][0] == "fix#42", 30, "the existing branch is opened")
+        opened = pathlib.Path(snapshot["selected"])
+        (opened / ".gitignore").write_text("cache/\n", encoding="utf-8")
+        git(opened, "add", ".gitignore")
+        git(opened, "commit", "-q", "-m", "ignore the cache")
+        (opened / "new file.txt").write_text("one\ntwo\n", encoding="utf-8")
+        (opened / "cache").mkdir()
+        (opened / "cache" / "data").write_text("x", encoding="utf-8")
+        launch_b.keys("ctrl+shift+g")
+        uncommitted = launch_b.wait_runtime(lambda s: s["changesVisible"] and s["diffLength"] > 0, 15, "a new file is in the diff")["diffLength"]
+        launch_b.wait_runtime(lambda s: row_for_path(s, str(opened))["detail"] == "+2 −0 ↑1", 25, "the sidebar counts the new file and the commit")
+        launch_b.control("action-v win.changes-scope 'base'")
+        launch_b.wait_runtime(lambda s: s["sinceBase"] and s["diffLength"] > uncommitted, 15, "Since base adds the commit")
+        launch_b.control("action-v win.changes-scope 'uncommitted'")
+        launch_b.wait_runtime(lambda s: not s["sinceBase"] and s["diffLength"] == uncommitted, 15, "Uncommitted leaves it out")
+        launch_b.keys("ctrl+shift+g")
+        (opened / "new file.txt").unlink()
+        launch_b.keys("ctrl+shift+Delete")
+        wait_for(lambda: launch_b.named_windows("Remove worktree?"), 10, "the removal window opens")
+        (opened / "cache" / "data").write_text("y", encoding="utf-8")
+        launch_b.keys("ctrl+Return", newest=True)
+        wait_for(lambda: not opened.exists(), 20, "the checkout goes with its ignored folder")
+        launch_b.wait_runtime(lambda s: s["selected"] == repo or launch_b.control(f"select {repo}"), 10, "the repository is selected again")
+        step(39, "an existing branch is opened, new files and commits since the base are shown, and the removal window deletes ignored files it names")
 
         # 33. Settings opens with Ctrl+, and Escape closes it.
         launch_b.keys("ctrl+comma")

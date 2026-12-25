@@ -33,13 +33,13 @@ struct SettingsView: View {
                 Button("Reset Workspace Metadata…", role: .destructive) { resetting = true }
                 Toggle("Sort worktrees by attention", isOn: $model.triageSort)
                 Toggle("Show archived worktrees", isOn: $model.showArchived)
-                Toggle("Show when a terminal program is waiting for input", isOn: $model.detectAwaitingInput)
+                Toggle("Show when a terminal needs you: a question, or an agent that finished", isOn: $model.detectAwaitingInput)
                 Text("Every few seconds Grove reads the last lines of each terminal on this Mac to spot prompts such as “Do you want to proceed?” or “(y/n)”. Nothing is stored or sent.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Toggle("Notify me when a worktree is waiting for input", isOn: Binding(get: { model.notifyAwaitingInput }, set: { value in
+                Toggle("Notify me when a worktree needs an answer, is finished or failed", isOn: Binding(get: { model.notifyAwaitingInput }, set: { value in
                     model.notifyAwaitingInput = value
                     Task { await model.notificationsToggled(value) }
                 })).disabled(!model.detectAwaitingInput)
-                Text("A macOS notification names the branch and repository, never terminal text, and the Dock icon counts waiting worktrees. Not shown for the worktree in front of you. Mute a worktree from its sidebar menu.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("A macOS notification names the branch and repository, never terminal text, and the Dock icon counts the worktrees that need you. Not shown for the worktree in front of you. Mute a worktree from its sidebar menu.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Compact sidebar", isOn: $model.compactSidebar)
                 Toggle("Enable GitHub CLI integration", isOn: Binding(get: { model.githubEnabled }, set: { model.githubEnabled = $0; if !$0 { model.forgetPullRequests() } }))
                 Toggle("Show pull request status in the sidebar", isOn: Binding(get: { model.showPullRequestStatus }, set: { model.showPullRequestStatus = $0; if !$0 { model.forgetPullRequests() } }))

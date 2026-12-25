@@ -72,7 +72,8 @@ pub fn environment(source: &BTreeMap<String, String>) -> BTreeMap<String, String
 }
 
 /// The `/bin/sh -c` command that attaches to the pane's session, creating it
-/// only when it does not exist yet (has-session, else new-session).
+/// only when it does not exist yet (has-session, else new-session). The configuration is read again
+/// before attaching: the server may have been started by an older Grove.
 pub fn wrapper(name: &str, path: &str, launch: &[String], tmux: Option<&str>, config: &str) -> String {
     let Some(tmux) = tmux else {
         return "printf '\\r\\nGrove persistent terminals require tmux. Install it with your package manager, for example: sudo apt install tmux\\r\\n'; exit 127".into();
@@ -86,9 +87,10 @@ pub fn wrapper(name: &str, path: &str, launch: &[String], tmux: Option<&str>, co
         .collect();
     let command = launch.iter().map(|part| quote(part)).collect::<Vec<_>>().join(" ");
     format!(
-        "if ! {client} has-session -t {target} 2>/dev/null; then {client} new-session -d -s {session} -c {}{context} -e COLORTERM=truecolor {} || exit $?; fi; exec {client} attach-session -d -t {target}",
+        "if ! {client} has-session -t {target} 2>/dev/null; then {client} new-session -d -s {session} -c {}{context} -e COLORTERM=truecolor {} || exit $?; fi; {client} source-file {} 2>/dev/null; exec {client} attach-session -d -t {target}",
         quote(path),
-        quote(&command)
+        quote(&command),
+        quote(config)
     )
 }
 
@@ -121,6 +123,45 @@ pub fn capture_rows(name: &str, tmux: &str) -> Option<Vec<String>> {
     (status == 0).then(|| output.lines().map(str::to_string).collect())
 }
 
+/// Arguments that scroll a pane by `lines` (positive: back into the history). A full-screen program
+/// without mouse support gets arrow keys instead, as in any terminal. Scrolling down past the end
+/// returns to the prompt.
+pub fn scroll_args(name: &str, lines: i32) -> Vec<String> {
+    let (target, count) = (format!("={name}:"), lines.unsigned_abs());
+    let (condition, yes, no) = if lines > 0 {
+        (
+            "#{&&:#{alternate_on},#{==:#{pane_in_mode},0}}",
+            format!("send-keys -t {target} -N {count} Up"),
+            format!("copy-mode -e -t {target} ; send-keys -t {target} -X -N {count} scroll-up"),
+        )
+    } else {
+        (
+            "#{pane_in_mode}",
+            format!("send-keys -t {target} -X -N {count} scroll-down"),
+            format!("if-shell -F -t {target} '#{{alternate_on}}' 'send-keys -t {target} -N {count} Down'"),
+        )
+    };
+    ["-L", SERVER, "if-shell", "-F", "-t", &target, condition, &yes, &no].map(str::to_string).to_vec()
+}
+
+pub fn scroll(name: &str, tmux: &str, lines: i32) {
+    if lines != 0 {
+        let args = scroll_args(name, lines);
+        let _ = run(tmux, &args.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+}
+
+/// Arguments that return a scrolled pane to its prompt (tmux drops pasted text while scrolled back).
+pub fn unscroll_args(name: &str) -> Vec<String> {
+    let target = format!("={name}:");
+    ["-L", SERVER, "if-shell", "-F", "-t", &target, "#{pane_in_mode}", &format!("send-keys -t {target} -X cancel")].map(str::to_string).to_vec()
+}
+
+pub fn unscroll(name: &str, tmux: &str) {
+    let args = unscroll_args(name);
+    let _ = run(tmux, &args.iter().map(String::as_str).collect::<Vec<_>>());
+}
+
 /// The program in the foreground of a pane's tmux session (for example "bash" or "vim").
 pub fn pane_command(name: &str, tmux: &str) -> Option<String> {
     let (status, output) = run(tmux, &["-L", SERVER, "display-message", "-p", "-t", &format!("={name}:"), "#{pane_current_command}"]).ok()?;
@@ -144,11 +185,16 @@ pub fn end(name: &str, tmux: &str) -> Result<(), String> {
     }
     if socket_path().exists() {
         let (listing, output) = run(tmux, &["-L", SERVER, "list-sessions", "-F", "#{session_name}"])?;
-        if listing != 0 {
+        if listing != 0 && !says_no_server(&output) {
             return Err(output);
         }
     }
     Ok(())
+}
+
+/// The socket file outlives the server, which exits with its last session: no server, so no sessions.
+pub fn says_no_server(output: &str) -> bool {
+    output.starts_with("no server running on ")
 }
 
 /// The socket tmux uses by default: /tmp/tmux-UID/grove (tmux ignores TMPDIR for this).

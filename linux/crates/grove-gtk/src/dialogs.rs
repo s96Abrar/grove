@@ -228,7 +228,7 @@ pub fn branch_entry(parent: &gtk::Window, repository: &str, base: &str, on_submi
         field: Some("Branch name"),
         notes: vec![
             (
-                "Creates a new branch from the configured base reference in a sibling .grove-worktrees folder. Your current files stay in place.".into(),
+                "Creates a new branch from the configured base reference in a sibling .grove-worktrees folder. A branch that already exists, here or on a remote, is opened instead. Your current files stay in place.".into(),
                 "grove-body-sm",
             ),
             (format!("Base: {base}"), "grove-mono-sm"),
@@ -249,6 +249,18 @@ pub struct Removal {
     pub unpushed: Option<usize>,
     /// Panes with a live program that will be stopped.
     pub running: usize,
+    /// Ignored files and folders that are deleted with the checkout.
+    pub ignored: Vec<String>,
+}
+
+/// "node_modules/, .env and 3 more", at most four names.
+fn listed(names: &[String]) -> String {
+    let shown = names.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
+    if names.len() > 4 {
+        format!("{shown} and {} more", names.len() - 4)
+    } else {
+        shown
+    }
 }
 
 /// The "Remove worktree?" window. Cancel has focus; Ctrl+Return or the button confirms. The
@@ -283,6 +295,11 @@ pub fn remove_worktree(parent: &gtk::Window, removal: Removal, on_confirm: impl 
             &text(&format!("{} pane{plural} a running program — its session will be ended.", removal.running), "grove-body-sm", true),
         );
     }
+    if !removal.ignored.is_empty() {
+        let label = text(&format!("Files that Git ignores are deleted too: {}.", listed(&removal.ignored)), "grove-body-sm", true);
+        label.set_tooltip_text(Some(&removal.ignored.iter().take(40).cloned().collect::<Vec<_>>().join("\n")));
+        risk("user-trash-symbolic", &label);
+    }
     if risks.first_child().is_some() {
         content.append(&risks);
     }
@@ -290,7 +307,7 @@ pub fn remove_worktree(parent: &gtk::Window, removal: Removal, on_confirm: impl 
     delete.set_tooltip_text(Some("Runs git branch -d after removing the worktree. A branch with unmerged commits is always kept."));
     delete.set_visible(has_branch);
     content.append(&delete);
-    content.append(&text("Uncommitted files block removal and are never deleted.", "grove-label-sm", false));
+    content.append(&text("Changed and new files block removal and are never deleted.", "grove-label-sm", false));
     let (cancel, confirm) = buttons(&footer, "Cancel", "Remove Worktree", true);
     confirm.set_tooltip_text(Some("Remove the worktree (Ctrl+Return)"));
 

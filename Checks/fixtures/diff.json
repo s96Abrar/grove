@@ -439,6 +439,48 @@
           "renamed": false
         }
       ]
+    },
+    {
+      "name": "windows line endings",
+      "raw": "diff --git a/w.txt b/w.txt\nindex 1..2 100644\n--- a/w.txt\n+++ b/w.txt\n@@ -1,2 +1,2 @@\n one\r\n-two\r\n+three\r\n",
+      "files": [
+        {
+          "path": "w.txt",
+          "oldPath": "w.txt",
+          "binary": false,
+          "newFile": false,
+          "deletedFile": false,
+          "renamed": false,
+          "additions": 1,
+          "deletions": 1,
+          "metadata": [],
+          "hunks": [
+            {
+              "header": "@@ -1,2 +1,2 @@",
+              "lines": [
+                [
+                  "context",
+                  1,
+                  1,
+                  "one\r"
+                ],
+                [
+                  "deletion",
+                  2,
+                  null,
+                  "two\r"
+                ],
+                [
+                  "addition",
+                  null,
+                  2,
+                  "three\r"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "splitRows": [
@@ -581,6 +623,48 @@
           "y"
         ]
       ]
+    }
+  ],
+  "newFiles": [
+    {
+      "name": "text file",
+      "path": "src/new.txt",
+      "mode": "100644",
+      "content": "one\ntwo\n",
+      "lines": 2,
+      "expect": "diff --git a/src/new.txt b/src/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/src/new.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n"
+    },
+    {
+      "name": "no newline at the end",
+      "path": "a b.txt",
+      "mode": "100755",
+      "content": "x",
+      "lines": 1,
+      "expect": "diff --git a/a b.txt b/a b.txt\nnew file mode 100755\n--- /dev/null\n+++ b/a b.txt\n@@ -0,0 +1,1 @@\n+x\n\\ No newline at end of file\n"
+    },
+    {
+      "name": "empty",
+      "path": "empty",
+      "mode": "100644",
+      "content": "",
+      "lines": 0,
+      "expect": "diff --git a/empty b/empty\nnew file mode 100644\n"
+    },
+    {
+      "name": "binary",
+      "path": "logo.png",
+      "mode": "100644",
+      "content": "a\u0000b",
+      "lines": 0,
+      "expect": "diff --git a/logo.png b/logo.png\nnew file mode 100644\nBinary files /dev/null and b/logo.png differ\n"
+    },
+    {
+      "name": "quoted path",
+      "path": "é\"\n.txt",
+      "mode": "100644",
+      "content": "\n",
+      "lines": 1,
+      "expect": "diff --git \"a/\\303\\251\\\"\\012.txt\" \"b/\\303\\251\\\"\\012.txt\"\nnew file mode 100644\n--- /dev/null\n+++ \"b/\\303\\251\\\"\\012.txt\"\n@@ -0,0 +1,1 @@\n+\n"
     }
   ]
 }

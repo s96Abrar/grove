@@ -3,18 +3,35 @@ import SwiftUI
 /// Semantic agent/worktree status. Derived at runtime from `Session.state`
 /// strings — never persisted (no workspace.v2 schema migration).
 enum WorktreeStatus: Int {
-    case awaitingInput = 0, failed = 1, completed = 2, running = 3, idle = 4, ended = 5, starting = 6
+    case awaitingInput = 0, failed = 1, completed = 2, running = 3, idle = 4, ended = 5, starting = 6, finished = 7
 
     /// Triage precedence per council review: failed first (needs action),
-    /// then awaiting input, then completed (ready for review), then running.
+    /// then awaiting input, then finished or completed (ready for review), then running.
     var sortRank: Int {
         switch self {
         case .failed: return 0
         case .awaitingInput: return 1
-        case .completed: return 2
+        case .completed, .finished: return 2
         case .running: return 3
         case .idle, .ended, .starting: return 4
         }
+    }
+
+    /// Why a worktree with this status needs the user, or nil when it does not.
+    var attention: AttentionKind? {
+        switch self {
+        case .awaitingInput: return .answer
+        case .finished: return .finished
+        case .failed: return .failed
+        default: return nil
+        }
+    }
+
+    /// The status of one terminal: its state, and what its screen shows while it is live.
+    static func of(state: String, prompt: Bool, working: Bool, finished: Bool) -> WorktreeStatus {
+        let parsed = parse(state)
+        guard state == "Shell" || state == "Program active" else { return parsed }
+        return prompt ? .awaitingInput : working ? .running : finished ? .finished : parsed
     }
 
     /// The most attention-worthy status of a set (by `sortRank`); `.idle` when empty.
@@ -26,7 +43,7 @@ enum WorktreeStatus: Int {
         switch self {
         case .awaitingInput: return "questionmark.circle.fill"
         case .failed: return "exclamationmark.triangle.fill"
-        case .completed: return "checkmark.circle.fill"
+        case .completed, .finished: return "checkmark.circle.fill"
         case .running: return "bolt.fill"
         case .idle: return "circle"
         case .ended: return "moon.fill"
@@ -38,7 +55,7 @@ enum WorktreeStatus: Int {
         switch self {
         case .awaitingInput: return GroveColor.attention
         case .failed: return GroveColor.error
-        case .completed: return GroveColor.success
+        case .completed, .finished: return GroveColor.success
         case .running: return GroveColor.primary
         case .idle: return GroveColor.onSurfaceVariant
         case .ended: return GroveColor.onSurfaceVariant
@@ -51,6 +68,7 @@ enum WorktreeStatus: Int {
         case .awaitingInput: return "Awaiting input"
         case .failed: return "Failed"
         case .completed: return "Completed, ready for review"
+        case .finished: return "Finished, your turn"
         case .running: return "Running"
         case .idle: return "Idle"
         case .ended: return "Ended"
@@ -86,11 +104,4 @@ enum WorktreeStatus: Int {
         }
         return .idle
     }
-}
-
-struct DiffSummary: Equatable {
-    var dirty: Bool
-    var additions: Int
-    var deletions: Int
-    var hasLineCounts = true
 }

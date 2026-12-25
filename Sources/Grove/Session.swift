@@ -12,6 +12,16 @@ import Darwin
     /// The visible screen shows a prompt waiting for the user. Updated by the
     /// status poll (`sampleAwaitingInput`), not on every output byte.
     @Published private(set) var awaitingInput = false
+    /// An agent on the screen says it is working; or it stopped and the user has not looked yet.
+    @Published private(set) var agentWorking = false
+    @Published private(set) var agentFinished = false
+    private var activity = AgentActivity()
+    /// The rows of the last sample, and whether they changed since `takeOutput`.
+    private var sampledRows: [String] = []
+    private var hadOutput = false
+    var status: WorktreeStatus { WorktreeStatus.of(state: state, prompt: awaitingInput, working: agentWorking, finished: agentFinished) }
+    /// Whether the screen changed since the last call: a sign that files may have changed too.
+    func takeOutput() -> Bool { defer { hadOutput = false }; return hadOutput }
     var view: LocalProcessTerminalView?
     /// Last terminal background color applied to this session's view; guards
     /// against redundant `nativeBackgroundColor` assignments from frequent
@@ -60,6 +70,7 @@ import Darwin
         }
         if persistent {
             let name = "grove-" + id.uuidString
+            terminal.tmuxSession = name
             let wrapper = PersistentTerminal.wrapper(name: name, path: path, launch: [shell] + args)
             terminal.startProcess(executable: "/bin/zsh", args: ["-c", wrapper], environment: env.map { "\($0)=\($1)" }, currentDirectory: path)
         } else {
@@ -74,15 +85,22 @@ import Darwin
     }
     /// Read the bottom rows of the screen (a copied, lock-safe read) and
     /// match them against known prompts. Only live shells are sampled.
-    @discardableResult func sampleAwaitingInput(enabled: Bool) -> Bool {
-        var value = false
+    /// `viewed`: the user has this worktree in front of them.
+    @discardableResult func sampleAwaitingInput(enabled: Bool, viewed: Bool = false) -> Bool {
+        var value = false, working = false, finished = false
         if enabled, let view, state == "Shell" || state == "Program active" {
             let rows = view.terminalDimensions.rows
             // The 12 rows ending at the last row with text: a prompt at the top
             // of a fresh tab is found too (the same rule as the Linux app).
-            value = AgentPrompt.awaitsInput(AgentPrompt.scanWindow(view.visibleRowsText(0..<rows)))
-        }
+            let shown = AgentPrompt.scanWindow(view.visibleRowsText(0..<rows))
+            if sampledRows != shown { sampledRows = shown; hadOutput = true }
+            value = AgentPrompt.awaitsInput(shown)
+            working = AgentPrompt.isWorking(shown)
+            finished = activity.update(now: Int(ProcessInfo.processInfo.systemUptime * 1000), working: working, awaiting: value, viewed: viewed)
+        } else { activity = AgentActivity() }
         if awaitingInput != value { awaitingInput = value }
+        if agentWorking != working { agentWorking = working }
+        if agentFinished != finished { agentFinished = finished }
         return value
     }
     func interrupt() { guard let view else { return }; view.send(source: view, data: [3][...]) }

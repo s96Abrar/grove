@@ -16,3 +16,17 @@ enum AttentionAlerts {
         return count > 0 ? String(count) : nil
     }
 }
+
+/// Why a worktree needs the user.
+enum AttentionKind: String, CaseIterable {
+    case answer, finished, failed
+
+    /// The notification's title and body. They name the branch and repository only, never terminal text.
+    func message(branch: String, repository: String) -> (title: String, body: String) {
+        switch self {
+        case .answer: return ("\(branch) needs an answer", "A terminal in \(repository) is waiting for your input.")
+        case .finished: return ("\(branch) is finished", "An agent in \(repository) stopped working and is ready for you.")
+        case .failed: return ("\(branch) failed", "A terminal in \(repository) stopped with an error.")
+        }
+    }
+}

@@ -60,9 +60,15 @@ pub fn groups(files: &[DiffFile]) -> Vec<(ChangeGroup, Vec<usize>)> {
         .collect()
 }
 
-/// `git diff HEAD` leaves untracked files out, so they are listed from the status text.
-pub fn untracked(status: &str) -> Vec<String> {
-    status.lines().filter_map(|line| line.strip_prefix("?? ")).map(|path| path.trim_matches('"').to_string()).collect()
+/// Untracked entries of the status text that the diff does not show (too large, or too many).
+/// A folder entry ("new/") counts as shown when the diff has a file in it.
+pub fn untracked(status: &str, files: &[DiffFile]) -> Vec<String> {
+    status
+        .lines()
+        .filter_map(|line| line.strip_prefix("?? "))
+        .map(|path| crate::diff::decoded_path(path, false))
+        .filter(|path| !files.iter().any(|file| file.path == *path || (path.ends_with('/') && file.path.starts_with(path.as_str()))))
+        .collect()
 }
 
 /// The header's summary: every status line is one change (staged, unstaged or untracked).
@@ -70,7 +76,8 @@ pub fn summary(status: &str) -> String {
     if status.trim().is_empty() {
         return "Working tree is clean.".into();
     }
-    crate::window_state::change_count_label(status.lines().filter(|line| !line.trim().is_empty()).count())
+    let total = status.lines().filter(|line| !line.trim().is_empty()).count();
+    format!("{total} uncommitted change{}", if total == 1 { "" } else { "s" })
 }
 
 /// One row of the diff list. Numbers index `files`, a file's `hunks` and a hunk's `lines`.
@@ -236,9 +243,13 @@ Binary files a/logo.png and b/logo.png differ
     #[test]
     fn untracked_files_and_the_summary_come_from_the_status() {
         let status = " M src/app.rs\n?? notes.md\n?? \"with space.txt\"\nA  added.txt\n";
-        assert_eq!(untracked(status), ["notes.md", "with space.txt"]);
-        assert_eq!(summary(status), "4 changes");
-        assert_eq!(summary("?? a\n"), "1 change");
+        assert_eq!(untracked(status, &[]), ["notes.md", "with space.txt"]);
+        let shown = parse(&crate::diff::new_file_section("notes.md", "100644", b"x\n").0);
+        assert_eq!(untracked(status, &shown), ["with space.txt"], "a file the diff shows is not listed twice");
+        let inside = parse(&crate::diff::new_file_section("new/a.txt", "100644", b"x").0);
+        assert!(untracked("?? new/\n", &inside).is_empty());
+        assert_eq!(summary(status), "4 uncommitted changes");
+        assert_eq!(summary("?? a\n"), "1 uncommitted change");
         assert_eq!(summary(""), "Working tree is clean.");
     }
 

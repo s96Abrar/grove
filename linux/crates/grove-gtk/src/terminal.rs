@@ -55,7 +55,17 @@ pub struct Pane {
     pid: Cell<i32>,
     /// tmux session name when this pane is persistent.
     pub session: Option<String>,
+    /// The tmux program of a persistent pane.
+    tmux: Option<String>,
+    /// Lines the wheel asked for that tmux has not scrolled yet, and whether a scroll is running.
+    scroll_lines: Cell<f64>,
+    scrolling: Cell<bool>,
+    /// The pane may be scrolled back (tmux drops pasted text there).
+    scrolled: Cell<bool>,
 }
+
+/// Lines one notch of a mouse wheel scrolls.
+const LINES_PER_NOTCH: f64 = 3.0;
 
 /// The inline error banner (TerminalPane.failureBanner): an icon, the failure, what it means, and the
 /// next steps. Restart script only for a script pane.
@@ -155,7 +165,32 @@ impl Pane {
             state: RefCell::new(TerminalState::Starting),
             pid: Cell::new(0),
             session,
+            tmux: match &launch.backend {
+                Backend::Tmux(path) => Some(path.clone()),
+                _ => None,
+            },
+            scroll_lines: Cell::new(0.0),
+            scrolling: Cell::new(false),
+            scrolled: Cell::new(false),
         });
+        if pane.session.is_some() {
+            // tmux keeps the history, so VTE has none to scroll and would turn the wheel into arrow keys.
+            // With both of its rules off, it leaves every wheel event no program asked for to the pane.
+            pane.terminal.feed(b"\x1b[?1007l");
+            pane.terminal.set_enable_fallback_scrolling(false);
+            let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+            let weak = Rc::downgrade(&pane);
+            wheel.connect_scroll(move |wheel, _, dy| {
+                let Some(pane) = weak.upgrade() else { return glib::Propagation::Proceed };
+                let lines = match wheel.unit() {
+                    gtk::gdk::ScrollUnit::Surface => dy / pane.terminal.char_height().max(1) as f64,
+                    _ => dy * LINES_PER_NOTCH,
+                };
+                pane.scroll(-lines);
+                glib::Propagation::Stop
+            });
+            scroller.add_controller(wheel);
+        }
         pane.apply_look(look);
 
         {
@@ -306,6 +341,46 @@ impl Pane {
     pub fn vte_rows(&self) -> Vec<String> {
         let text = self.terminal.text_format(vte::Format::Text).map(|t| t.to_string()).unwrap_or_default();
         rows::rewrap(&text, self.terminal.column_count().max(1) as usize, self.terminal.row_count().max(1) as usize)
+    }
+
+    /// Scrolls the tmux history (positive: back). Events that arrive while tmux works are added up,
+    /// so a fast wheel never queues more than one command.
+    fn scroll(self: &Rc<Self>, lines: f64) {
+        self.scroll_lines.set(self.scroll_lines.get() + lines);
+        let whole = self.scroll_lines.get().trunc();
+        let (Some(name), Some(tmux)) = (self.session.clone(), self.tmux.clone()) else { return };
+        if whole == 0.0 || self.scrolling.replace(true) {
+            return;
+        }
+        self.scroll_lines.set(self.scroll_lines.get() - whole);
+        if whole > 0.0 {
+            self.scrolled.set(true);
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                let _ = gtk::gio::spawn_blocking(move || tmux::scroll(&name, &tmux, whole as i32)).await;
+                pane.scrolling.set(false);
+                pane.scroll(0.0);
+            }
+        ));
+    }
+
+    /// Pastes the clipboard, first returning a scrolled pane to its prompt.
+    pub fn paste(self: &Rc<Self>) {
+        let (true, Some(name), Some(tmux)) = (self.scrolled.replace(false), self.session.clone(), self.tmux.clone()) else {
+            self.terminal.paste_clipboard();
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                let _ = gtk::gio::spawn_blocking(move || tmux::unscroll(&name, &tmux)).await;
+                pane.terminal.paste_clipboard();
+            }
+        ));
     }
 
     /// Searches the terminal's text for `query` (literal, ignoring case). Returns whether it was found.

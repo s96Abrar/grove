@@ -244,14 +244,14 @@ fn general(app: &Rc<App>) -> gtk::Box {
     let (detect, detect_switch) = switch(
         app,
         current.detect_awaiting_input,
-        "Show when a terminal program is waiting for input",
+        "Show when a terminal needs you: a question, or an agent that finished",
         Some("Every second Grove reads the last lines of each terminal on this computer to spot prompts such as “Do you want to proceed?” or “(y/n)”. Nothing is stored or sent."),
         |s, v| s.detect_awaiting_input = v,
     );
     let (notify, notify_switch) = switch(
         app,
         current.notify_awaiting_input,
-        "Notify me when a worktree is waiting for input",
+        "Notify me when a worktree needs an answer, is finished or failed",
         Some("A desktop notification names the branch and repository, never terminal text. It is not shown for the worktree in front of you. Mute a worktree from its sidebar menu."),
         |s, v| s.notify_awaiting_input = v,
     );

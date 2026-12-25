@@ -6,6 +6,12 @@ import Foundation
         if arguments.count == 3 && arguments[1] == "end" {
             try PersistentTerminal.end(name: arguments[2]); return
         }
+        if arguments.count == 4 && arguments[1] == "scroll" {
+            PersistentTerminal.scroll(name: arguments[2], lines: Int(arguments[3])!); return
+        }
+        if arguments.count == 3 && arguments[1] == "unscroll" {
+            PersistentTerminal.unscroll(name: arguments[2]); return
+        }
         guard arguments.count == 4 && arguments[1] == "wrapper" else { fatalError("Expected wrapper NAME PATH or end NAME") }
         let input = ["STY": "inherited-screen", "TMUX": "inherited-tmux", "TMUX_PANE": "%99", "TMUX_TMPDIR": "/bad", "TERM": "screen", "GROVE_PANE_ID": arguments[2]]
         let output = PersistentTerminal.environment(input)

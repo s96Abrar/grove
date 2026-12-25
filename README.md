@@ -17,7 +17,7 @@
 ### Why Grove
 
 - **Every task gets its own worktree:** a branch, a terminal and tabs per task, side by side in one window.
-- **It spots the agent waiting on you:** a "Do you want to proceed?" prompt or `(y/n)` turns the worktree into an orange question mark, and ⌘⇧A jumps straight to it.
+- **It spots the agent waiting on you:** a question, a permission prompt or a password prompt turns the worktree into an orange question mark, an agent that is finished into a green check mark, and ⌘⇧A jumps straight to it.
 - **Sessions survive Quit:** tmux-backed shells keep running and reattach when you reopen Grove.
 - **Native and small:** the macOS app is an 8.6 MB SwiftUI/AppKit app with no web runtime, no telemetry, no account and no activation. MIT-licensed.
 

@@ -614,5 +614,71 @@
         "expect": null
       }
     ]
-  }
+  },
+  "samples": [
+    {
+      "name": "a question",
+      "state": "Shell",
+      "prompt": true,
+      "working": false,
+      "finished": true,
+      "expect": "awaitingInput"
+    },
+    {
+      "name": "an agent at work",
+      "state": "Shell",
+      "prompt": false,
+      "working": true,
+      "finished": false,
+      "expect": "running"
+    },
+    {
+      "name": "an agent that stopped",
+      "state": "Shell",
+      "prompt": false,
+      "working": false,
+      "finished": true,
+      "expect": "finished"
+    },
+    {
+      "name": "a program that says it is active",
+      "state": "Program active",
+      "prompt": false,
+      "working": false,
+      "finished": false,
+      "expect": "running"
+    },
+    {
+      "name": "an agent that stopped while its program runs",
+      "state": "Program active",
+      "prompt": false,
+      "working": false,
+      "finished": true,
+      "expect": "finished"
+    },
+    {
+      "name": "nothing on the screen",
+      "state": "Shell",
+      "prompt": false,
+      "working": false,
+      "finished": false,
+      "expect": "idle"
+    },
+    {
+      "name": "a failed terminal stays failed",
+      "state": "Exited 2",
+      "prompt": true,
+      "working": false,
+      "finished": true,
+      "expect": "failed"
+    },
+    {
+      "name": "an ended terminal stays ended",
+      "state": "Ended",
+      "prompt": false,
+      "working": true,
+      "finished": false,
+      "expect": "ended"
+    }
+  ]
 }

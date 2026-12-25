@@ -33,6 +33,8 @@ extension DiffFile {
 struct ChangesDiffView: View {
     let statusText: String
     let diffText: String
+    /// Everything since the branch left its base, instead of since the last commit.
+    @Binding var sinceBase: Bool
     let onRefresh: () -> Void
     @State private var split = false
     /// Files whose collapsed state differs from their default (`DiffFile.large`).
@@ -61,18 +63,20 @@ struct ChangesDiffView: View {
         }
         return cache.files
     }
-    /// `git diff HEAD` leaves untracked files out, so list them from the status text.
-    private var untracked: [String] {
-        statusText.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("??") }
-            .map { String($0.dropFirst(3)).trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+    /// New files that the diff does not show (too large, or special files), from the status text.
+    private func untracked(_ files: [DiffFile]) -> [String] {
+        let shown = files.filter(\.newFile).map(\.path)
+        return statusText.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("??") }
+            .map { GitDiffParser.decodedPath(String($0.dropFirst(3))) }
+            .filter { entry in !shown.contains { $0 == entry || (entry.hasSuffix("/") && $0.hasPrefix(entry)) } }
     }
     private var summary: String {
         let total = statusText.split(whereSeparator: \.isNewline).count
-        return total == 1 ? "1 change" : "\(total) changes"
+        return total == 1 ? "1 uncommitted change" : "\(total) uncommitted changes"
     }
     var body: some View {
         let files = files
-        let untracked = untracked
+        let untracked = untracked(files)
         // Top, not the default center: the right side is short when there is no diff to scroll.
         HStack(alignment: .top, spacing: 0) {
             if !files.isEmpty || !untracked.isEmpty {
@@ -86,6 +90,12 @@ struct ChangesDiffView: View {
                         .foregroundStyle(GroveColor.onSurfaceVariant)
                         .lineLimit(1)
                     Spacer()
+                    Picker("Changes to show", selection: $sinceBase) {
+                        Text("Uncommitted").tag(false)
+                        Text("Since base").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                        .accessibilityLabel("Changes to show")
+                        .help("Uncommitted: since the last commit. Since base: everything on this branch since it left its base. New files are included in both.")
                     Picker("Diff layout", selection: $split) {
                         Text("Unified").tag(false)
                         Text("Split").tag(true)
@@ -96,7 +106,7 @@ struct ChangesDiffView: View {
                 GroveDivider()
                 if files.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(diffText.isEmpty ? "No tracked changes. Untracked files are listed on the left; add them with Git to include them in the diff." : diffText)
+                        Text(diffText.isEmpty ? (untracked.isEmpty ? "No changes." : "The new files on the left are too large to show here. Open them in an editor instead.") : diffText)
                             .font(.groveMonoMd)
                             .textSelection(.enabled)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(16)

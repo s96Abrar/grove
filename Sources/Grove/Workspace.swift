@@ -9,6 +9,8 @@ import AppKit
     @Published var busy = false
     @Published var status = ""
     @Published var diff = ""
+    /// The Changes view compares with the base instead of the last commit.
+    @Published var changesSinceBase = false
     @Published var pullRequest = ""
     @AppStorage("showArchived") var showArchived = false
     @Published var palette = false
@@ -41,7 +43,7 @@ import AppKit
     @AppStorage("triageSort") var triageSort = true
     /// Match the bottom of live terminal screens against known prompts.
     @AppStorage("detectAwaitingInput") var detectAwaitingInput = true
-    /// Opt-in: macOS notification and Dock badge when a worktree starts waiting.
+    /// Opt-in: macOS notification and Dock badge when a worktree needs an answer, is finished or failed.
     @AppStorage("notifyAwaitingInput") var notifyAwaitingInput = false
     @AppStorage("compactSidebar") var compactSidebar = false
     private var reattachedIDs = Set<UUID>()
@@ -213,7 +215,7 @@ import AppKit
 
     func jumpToNextAttention() {
         let ordered = roots.flatMap { visibleTrees($0) }
-        let attention = ordered.filter { [WorktreeStatus.failed, .awaitingInput].contains(status(for: $0.path)) }
+        let attention = ordered.filter { status(for: $0.path).attention != nil }
         guard !attention.isEmpty else { return }
         let currentIndex = selected.flatMap { current in attention.firstIndex(where: { $0.path == current.path }) }
         let next = attention[(currentIndex.map { $0 + 1 } ?? 0) % attention.count]
@@ -251,10 +253,11 @@ import AppKit
         let panes = saved.tabs[path]?.flatMap(\.panes) ?? []
         guard !panes.isEmpty else { return .idle }
         let detect = detectAwaitingInput
+        let viewed = NSApp?.isActive == true && selected?.path == path
         let statuses = panes.map { pane -> WorktreeStatus in
             guard let session = sessions[pane.id] else { return .starting }
-            let parsed = WorktreeStatus.parse(session.state)
-            return session.sampleAwaitingInput(enabled: detect && (parsed == .idle || parsed == .running)) ? .awaitingInput : parsed
+            session.sampleAwaitingInput(enabled: detect, viewed: viewed)
+            return session.status
         }
         return WorktreeStatus.rollup(statuses)
     }
@@ -300,32 +303,37 @@ import AppKit
     }
     private func setBackgroundActivity(_ needed: Bool) {
         if needed, backgroundActivity == nil {
-            backgroundActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching terminals for waiting-for-input notifications")
+            backgroundActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching terminals for notifications")
         } else if !needed, let activity = backgroundActivity {
             ProcessInfo.processInfo.endActivity(activity); backgroundActivity = nil
         }
     }
 
-    // MARK: Waiting-for-input notifications
+    // MARK: Notifications
 
-    private var lastWaiting = Set<String>()
-    /// Worktrees that started waiting at the last stable sample (for tests).
+    /// Why each worktree needed the user at the last stable sample.
+    private var lastAttention: [String: AttentionKind] = [:]
+    private var attentionPaths: Set<String> { Set(lastAttention.keys) }
+    /// Worktrees that started to need the user at the last stable sample (for tests).
     private(set) var lastAttentionArrivals: [String] = []
     private func updateAttentionAlerts(_ statuses: [String: WorktreeStatus]) {
-        let waiting = Set(statuses.filter { $0.value == .awaitingInput }.keys)
+        let current = statuses.compactMapValues(\.attention)
         let muted = saved.mutedAlerts ?? []
         let focused = NSApp?.isActive == true ? selected?.path : nil
-        let arrivals = AttentionAlerts.newlyWaiting(previous: lastWaiting, current: waiting, muted: muted, focused: focused)
-        let answered = Array(lastWaiting.subtracting(waiting))
-        lastWaiting = waiting
-        lastAttentionArrivals = arrivals
+        let arrivals = AttentionKind.allCases.flatMap { kind -> [(path: String, kind: AttentionKind)] in
+            let previous = Set(lastAttention.filter { $0.value == kind }.keys), now = Set(current.filter { $0.value == kind }.keys)
+            return AttentionAlerts.newlyWaiting(previous: previous, current: now, muted: muted, focused: focused).map { ($0, kind) }
+        }
+        let answered = lastAttention.keys.filter { current[$0] == nil }
+        lastAttention = current
+        lastAttentionArrivals = arrivals.map(\.path)
         guard notifyAwaitingInput else { return }
-        for path in arrivals {
+        for (path, kind) in arrivals {
             guard let tree = trees.values.flatMap({ $0 }).first(where: { $0.path == path }), let root = root(for: tree) else { continue }
-            AttentionNotifier.shared.post(path: path, branch: tree.branch, repository: URL(fileURLWithPath: root).lastPathComponent)
+            AttentionNotifier.shared.post(kind, path: path, branch: tree.branch, repository: URL(fileURLWithPath: root).lastPathComponent)
         }
         AttentionNotifier.shared.withdraw(paths: answered)
-        AttentionNotifier.shared.setBadge(AttentionAlerts.badge(waiting: waiting, muted: muted))
+        AttentionNotifier.shared.setBadge(AttentionAlerts.badge(waiting: attentionPaths, muted: muted))
     }
     /// Called when the Settings toggle changes; turning it on asks macOS for permission.
     func notificationsToggled(_ enabled: Bool) async {
@@ -336,7 +344,7 @@ import AppKit
             return
         }
         if await AttentionNotifier.shared.requestAuthorization() {
-            AttentionNotifier.shared.setBadge(AttentionAlerts.badge(waiting: lastWaiting, muted: saved.mutedAlerts ?? []))
+            AttentionNotifier.shared.setBadge(AttentionAlerts.badge(waiting: attentionPaths, muted: saved.mutedAlerts ?? []))
         } else {
             notifyAwaitingInput = false
             error = "Grove isn't allowed to show notifications. Turn them on in System Settings → Notifications → Grove, then try again."
@@ -348,7 +356,7 @@ import AppKit
         if !muted.insert(tree.path).inserted { muted.remove(tree.path) }
         saved.mutedAlerts = muted.isEmpty ? nil : muted
         save()
-        if notifyAwaitingInput { AttentionNotifier.shared.setBadge(AttentionAlerts.badge(waiting: lastWaiting, muted: muted)) }
+        if notifyAwaitingInput { AttentionNotifier.shared.setBadge(AttentionAlerts.badge(waiting: attentionPaths, muted: muted)) }
     }
     /// Bring a worktree to the front, e.g. from a clicked notification.
     func reveal(path: String) {
@@ -358,31 +366,55 @@ import AppKit
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in _ = self?.focusTerminalPane() }
     }
 
-    /// Tier-gated batch diff summary poll for visible worktrees.
+    /// When each worktree's Git summary is due.
+    private var diffPolls = PollBackoff()
+    /// Worktrees whose terminals had output since their last summary.
+    private var activePaths = Set<String>()
+    /// The settings the last summaries were read with; other ones read every worktree again.
+    private var diffPollSettings = ""
+    /// The next poll reads every worktree again.
+    func resetDiffPolls() { diffPolls.reset() }
+
+    /// What the worktree at `path` is compared with; nil for a plain folder.
+    private func base(for path: String) -> Git.Base? {
+        guard let root = roots.first(where: { trees[$0]?.contains { $0.path == path } == true }), !isFolder(root) else { return nil }
+        return Git.Base(root: root, reference: baseRef)
+    }
+
+    /// Refreshes the Git summaries that are due: the selected worktree and those with terminal output
+    /// at the tier's interval, quiet ones later each time.
     func pollDiffStats() async {
         guard !refreshing, !roots.isEmpty else { return }
         refreshing = true; defer { refreshing = false }
         let efficient = PerformanceProfileManager.shared.effectiveTier == .efficient
-        let paths = roots.flatMap { visibleTrees($0) }.map(\.path)
+        let settings = "\(efficient) \(baseRef)"
+        if diffPollSettings != settings { diffPollSettings = settings; resetDiffPolls() }
+        let visible = roots.flatMap { visibleTrees($0) }.map(\.path)
+        let now = Int(ProcessInfo.processInfo.systemUptime), interval = Int(PerformanceProfileManager.shared.statusPollInterval)
+        for (path, tabs) in saved.tabs {
+            let open = tabs.flatMap(\.panes).compactMap { sessions[$0.id] }
+            // Without detection the screens are not read, so every open terminal counts as active.
+            if !open.filter({ $0.takeOutput() || !detectAwaitingInput }).isEmpty { activePaths.insert(path) }
+        }
+        var active = activePaths
+        if let selected { active.insert(selected.path) }
+        let paths = diffPolls.due(visible, active: active, now: now, base: interval)
+        // Output seen before a worktree is due still counts when it is.
+        activePaths = activePaths.intersection(visible).subtracting(paths)
+        let jobs = paths.map { (path: $0, base: base(for: $0)) }
         let stats = await Task.detached { () -> [String: DiffSummary] in
             var result: [String: DiffSummary] = [:]
             // Sequential: bounded process spawns, no fan-out.
-            for path in paths {
-                if Task.isCancelled { break }
-                guard let status = try? Git.run(["status", "--porcelain", "-z"], at: path), !status.isEmpty else { continue }
-                var additions = 0, deletions = 0, hasLineCounts = false
-                if !efficient, let numstat = try? Git.run(["diff", "--numstat", "--no-color", "HEAD", "--"], at: path) {
-                    hasLineCounts = true
-                    for line in numstat.split(separator: "\n") {
-                        let parts = line.split(separator: "\t")
-                        if parts.count >= 2, let a = Int(parts[0]), let d = Int(parts[1]) { additions += a; deletions += d }
-                    }
-                }
-                result[path] = DiffSummary(dirty: true, additions: additions, deletions: deletions, hasLineCounts: hasLineCounts)
-            }
+            for job in jobs { result[job.path] = Git.diffSummary(at: job.path, lineCounts: !efficient, base: job.base) }
             return result
         }.value
-        if diffStats != stats { diffStats = stats }
+        let listed = Set(visible)
+        var updated = diffStats.filter { listed.contains($0.key) }
+        for path in paths {
+            diffPolls.record(path, busy: active.contains(path) || updated[path] != stats[path], now: now, base: interval)
+            updated[path] = stats[path]
+        }
+        if diffStats != updated { diffStats = updated }
     }
 
     /// Restore terminal focus to the last focused pane; fall back to the first
@@ -555,18 +587,16 @@ import AppKit
         // multi-MB, so background ticks only fetch it when the Changes pane
         // is actually on screen (user-triggered refreshes always include it).
         let includeDiff = !background || changesViewVisible
+        let sinceBase = changesSinceBase
+        let base = sinceBase ? base(for: tree.path) : nil
         do {
-            let result = try await Task.detached { () -> (String, String?) in
-                let status = try Git.run(["status", "--short"], at: tree.path)
-                guard includeDiff else { return (status, nil) }
-                let diff = (try? Git.run(["diff", "--no-ext-diff", "--no-color", "HEAD", "--"], at: tree.path)) ?? "No commits yet."
-                return (status, diff)
-            }.value
-            guard selected == tree else { return }
+            let result = try await Task.detached { try Git.changes(at: tree.path, includeDiff: includeDiff, base: base) }.value
+            // After a change of scope a newer refresh is on its way.
+            guard selected == tree, changesSinceBase == sinceBase else { return }
             // Publish only on change; identical status/diff strings fire
             // objectWillChange and re-render the whole changes view anyway.
-            if status != result.0 { status = result.0 }
-            if let newDiff = result.1, diff != newDiff { diff = newDiff }
+            if status != result.status { status = result.status }
+            if let newDiff = result.diff, diff != newDiff { diff = newDiff }
         } catch {
             if background { backgroundError = "Background changes refresh failed: " + error.localizedDescription }
             else { self.error = error.localizedDescription }
@@ -628,14 +658,17 @@ import AppKit
                     showNotice("Fetch cancelled. No worktree was created."); return
                 }
             }
-            let path = try await Task.detached {
-                try Git.create(branch: branch, at: root, baseRef: ref)
+            let created = try await Task.detached {
+                try Git.open(branch: branch, at: root, baseRef: ref)
             }.value
             await reload()
-            if let tree = trees[root]?.first(where: { $0.path == path }) { select(tree); runSetupScripts(for: root) }
+            if let notice = created.notice { showNotice(notice) }
+            if let problem = created.includeProblem { error = "The worktree was created, but copying the files named in .worktreeinclude stopped: \(problem)" }
+            if let tree = trees[root]?.first(where: { $0.path == created.path }) { select(tree); runSetupScripts(for: root) }
         } catch { self.error = error.localizedDescription }
     }
-    func remove(_ tree: Worktree, deleteBranch: Bool = false) async {
+    /// `ignored` are the ignored files the user agreed to delete with the checkout.
+    func remove(_ tree: Worktree, deleteBranch: Bool = false, ignored: [String] = []) async {
         guard let root = root(for: tree), !removingWorktrees.contains(tree.path) else { return }
         guard !(saved.tabs[tree.path] ?? []).contains(where: { closingPaneTabs.contains($0.id) }) else {
             error = "Wait for this worktree's terminal closure to finish before removing it."; return
@@ -643,11 +676,11 @@ import AppKit
         removingWorktrees.insert(tree.path); defer { removingWorktrees.remove(tree.path) }
         do {
             // Eligibility must be checked before stopping any running work.
-            try await Task.detached { try Git.validateRemoval(tree, at: root) }.value
+            try await Task.detached { try Git.validateRemoval(tree, at: root, confirmed: ignored) }.value
             let panes = saved.tabs[tree.path]?.flatMap(\.panes) ?? []
             for pane in panes { try await endSession(pane.id) }
             // Recheck after teardown in case files changed during the await.
-            try await Task.detached { try Git.remove(tree, at: root) }.value
+            try await Task.detached { try Git.remove(tree, at: root, confirmed: ignored) }.value
             for pane in panes { sessions.removeValue(forKey: pane.id) }
             saved.tabs.removeValue(forKey: tree.path); saved.activeTabs?.removeValue(forKey: tree.path)
             saved.pinned.remove(tree.path); saved.archived.remove(tree.path); saved.mutedAlerts?.remove(tree.path)
@@ -657,7 +690,7 @@ import AppKit
                     try await Task.detached { try Git.deleteMergedBranch(tree.branch, at: root) }.value
                     showNotice("Removed the worktree and deleted branch “\(tree.branch)”.")
                 } catch {
-                    self.error = "The worktree was removed, but branch “\(tree.branch)” was kept because it has commits that are not merged. To delete it anyway, run git branch -D \(tree.branch) in a terminal.\n\nDetails: \(error.localizedDescription)"
+                    self.error = "The worktree was removed, but branch “\(tree.branch)” was kept because it has commits that are not merged. To delete it anyway, run git branch -D \(Shell.quote(tree.branch)) in a terminal.\n\nDetails: \(error.localizedDescription)"
                 }
             }
             await reload()
