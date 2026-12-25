@@ -73,6 +73,12 @@
       ]
     }
   ],
+  "noServer": [
+    { "output": "no server running on /private/tmp/tmux-501/grove\n", "expect": true },
+    { "output": "error connecting to /tmp/tmux-0/grove (Permission denied)\n", "expect": false },
+    { "output": "server exited unexpectedly\n", "expect": false },
+    { "output": "", "expect": false }
+  ],
   "unscroll": {
     "session": "grove-7B3E0C2A",
     "expect": [

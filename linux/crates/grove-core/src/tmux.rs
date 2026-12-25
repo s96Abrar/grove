@@ -185,11 +185,16 @@ pub fn end(name: &str, tmux: &str) -> Result<(), String> {
     }
     if socket_path().exists() {
         let (listing, output) = run(tmux, &["-L", SERVER, "list-sessions", "-F", "#{session_name}"])?;
-        if listing != 0 {
+        if listing != 0 && !says_no_server(&output) {
             return Err(output);
         }
     }
     Ok(())
+}
+
+/// The socket file outlives the server, which exits with its last session: no server, so no sessions.
+pub fn says_no_server(output: &str) -> bool {
+    output.starts_with("no server running on ")
 }
 
 /// The socket tmux uses by default: /tmp/tmux-UID/grove (tmux ignores TMPDIR for this).

@@ -65,6 +65,8 @@ enum PersistentTerminal {
         guard let tmux else { return }
         _ = try? run(tmux, unscrollArguments(name: name))
     }
+    /// The socket file outlives the server, which exits with its last session: no server, so no sessions.
+    static func saysNoServer(_ output: String) -> Bool { output.hasPrefix("no server running on ") }
     static func end(name: String) throws {
         let legacy = try run("/usr/bin/screen", ["-list", name])
         if legacy.output.contains("." + name) {
@@ -79,7 +81,7 @@ enum PersistentTerminal {
             } else if FileManager.default.fileExists(atPath: "/tmp/tmux-\(getuid())/" + server) {
                 // A missing target is normal; server/protocol failures must not masquerade as absence.
                 let listing = try run(tmux, ["-L", server, "list-sessions", "-F", "#{session_name}"])
-                guard listing.status == 0 else { throw WorkspaceStateError(message: listing.output) }
+                guard listing.status == 0 || saysNoServer(listing.output) else { throw WorkspaceStateError(message: listing.output) }
             }
         } else if FileManager.default.fileExists(atPath: "/tmp/tmux-\(getuid())/" + server) {
             throw WorkspaceStateError(message: "tmux is unavailable; restore it before ending persistent sessions.")

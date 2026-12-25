@@ -138,6 +138,9 @@ try:
     assert int(wait_file('legacy-reattached').read_text()) == legacy_pid
     subprocess.run([str(probe), 'end', legacy], check=True, env=env)
     disconnect()
+    # The server exits with its last session and leaves its socket: ending a pane then is not an error.
+    for _ in range(2):
+        subprocess.run([str(probe), 'end', sibling], check=True, env=env); time.sleep(.3)
     print(json.dumps(dict(result='pass', backend='tmux', tmux_version=subprocess.check_output([tmux, '-V'], text=True).strip(),
                           shell_pid=pid, no_screen_environment=True, ctrl_b_passes=True, same_pid_on_reattach=True,
                           sibling_survives_cleanup=True, separate_pane_context=True, legacy_screen_preserved=True,

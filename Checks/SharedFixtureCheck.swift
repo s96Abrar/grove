@@ -431,6 +431,9 @@ import Foundation
             let arguments = PersistentTerminal.scrollArguments(name: text(item["session"]), lines: item["lines"] as? Int ?? 0)
             expect(arguments == item["expect"] as? [String], "tmux scroll \(text(item["name"])): got \(arguments)")
         }
+        for item in cases(fixture, "noServer") {
+            expect(PersistentTerminal.saysNoServer(text(item["output"])) == item["expect"] as? Bool, "tmux no server: \(text(item["output"]))")
+        }
         let unscroll = fixture["unscroll"] as? [String: Any] ?? [:]
         expect(PersistentTerminal.unscrollArguments(name: text(unscroll["session"])) == unscroll["expect"] as? [String], "tmux unscroll")
         guard let wrapper = fixture["wrapper"] as? [String: Any] else { return }

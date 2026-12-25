@@ -184,6 +184,10 @@ fn tmux_environment_and_wrapper_match_the_mac() {
         let args = grove_core::tmux::scroll_args(case["session"].as_str().expect("session"), case["lines"].as_i64().expect("lines") as i32);
         assert_eq!(args, strings(&case["expect"]), "{}", case["name"]);
     }
+    for case in fixture["noServer"].as_array().expect("noServer") {
+        let output = case["output"].as_str().expect("output");
+        assert_eq!(grove_core::tmux::says_no_server(output), case["expect"].as_bool().expect("expect"), "{output}");
+    }
     let unscroll = &fixture["unscroll"];
     assert_eq!(grove_core::tmux::unscroll_args(unscroll["session"].as_str().expect("session")), strings(&unscroll["expect"]));
 }
