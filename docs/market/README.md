@@ -26,7 +26,7 @@ Size: S is a contained change, M touches several parts on both platforms, L is a
 | # | Action | Requirement | Size |
 |---|---|---|---|
 | 1 | Get one green macOS build of `main`. CI found no macOS runner, so the Swift from #41, #42, #43 and #45 has never been compiled in CI. | [R-01](REQUIREMENTS.md#must-fix) | S |
-| 2 | Decide on the name. Every later step (package names, bundle ID, posts) gets harder to undo. | – | S |
+| 2 | Decide on the name. Every later step (package names, bundle ID, posts) gets harder to undo. | [Name check](NAME-AND-TRADEMARK.md) | S |
 | 3 | Make the mouse wheel scroll the terminal history. Today it types old commands at the prompt. | [R-02](REQUIREMENTS.md#must-fix) | S |
 | 4 | Show new files in the Changes view. | [R-03](REQUIREMENTS.md#must-fix) | S |
 | 5 | Compare with the base branch, so committed work can be reviewed. | [R-04](REQUIREMENTS.md#must-fix) | M |
