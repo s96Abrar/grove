@@ -9,7 +9,7 @@ Last updated: 2026-12-16.
 | Item | State |
 |---|---|
 | Version in `release.json` | `0.5.0`, build `6` (release prep; tagged once merged) |
-| Tags / GitHub releases | **v0.4.0** published on 2026-12-05 ([release](https://github.com/s96Abrar/grove/releases/tag/v0.4.0)), the first with Linux packages. **v0.3.0** published on 2026-11-26. |
+| Tags / GitHub releases | **v0.4.0** published on 2026-12-05 ([release](https://github.com/s96Abrar/stirro/releases/tag/v0.4.0)), the first with Linux packages. **v0.3.0** published on 2026-11-26. |
 | `CHANGELOG.md` | `0.5.0 — 2026-12-16`, `0.4.0 — 2026-12-04` and `0.3.0 — 2026-11-27` sections. |
 | CI on `main` | Quality checks (macOS build, tests, packaging, GUI relaunch, `perf.py` including the 100,000-line Changes case), Linux (x86_64 and arm64: tests, the 34-step app check under Xvfb, Wayland, packages, shared Swift fixtures) plus security checks (OSV vulnerability scan, gitleaks, Dependabot). |
 | Readiness | Lifecycle gate: **no Blockers, no open Should-fix items.** Two owner decisions remain (S-2, P-4); neither blocks a release. |
@@ -49,17 +49,17 @@ The v0.4.0 list below, plus:
 Steps 3–7 of v0.3.0 below, with `v0.5.0`:
 
 ```sh
-git tag -a v0.5.0 -m "Grove 0.5.0"
+git tag -a v0.5.0 -m "Stirro 0.5.0"
 git push origin v0.5.0
 ```
 
-`release.yml` then publishes the macOS ZIP, `SHA256SUMS` and `release-manifest.json`, and afterwards the `linux-release` job attaches `grove-0.5.0-linux-x86_64.tar.gz`, `grove-0.5.0-linux-aarch64.tar.gz`, `grove_0.5.0_amd64.deb`, `grove_0.5.0_arm64.deb`, `SHA256SUMS-linux-*` and `linux-manifest-*.json`. To verify them: `sha256sum -c SHA256SUMS-linux-x86_64`, check that the manifest says `"signed": false` and `"kind": "tagged"`, and install the `.deb` once. Add the distribution notes (ad-hoc-signed and not notarized on macOS, unsigned on Linux) and the known limitations to the generated release notes.
+`release.yml` then publishes the macOS ZIP, `SHA256SUMS` and `release-manifest.json`, and afterwards the `linux-release` job attaches `stirro-0.5.0-linux-x86_64.tar.gz`, `stirro-0.5.0-linux-aarch64.tar.gz`, `stirro_0.5.0_amd64.deb`, `stirro_0.5.0_arm64.deb`, `SHA256SUMS-linux-*` and `linux-manifest-*.json`. To verify them: `sha256sum -c SHA256SUMS-linux-x86_64`, check that the manifest says `"signed": false` and `"kind": "tagged"`, and install the `.deb` once. Add the distribution notes (ad-hoc-signed and not notarized on macOS, unsigned on Linux) and the known limitations to the generated release notes.
 
 Tags and releases are immutable. A mistake is fixed with a new patch release (`v0.5.1`), never by moving a tag.
 
 ## v0.4.0 (tagged 2026-12-04, published 2026-12-05)
 
-Scope: Setup scripts on new worktrees, optional branch deletion on removal, Git status markers in the file browser, cancellable fetch-before-create, palette Home/End, waiting-for-input detection and notifications, an opt-in PR badge, and Grove for Linux (GTK 4, tarball and `.deb` for x86_64 and arm64).
+Scope: Setup scripts on new worktrees, optional branch deletion on removal, Git status markers in the file browser, cancellable fetch-before-create, palette Home/End, waiting-for-input detection and notifications, an opt-in PR badge, and Stirro for Linux (GTK 4, tarball and `.deb` for x86_64 and arm64).
 
 ### v0.4.0 known limitations
 
@@ -78,10 +78,10 @@ If you would rather keep "0.3.0" as the historical preparation milestone, use **
 
 Everything already on `main`:
 
-- Embedded terminals with tmux persistence, worktrees, tabs and nested splits, scripts, command palette, file browser, Changes (diff) view, opt-in GitHub lookup, CLI and `grove://` links.
+- Embedded terminals with tmux persistence, worktrees, tabs and nested splits, scripts, command palette, file browser, Changes (diff) view, opt-in GitHub lookup, CLI and `stirro://` links.
 - Performance work from the Unreleased list (fewer redraws, memoized diffs, gated polling).
-- Security fixes: confirmation for `grove://` actions and for opening executable files, Dependabot, OSV and secret scanning.
-- Privacy fixes: Reset deletes saved data, and "Remove from Grove" works per repository.
+- Security fixes: confirmation for `stirro://` actions and for opening executable files, Dependabot, OSV and secret scanning.
+- Privacy fixes: Reset deletes saved data, and "Remove from Stirro" works per repository.
 - UI states: clone progress and Cancel, validation as you type, plain-language errors, empty and no-results states.
 
 Nothing new is added for this release. It is a release of what is merged.
@@ -93,10 +93,10 @@ All must hold on the commit that gets tagged:
 - [ ] Quality checks and Security checks are green on `main`.
 - [ ] `docs/lifecycle/status.md` shows zero Blockers.
 - [ ] Manual smoke test on an Apple Silicon Mac with the packaged app (`make package`), covering:
-  - [ ] add a repository, create, rename and remove a worktree, and "Remove from Grove" on a repository
+  - [ ] add a repository, create, rename and remove a worktree, and "Remove from Stirro" on a repository
   - [ ] terminal tabs, splits, Quit, then relaunch with sessions restored
   - [ ] clone with Cancel; clone with a bad URL (inline error)
-  - [ ] a `grove://open` link from a browser, which must show the confirmation
+  - [ ] a `stirro://open` link from a browser, which must show the confirmation
   - [ ] a `.command` file in the file browser, which must ask first
   - [ ] Settings → Reset Workspace Metadata
   - [ ] light and dark mode; VoiceOver on the sidebar, tab bar and new dialogs
@@ -119,17 +119,17 @@ All must hold on the commit that gets tagged:
    - Bump `build` in `release.json` (to `4`), and `version` if you chose 0.4.0.
    - Correct the out-of-date statements in `README.md` and `docs/RELEASING.md` that say no remote exists and hosted CI has never run.
    - Merge once CI is green.
-3. **Smoke test** the `Grove-local-macos-26` artifact from that merge's CI run against the criteria above.
+3. **Smoke test** the `Stirro-local-macos-26` artifact from that merge's CI run against the criteria above.
 4. **Optional:** set required reviewers on the `release` environment (Settings → Environments → release), so publishing waits for your approval.
 5. **Tag and push** from an up-to-date `main`:
    ```sh
-   git tag -a v0.3.0 -m "Grove 0.3.0"
+   git tag -a v0.3.0 -m "Stirro 0.3.0"
    git push origin v0.3.0
    ```
    `release.yml` re-runs the quality checks, builds the universal app, validates the archive and publishes a GitHub Release with the ZIP, `SHA256SUMS` and `release-manifest.json`.
 6. **Verify the published release:**
    - Download the ZIP and run `shasum -a 256 -c SHA256SUMS`.
-   - Run `codesign --verify --deep --strict Grove.app`.
+   - Run `codesign --verify --deep --strict Stirro.app`.
    - Check that the manifest says `"notarized": false` and `"distribution": "tagged-adhoc"`.
    - Open the app once.
 7. **After the release:**

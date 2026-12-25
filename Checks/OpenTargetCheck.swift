@@ -2,7 +2,7 @@ import Foundation
 
 @main struct OpenTargetCheck {
     static func main() throws {
-        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("grove open 'quoted' " + UUID().uuidString).standardizedFileURL
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("stirro open 'quoted' " + UUID().uuidString).standardizedFileURL
         let manager = FileManager.default
         try manager.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? manager.removeItem(at: root) }

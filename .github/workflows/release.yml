@@ -30,7 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/releases/*/*.zip dist/releases/*/SHA256SUMS dist/releases/*/release-manifest.json --verify-tag --generate-notes --title "Grove $GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" dist/releases/*/*.zip dist/releases/*/SHA256SUMS dist/releases/*/release-manifest.json --verify-tag --generate-notes --title "Stirro $GITHUB_REF_NAME"
   linux-quality:
     uses: ./.github/workflows/linux.yml
   linux-release:

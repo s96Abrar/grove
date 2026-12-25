@@ -2,13 +2,13 @@ import Foundation
 
 @main struct ScriptCheck {
     static func main() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("grove-script-check-" + UUID().uuidString)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("stirro-script-check-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let script = ScriptRecord(name: "Quoted test", command: "printf done > cwd-marker; printf '%s\\n' \"it's quoted\";\nprintf '%s\\n' \"$GROVE_WORKTREE_PATH\"; exit 7", root: "/other", icon: "hammer", tint: "blue")
+        let script = ScriptRecord(name: "Quoted test", command: "printf done > cwd-marker; printf '%s\\n' \"it's quoted\";\nprintf '%s\\n' \"$STIRRO_WORKTREE_PATH\"; exit 7", root: "/other", icon: "hammer", tint: "blue")
         precondition(script.applies(to: "/other") && !script.applies(to: root.path))
         precondition(ScriptRecord(name: "Global", command: "true").applies(to: root.path))
-        let file = root.appendingPathComponent("grove.json")
+        let file = root.appendingPathComponent("stirro.json")
         try JSONEncoder().encode(ScriptConfiguration(scripts: [script])).write(to: file)
         let imported = try ScriptConfiguration.load(at: root.path)
         precondition(imported.count == 1 && imported[0].root == root.path, "File must not choose another repository's scope")
@@ -24,6 +24,13 @@ import Foundation
         try FileManager.default.removeItem(at: file)
         try FileManager.default.createSymbolicLink(at: file, withDestinationURL: URL(fileURLWithPath: "/dev/zero"))
         do { _ = try ScriptConfiguration.load(at: root.path); fatalError("Special-file symlink accepted") } catch {}
+        // The old name works while there is no stirro.json.
+        let old = root.appendingPathComponent("grove.json")
+        try JSONEncoder().encode(ScriptConfiguration(scripts: [script])).write(to: old)
+        do { _ = try ScriptConfiguration.load(at: root.path); fatalError("grove.json used although stirro.json exists") } catch {}
+        try FileManager.default.removeItem(at: file)
+        precondition(try! ScriptConfiguration.load(at: root.path).first?.id == script.id)
+        try FileManager.default.removeItem(at: old)
         let presets = ScriptPreset.all
         precondition(Array(presets.prefix(7)).map(\.name) == ["Run", "Setup", "Test", "Deploy", "Lint", "Format", "Custom"])
         precondition(presets[1].script.kind == "setup" && ScriptPreset.kinds.contains("setup"))
@@ -37,7 +44,7 @@ import Foundation
         process.arguments = ["-l", "-c", ScriptLaunch.command(script.command)]
         process.currentDirectoryURL = root
         var environment = ProcessInfo.processInfo.environment
-        environment["GROVE_WORKTREE_PATH"] = root.path
+        environment["STIRRO_WORKTREE_PATH"] = root.path
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe; process.standardError = pipe
@@ -45,7 +52,7 @@ import Foundation
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         precondition(output.contains("it's quoted\n") && output.contains(root.path), output)
-        precondition(output.contains("[Grove script exited: 7]"), output)
+        precondition(output.contains("[Stirro script exited: 7]"), output)
         let marker = try String(contentsOf: root.appendingPathComponent("cwd-marker"), encoding: .utf8)
         precondition(marker == "done")
         // Old stored script definitions must gain harmless metadata defaults.

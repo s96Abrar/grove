@@ -1,8 +1,8 @@
 import Foundation
 
 /// Runs the Foundation-only pure logic against the shared JSON fixtures in
-/// Checks/fixtures. The Rust core (linux/crates/grove-core/tests/fixtures.rs)
-/// and the macOS XCTest (Tests/GroveTests/SharedFixtureTests.swift) read the
+/// Checks/fixtures. The Rust core (linux/crates/stirro-core/tests/fixtures.rs)
+/// and the macOS XCTest (Tests/StirroTests/SharedFixtureTests.swift) read the
 /// same files, so behaviour cannot drift between the platforms.
 ///
 /// Run from the repository root.
@@ -136,7 +136,7 @@ import Foundation
                 guard expectation == "ok" else { continue }
                 let panes = state.tabs.values.flatMap { $0.flatMap { $0.panes } }.count
                 expect(panes == item["panes"] as? Int, "workspace-state \(name): expected \(item["panes"] ?? "?") panes, got \(panes)")
-                // Round trip: what Grove writes must decode again, and never contain startup commands or environment.
+                // Round trip: what Stirro writes must decode again, and never contain startup commands or environment.
                 let encoded = try JSONEncoder().encode(state)
                 _ = try WorkspacePersistence.decode(encoded)
                 if let object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any],
@@ -255,12 +255,12 @@ import Foundation
                 expect(ScriptRecord.setup(saved, root: root).map(\.name) == setup, "scripts setup \(name)")
             }
         }
-        let base = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("grove-shared-scripts-\(ProcessInfo.processInfo.processIdentifier)")
+        let base = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("stirro-shared-scripts-\(ProcessInfo.processInfo.processIdentifier)")
         for (index, item) in cases(fixture, "configuration").enumerated() {
             let name = text(item["name"])
             let root = base.appendingPathComponent(String(index))
             try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            let file = root.appendingPathComponent("grove.json")
+            let file = root.appendingPathComponent("stirro.json")
             if item["symlink"] as? Bool == true {
                 let target = root.appendingPathComponent("real.json")
                 try? Data("{\"version\":1,\"scripts\":[]}".utf8).write(to: target)
@@ -444,10 +444,15 @@ import Foundation
         let name = wrapper["name"] as? String ?? ""
         let launch = wrapper["launch"] as? [String] ?? []
         let output = PersistentTerminal.wrapper(name: name, path: wrapper["path"] as? String ?? "", launch: launch)
-        // The macOS legacy screen prefix is Mac-only and must stay exactly as written.
-        let legacy = "if /usr/bin/screen -list '" + name + "' 2>/dev/null | /usr/bin/grep -Fq '." + name + "'; then exec /usr/bin/screen -U -D -r '" + name + "'; fi; "
-        expect(output.hasPrefix(legacy), "tmux wrapper: legacy screen prefix changed")
-        let body = String(output.dropFirst(legacy.count))
+        // A session that Grove started may still run in screen. That prefix is Mac-only and must stay exactly as written.
+        let old = "grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10"
+        let legacy = "if /usr/bin/screen -list '" + old + "' 2>/dev/null | /usr/bin/grep -Fq '." + old + "'; then exec /usr/bin/screen -U -D -r '" + old + "'; fi; if ! '" + tmux + "' -u -L 'grove' -f "
+        expect(PersistentTerminal.wrapper(name: old, path: "/work", launch: launch).hasPrefix(legacy), "tmux wrapper: a session of the old app changed")
+        expect(PersistentTerminal.paneIDs(in: "\t12.grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10\t(Detached)\ngrove-check-1\nstirro-9A3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10\n")
+            == ["7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10"], "pane ids of old sessions")
+        let variables = PersistentTerminal.addingOldVariables(["STIRRO_BRANCH": "main", "GROVE_TAB_ID": "stale"])
+        expect(variables == ["STIRRO_BRANCH": "main", "GROVE_BRANCH": "main"], "old variable names: \(variables)")
+        let body = output
             .replacingOccurrences(of: "'" + tmux.replacingOccurrences(of: "'", with: "'\\''") + "'", with: "'{TMUX}'")
             .replacingOccurrences(of: "'" + PersistentTerminal.configuration.replacingOccurrences(of: "'", with: "'\\''") + "'", with: "'{CONFIG}'")
         expect(body == wrapper["expect"] as? String, "tmux wrapper body differs from fixture: \(body)")

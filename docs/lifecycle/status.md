@@ -1,4 +1,4 @@
-# Lifecycle status: Grove 0.3.0 (native macOS, no backend)
+# Lifecycle status: Stirro 0.3.0 (native macOS, no backend)
 Updated: 2026-11-26   Environment tested: source at `main` 5cfb94c (static review; no Mac, no live run)
 
 | Area | Skill | Last run | Blockers | Should-fix | Open / UNVERIFIED | Report |
@@ -16,10 +16,10 @@ Updated: 2026-11-26   Environment tested: source at `main` 5cfb94c (static revie
 **Ready under the accepted release policy, with Should-fix items.** No Blockers. vibe #1-4 are settled (n/a or PASS). The authz matrix and interception test are n/a because there is no server. The ad-hoc/non-notarized distribution is accepted policy (`AGENTS.md`) and is not counted.
 
 ## Recommended fix order
-1. ~~**S-1** confirm `grove://` actions~~ fixed 2026-11-26
+1. ~~**S-1** confirm `stirro://` actions~~ fixed 2026-11-26
 2. ~~**S-3** confirm before opening code from the file browser~~ fixed 2026-11-26
 3. **S-2** owner decision on repository-configured programs in background Git polls
-4. ~~**P-1** Reset deletes~~ and ~~**P-3** "Remove from Grove…"~~ fixed 2026-11-26
+4. ~~**P-1** Reset deletes~~ and ~~**P-3** "Remove from Stirro…"~~ fixed 2026-11-26
 5. ~~**S-4** Dependabot + security workflow~~ fixed 2026-11-26
 6. ~~**U-1** clone progress and Cancel~~ fixed 2026-11-26; fetch-before-create became cancellable on 2026-11-27 (#23)
 7. ~~**P-2** privacy doc list; **U-2 to U-6** small UI states~~ fixed 2026-11-26

@@ -13,10 +13,10 @@ import Foundation
         ]
         let notWaiting: [(String, [String])] = [
             ("empty screen", ["", "   ", ""]),
-            ("plain shell", ["user@mac grove % ls", "README.md Sources", "user@mac grove %"]),
-            ("starship prompt", ["~/grove on main", "❯"]),
+            ("plain shell", ["user@mac stirro % ls", "README.md Sources", "user@mac stirro %"]),
+            ("starship prompt", ["~/stirro on main", "❯"]),
             ("agent still working", ["│ Do you want to proceed? │", "✻ Thinking… (esc to interrupt)"]),
-            ("answered and exited", ["Overwrite file.txt? [y/N] y", "done", "user@mac grove %"]),
+            ("answered and exited", ["Overwrite file.txt? [y/N] y", "done", "user@mac stirro %"]),
             ("ordinary question in output", ["What is 2+2?", "4"]),
             ("question then shell prompt", ["Do you want to proceed?", "❯ 1. Yes", "$"])
         ]

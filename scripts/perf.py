@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Measure Grove's launch and idle performance on this Mac.
+"""Measure Stirro's launch and idle performance on this Mac.
 
-Launches the built app (dist/Grove.app by default) several times in an
+Launches the built app (dist/Stirro.app by default) several times in an
 isolated test workspace and reports:
 
   time_to_terminal_ms  process start -> first terminal pane has run its
@@ -18,7 +18,7 @@ large staged diff (a 100,000-line added file by default, issue #36):
   diff_idle_s          "show-changes" -> CPU stays under 5% for 3 s
   diff_peak_rss_mb     highest resident memory in that time
 
-Uses the same GROVE_VERIFY_PATH test mode as Checks/app_relaunch_check.py,
+Uses the same STIRRO_VERIFY_PATH test mode as Checks/app_relaunch_check.py,
 so your real workspace, preferences and tmux sessions are not touched.
 Needs macOS, tmux and a built app (`make build`). No network access.
 
@@ -68,7 +68,7 @@ def size_mb(path):
 
 
 def git(path, *args):
-    subprocess.run(['git', '-C', str(path), '-c', 'user.name=Grove perf', '-c', 'user.email=perf@example.invalid',
+    subprocess.run(['git', '-C', str(path), '-c', 'user.name=Stirro perf', '-c', 'user.email=perf@example.invalid',
                     '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *args], check=True, capture_output=True)
 
 
@@ -103,26 +103,26 @@ def wait_idle(pid, started, timeout, interval=0.5, quiet=3.0, threshold=5.0):
         if quiet_since is not None and wall - quiet_since >= quiet:
             return busy_until, peak
         if wall - started > timeout:
-            raise RuntimeError(f'Grove did not settle within {timeout:.0f} s')
+            raise RuntimeError(f'Stirro did not settle within {timeout:.0f} s')
 
 
 def one_run(app, tmux, settle, sample, timeout, diff_lines=0):
-    workspace = pathlib.Path(tempfile.mkdtemp(prefix='grove-perf-'))
+    workspace = pathlib.Path(tempfile.mkdtemp(prefix='stirro-perf-'))
     if diff_lines:
         # Git reports the worktree by its real path (/private/var/... for /var/...), so the
         # test tab must be saved under that path or the app opens a plain tab instead.
         workspace = workspace.resolve()
         make_large_diff(workspace, diff_lines)
     env = {k: v for k, v in os.environ.items() if k not in ('STY', 'TMUX', 'TMUX_PANE', 'TMUX_TMPDIR')}
-    env['GROVE_VERIFY_PATH'] = str(workspace)
+    env['STIRRO_VERIFY_PATH'] = str(workspace)
     marker = workspace / 'shell-pid'
-    process = subprocess.Popen([str(app / 'Contents' / 'MacOS' / 'Grove')], env=env,
+    process = subprocess.Popen([str(app / 'Contents' / 'MacOS' / 'Stirro')], env=env,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     started = time.monotonic()
     try:
         while not marker.exists():
             if process.poll() is not None:
-                raise RuntimeError(f'Grove exited during launch (status {process.returncode})')
+                raise RuntimeError(f'Stirro exited during launch (status {process.returncode})')
             if time.monotonic() - started > timeout:
                 raise RuntimeError(f'No interactive terminal within {timeout:.0f} s')
             time.sleep(0.01)
@@ -143,12 +143,12 @@ def one_run(app, tmux, settle, sample, timeout, diff_lines=0):
                 process.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 process.kill()
-        state = workspace / 'grove-test-state.json'
+        state = workspace / 'stirro-test-state.json'
         if state.exists():
             for tabs in json.loads(state.read_text()).get('tabs', {}).values():
                 for tab in tabs:
                     for pane in tab['panes']:
-                        subprocess.run([tmux, '-L', 'grove', 'kill-session', '-t', '=grove-' + pane['id']],
+                        subprocess.run([tmux, '-L', 'stirro', 'kill-session', '-t', '=stirro-' + pane['id']],
                                        env=env, capture_output=True)
         shutil.rmtree(workspace, ignore_errors=True)
 
@@ -156,12 +156,12 @@ def one_run(app, tmux, settle, sample, timeout, diff_lines=0):
 def large_diff(process, workspace, timeout):
     """Opens the Changes view on the workspace's diff once the app is quiet; see the module docstring."""
     wait_idle(process.pid, time.monotonic(), timeout)
-    ready = workspace / 'grove-changes-ready'
+    ready = workspace / 'stirro-changes-ready'
     started = time.monotonic()
-    (workspace / 'grove-control').write_text('show-changes\n')
+    (workspace / 'stirro-control').write_text('show-changes\n')
     while not ready.exists():
         if process.poll() is not None:
-            raise RuntimeError(f'Grove exited while opening the Changes view (status {process.returncode})')
+            raise RuntimeError(f'Stirro exited while opening the Changes view (status {process.returncode})')
         if time.monotonic() - started > timeout:
             raise RuntimeError(f'The Changes view did not get the diff within {timeout:.0f} s')
         time.sleep(0.01)
@@ -179,7 +179,7 @@ def summarize(values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--app', type=pathlib.Path, default=ROOT / 'dist' / 'Grove.app', help='app bundle to measure')
+    parser.add_argument('--app', type=pathlib.Path, default=ROOT / 'dist' / 'Stirro.app', help='app bundle to measure')
     parser.add_argument('--runs', type=int, default=5, help='launches to measure (default 5)')
     parser.add_argument('--warmup', type=int, default=1, help='unrecorded launches first, to fill disk caches (default 1)')
     parser.add_argument('--settle', type=float, default=5, help='seconds to wait after the terminal is ready (default 5)')
@@ -191,8 +191,8 @@ def main():
     args = parser.parse_args()
 
     if platform.system() != 'Darwin':
-        sys.exit('Grove is a macOS app; run this on a Mac.')
-    executable = args.app / 'Contents' / 'MacOS' / 'Grove'
+        sys.exit('Stirro is a macOS app; run this on a Mac.')
+    executable = args.app / 'Contents' / 'MacOS' / 'Stirro'
     if not executable.exists():
         sys.exit(f'No app at {args.app}. Build it first with `make build`.')
     tmux = shutil.which('tmux') or next((p for p in ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux'] if os.access(p, os.X_OK)), None)
@@ -249,7 +249,7 @@ def main():
             (f'Peak memory (RSS), {large}', 'diff_peak_rss_mb', '{:.0f} MB'),
         ]
     lines = [
-        f"### Grove {result['version'] or ''} performance ({result['commit'] or 'local build'})",
+        f"### Stirro {result['version'] or ''} performance ({result['commit'] or 'local build'})",
         '',
         f"{host['cpu'] or host['machine']}, {host['memory_gb']} GB, macOS {host['macos']}; median of {len(runs)} runs (min–max).",
         '',

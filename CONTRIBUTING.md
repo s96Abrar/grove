@@ -1,6 +1,6 @@
-# Contributing to Grove
+# Contributing to Stirro
 
-Thanks for helping. Grove is a small, independent macOS app, so a short issue before a large change saves everyone time.
+Thanks for helping. Stirro is a small, independent macOS app, so a short issue before a large change saves everyone time.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in the [Security policy](SECURITY.md), never in a public issue.
 
@@ -20,8 +20,8 @@ You need macOS 14 or later, Xcode with Swift 6.2+, Python 3.9+, system Git and t
 
 ```sh
 brew install tmux
-make build          # builds dist/Grove.app for your Mac's architecture
-open dist/Grove.app
+make build          # builds dist/Stirro.app for your Mac's architecture
+open dist/Stirro.app
 ```
 
 More detail: [Development and operations](docs/DEVELOPMENT.md) and [Architecture](docs/ARCHITECTURE.md).
@@ -38,9 +38,9 @@ git diff --check
 
 `make check` needs a logged-in graphical session. Checks use temporary repositories and their own tmux sessions; they do not touch your real workspaces. CI runs the same checks on an Apple Silicon runner for every pull request. Intel builds are compiled for releases but not run in CI, so mention it if you can test on an Intel Mac.
 
-Without a Mac (for example in a Linux container), `bash scripts/linux-precheck.sh` syntax-checks every Swift file and runs the Foundation-only checks. It needs Swift for Linux on `PATH`. It cannot build the app, so it is a quick pre-check before CI, not a substitute for `make check`. The Linux app has its own checks: `bash scripts/check-linux.sh` runs the Rust tests, clippy and the app under Xvfb and Wayland (see [Grove for Linux](docs/LINUX.md)). `linux-precheck` needs Swift, which is not in Ubuntu's apt archive, and zsh (`sudo apt install zsh`). A change to shared behaviour needs a fixture update in `Checks/fixtures`.
+Without a Mac (for example in a Linux container), `bash scripts/linux-precheck.sh` syntax-checks every Swift file and runs the Foundation-only checks. It needs Swift for Linux on `PATH`. It cannot build the app, so it is a quick pre-check before CI, not a substitute for `make check`. The Linux app has its own checks: `bash scripts/check-linux.sh` runs the Rust tests, clippy and the app under Xvfb and Wayland (see [Stirro for Linux](docs/LINUX.md)). `linux-precheck` needs Swift, which is not in Ubuntu's apt archive, and zsh (`sudo apt install zsh`). A change to shared behaviour needs a fixture update in `Checks/fixtures`.
 
-Add or update a test in `Tests/GroveTests` or `Checks/` for any behavior change you can exercise outside the UI. See [Testing](docs/TESTING.md) for acceptance scenarios.
+Add or update a test in `Tests/StirroTests` or `Checks/` for any behavior change you can exercise outside the UI. See [Testing](docs/TESTING.md) for acceptance scenarios.
 
 ## Pull requests
 
@@ -53,4 +53,4 @@ Add or update a test in `Tests/GroveTests` or `Checks/` for any behavior change 
 
 ## Reporting bugs and requesting features
 
-Use the issue forms. For bugs, include the Grove version, macOS version, Mac architecture, whether tmux persistence is on, and exact steps. Check [Troubleshooting](docs/DEVELOPMENT.md#troubleshooting) first. Many terminal and Git problems come from shell configuration or the repository itself.
+Use the issue forms. For bugs, include the Stirro version, macOS version, Mac architecture, whether tmux persistence is on, and exact steps. Check [Troubleshooting](docs/DEVELOPMENT.md#troubleshooting) first. Many terminal and Git problems come from shell configuration or the repository itself.

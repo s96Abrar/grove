@@ -1,6 +1,6 @@
 # System libraries used by the Linux preview
 
-The Linux preview is distributed as source only (docs/LINUX.md). Nothing here is bundled: the libraries below are found and linked dynamically from the system that builds Grove. Each library keeps its own license, and the license texts come with the packages on your system (for example `/usr/share/doc/<package>/copyright` on Debian and Ubuntu).
+The Linux preview is distributed as source only (docs/LINUX.md). Nothing here is bundled: the libraries below are found and linked dynamically from the system that builds Stirro. Each library keeps its own license, and the license texts come with the packages on your system (for example `/usr/share/doc/<package>/copyright` on Debian and Ubuntu).
 
 | Library | Used for | License (upstream summary) |
 |---|---|---|
@@ -12,7 +12,7 @@ The Linux preview is distributed as source only (docs/LINUX.md). Nothing here is
 | Cairo | 2D drawing | LGPL-2.1 or MPL-1.1 |
 | Graphene | Vector math used by GTK | MIT |
 
-Programs that Grove runs as separate processes, which are not linked into it:
+Programs that Stirro runs as separate processes, which are not linked into it:
 
 | Program | Used for | License (upstream summary) |
 |---|---|---|

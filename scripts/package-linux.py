@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Builds and checks Grove's Linux packages: a tarball and a .deb (docs/LINUX.md, "Packages").
+"""Builds and checks Stirro's Linux packages: a tarball and a .deb (docs/LINUX.md, "Packages").
 
     python3 scripts/package-linux.py                        # local build: dist/linux/<version>-local/
     python3 scripts/package-linux.py --mode tagged --tag v0.5.0
-    python3 scripts/package-linux.py --skip-build           # reuse linux/target/release/grove
+    python3 scripts/package-linux.py --skip-build           # reuse linux/target/release/stirro
 
 Tagged mode requires a clean checkout and the tag on HEAD matching release.json (the same rule as
 scripts/release.py). Packages are not signed; the manifest says so and SHA256SUMS-linux-<arch> lists
@@ -28,7 +28,7 @@ import tarfile
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-APP_ID = "io.github.s96abrar.Grove"
+APP_ID = "io.github.s96abrar.Stirro"
 ICON_SIZES = (32, 48, 64, 128, 256, 512)
 DEB_DEPENDS = "libc6 (>= 2.39), libgtk-4-1 (>= 4.14), libvte-2.91-gtk4-0 (>= 0.76), git"
 DEB_RECOMMENDS = "tmux"
@@ -50,7 +50,7 @@ def sha256(path):
 
 
 def validate_tag(tag, version):
-    spec = importlib.util.spec_from_file_location("grove_release", ROOT / "scripts" / "release.py")
+    spec = importlib.util.spec_from_file_location("stirro_release", ROOT / "scripts" / "release.py")
     release = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(release)
     release.validate_tag(tag, version, ROOT)
@@ -78,21 +78,21 @@ def icons(source, destination):
 def stage(tree, binary, version):
     """The installed layout under `tree` (a prefix: bin/ and share/)."""
     (tree / "bin").mkdir(parents=True)
-    shutil.copy2(binary, tree / "bin" / "grove")
-    os.chmod(tree / "bin" / "grove", 0o755)
+    shutil.copy2(binary, tree / "bin" / "stirro")
+    os.chmod(tree / "bin" / "stirro", 0o755)
     share = tree / "share"
     for folder, name in (("applications", f"{APP_ID}.desktop"), ("metainfo", f"{APP_ID}.metainfo.xml")):
         (share / folder).mkdir(parents=True)
         shutil.copy2(ROOT / "linux" / "packaging" / name, share / folder / name)
     icons(ROOT / "Resources" / "AppIcon.png", share / "icons" / "hicolor")
-    docs = share / "doc" / "grove"
+    docs = share / "doc" / "stirro"
     docs.mkdir(parents=True)
     shutil.copy2(ROOT / "LICENSE", docs / "LICENSE")
     shutil.copy2(ROOT / "docs" / "LINUX.md", docs / "LINUX.md")
     for notice in ("LINUX-RUST-CRATES.md", "LINUX-SYSTEM-LIBRARIES.md"):
         shutil.copy2(ROOT / "Notices" / notice, docs / notice)
     for path in tree.rglob("*"):
-        os.chmod(path, 0o755 if path.is_dir() or path.name == "grove" else 0o644)
+        os.chmod(path, 0o755 if path.is_dir() or path.name == "stirro" else 0o644)
     metainfo = (share / "metainfo" / f"{APP_ID}.metainfo.xml").read_text(encoding="utf-8")
     if f'<release version="{version}"' not in metainfo:
         raise SystemExit(f"linux/packaging/{APP_ID}.metainfo.xml has no <release> for {version}; add one.")
@@ -118,7 +118,7 @@ def deterministic_tar(source_dir, top, output, epoch):
 
 
 def build_deb(tree, output, version, deb_arch, epoch):
-    with tempfile.TemporaryDirectory(prefix="grove-deb-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="stirro-deb-") as scratch:
         root = pathlib.Path(scratch) / "root"
         shutil.copytree(tree, root / "usr")
         control = root / "DEBIAN"
@@ -127,19 +127,22 @@ def build_deb(tree, output, version, deb_arch, epoch):
         (control / "control").write_text(
             "\n".join(
                 [
-                    "Package: grove",
+                    "Package: stirro",
                     f"Version: {version}",
                     f"Architecture: {deb_arch}",
-                    "Maintainer: Grove contributors <noreply@github.com>",
+                    "Maintainer: Stirro contributors <noreply@github.com>",
                     f"Installed-Size: {size}",
                     f"Depends: {DEB_DEPENDS}",
                     f"Recommends: {DEB_RECOMMENDS}",
                     f"Suggests: {DEB_SUGGESTS}",
+                    # The package had the app's old name up to 0.5.0. Installing this one removes it.
+                    "Conflicts: grove (<< 0.6)",
+                    "Replaces: grove (<< 0.6)",
                     "Section: devel",
                     "Priority: optional",
-                    "Homepage: https://github.com/s96Abrar/grove",
+                    "Homepage: https://github.com/s96Abrar/stirro",
                     "Description: Git worktree and persistent terminal for every coding task",
-                    " Grove gives each coding task its own Git worktree and terminal tabs that keep",
+                    " Stirro gives each coding task its own Git worktree and terminal tabs that keep",
                     " running in tmux after you quit, and shows which worktree waits for your input.",
                     "",
                 ]
@@ -158,7 +161,7 @@ def build_deb(tree, output, version, deb_arch, epoch):
 
 
 def check_tarball(path, top, binary_hash, version):
-    with tempfile.TemporaryDirectory(prefix="grove-tar-check-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="stirro-tar-check-") as scratch:
         with tarfile.open(path) as archive:
             for member in archive.getmembers():
                 if member.name != top and not member.name.startswith(top + "/"):
@@ -167,30 +170,30 @@ def check_tarball(path, top, binary_hash, version):
                     raise SystemExit(f"tarball has a link or device: {member.name}")
             archive.extractall(scratch, filter="data")
         extracted = pathlib.Path(scratch) / top
-        for required in ("bin/grove", f"share/applications/{APP_ID}.desktop", f"share/metainfo/{APP_ID}.metainfo.xml", f"share/icons/hicolor/256x256/apps/{APP_ID}.png", "share/doc/grove/LICENSE"):
+        for required in ("bin/stirro", f"share/applications/{APP_ID}.desktop", f"share/metainfo/{APP_ID}.metainfo.xml", f"share/icons/hicolor/256x256/apps/{APP_ID}.png", "share/doc/stirro/LICENSE"):
             if not (extracted / required).is_file():
                 raise SystemExit(f"tarball is missing {required}")
-        if sha256(extracted / "bin" / "grove") != binary_hash:
+        if sha256(extracted / "bin" / "stirro") != binary_hash:
             raise SystemExit("the tarball's binary differs from the built one")
-        output = run(str(extracted / "bin" / "grove"), "--version")
-        if output != f"Grove {version} for Linux":
+        output = run(str(extracted / "bin" / "stirro"), "--version")
+        if output != f"Stirro {version} for Linux":
             raise SystemExit(f"unexpected --version output: {output!r}")
 
 
 def check_deb(path, binary_hash, version, deb_arch):
     info = run("dpkg-deb", "--field", str(path), "Package", "Version", "Architecture")
-    expected = f"Package: grove\nVersion: {version}\nArchitecture: {deb_arch}"
+    expected = f"Package: stirro\nVersion: {version}\nArchitecture: {deb_arch}"
     if info != expected:
         raise SystemExit(f"unexpected .deb fields:\n{info}")
     contents = run("dpkg-deb", "--contents", str(path))
-    for required in ("./usr/bin/grove", f"./usr/share/applications/{APP_ID}.desktop", f"./usr/share/icons/hicolor/512x512/apps/{APP_ID}.png"):
+    for required in ("./usr/bin/stirro", f"./usr/share/applications/{APP_ID}.desktop", f"./usr/share/icons/hicolor/512x512/apps/{APP_ID}.png"):
         if required not in contents:
             raise SystemExit(f".deb is missing {required}")
     if "root/root" not in contents.splitlines()[0]:
         raise SystemExit(".deb files must be owned by root")
-    with tempfile.TemporaryDirectory(prefix="grove-deb-check-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="stirro-deb-check-") as scratch:
         run("dpkg-deb", "-x", str(path), scratch)
-        if sha256(pathlib.Path(scratch) / "usr" / "bin" / "grove") != binary_hash:
+        if sha256(pathlib.Path(scratch) / "usr" / "bin" / "stirro") != binary_hash:
             raise SystemExit("the .deb's binary differs from the built one")
 
 
@@ -212,7 +215,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--mode", choices=["local", "tagged"], default="local")
     parser.add_argument("--tag", default=os.environ.get("GITHUB_REF_NAME", ""))
-    parser.add_argument("--skip-build", action="store_true", help="reuse linux/target/release/grove")
+    parser.add_argument("--skip-build", action="store_true", help="reuse linux/target/release/stirro")
     parser.add_argument("--output", type=pathlib.Path, help="output folder (default dist/linux/<version>[-local])")
     args = parser.parse_args()
     if platform.system() != "Linux":
@@ -232,7 +235,7 @@ def main():
     dirty = bool(run("git", "-C", str(ROOT), "status", "--porcelain"))
     if not args.skip_build:
         subprocess.run(["cargo", "build", "--release", "--locked"], cwd=ROOT / "linux", check=True)
-    binary = ROOT / "linux" / "target" / "release" / "grove"
+    binary = ROOT / "linux" / "target" / "release" / "stirro"
     if not binary.is_file():
         raise SystemExit(f"missing {binary}; build it with: cd linux && cargo build --release --locked")
     output = args.output or ROOT / "dist" / "linux" / (version if tagged else f"{version}-local")
@@ -240,13 +243,13 @@ def main():
         raise SystemExit(f"{output} already has files; move them aside or remove them first.")
     output.mkdir(parents=True, exist_ok=True)
     binary_hash = sha256(binary)
-    top = f"grove-{version}-linux-{arch}"
-    with tempfile.TemporaryDirectory(prefix="grove-stage-") as scratch:
+    top = f"stirro-{version}-linux-{arch}"
+    with tempfile.TemporaryDirectory(prefix="stirro-stage-") as scratch:
         tree = pathlib.Path(scratch) / top
         stage(tree, binary, version)
         validators = optional_validators(tree)
         tarball = output / f"{top}.tar.gz"
-        deb = output / f"grove_{version}_{deb_arch}.deb"
+        deb = output / f"stirro_{version}_{deb_arch}.deb"
         deterministic_tar(tree, top, tarball, epoch)
         build_deb(tree, deb, version, deb_arch, epoch)
     check_tarball(tarball, top, binary_hash, version)

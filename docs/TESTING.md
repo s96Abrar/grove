@@ -1,4 +1,4 @@
-# Grove verification plan
+# Stirro verification plan
 
 [Validation](VALIDATION.md) records executed checks. This document defines repeatable checks and acceptance scenarios; unchecked scenarios are not proof of completion.
 
@@ -8,15 +8,15 @@ Run from the repository root on macOS with Xcode’s command-line tools and tmux
 
 ```sh
 swift build
-swiftc Sources/Grove/Git.swift Checks/GitCheck.swift -o /tmp/grove-git-check
-/tmp/grove-git-check
+swiftc Sources/Stirro/Git.swift Checks/GitCheck.swift -o /tmp/stirro-git-check
+/tmp/stirro-git-check
 python3 Checks/screen_check.py
-python3 scripts/grove --help
+python3 scripts/stirro --help
 bash scripts/build-app.sh
-codesign --verify --deep --strict dist/Grove.app
-plutil -lint dist/Grove.app/Contents/Info.plist
-file dist/Grove.app/Contents/MacOS/Grove
-open dist/Grove.app
+codesign --verify --deep --strict dist/Stirro.app
+plutil -lint dist/Stirro.app/Contents/Info.plist
+file dist/Stirro.app/Contents/MacOS/Stirro
+open dist/Stirro.app
 ```
 
 The Git check uses fresh temporary repositories and does not mutate the user’s working repositories. It covers worktree discovery, paths with spaces, branch creation, isolation, staged diffs, invalid/duplicate branch rejection, explicit base ref selection, branch rename, main/dirty removal rejection and clean worktree removal. Its printed fixture location can be inspected after the run. `Checks/screen_check.py` creates a dedicated PTY/screen fixture, sends interactive input, records the shell PID, detaches, reattaches and checks PID continuity. It cleans up its own screen session. This backend check passed; it is distinct from a complete packaged-app lifecycle test.
@@ -49,7 +49,7 @@ For each release, record source revision or source-tree digest, toolchain/OS/arc
 | Forge reads | Fixture PR/MR with pending/failing/passing checks | Real server state shown; absence, auth failure and unknown checks remain distinct. |
 | Forge writes | Explicit disposable PR/MR fixture | Verify actual create/update/merge result; no production repository mutations during generic testing. |
 | File explorer | Hidden, ignored, untracked, deleted and symlink paths | Defined enumeration policy, correct status and opening behavior. |
-| Updates | Grove-owned signed test feed and test key | Signature rejection/acceptance, channel choice and relaunch verified against the packaged app. |
+| Updates | Stirro-owned signed test feed and test key | Signature rejection/acceptance, channel choice and relaunch verified against the packaged app. |
 | Accessibility | Keyboard-only workflows, VoiceOver labels, resizing | Core tasks reachable without pointer; controls labeled; content usable at supported window sizes. |
 
 ## REA verification boundary
@@ -68,17 +68,17 @@ Run make check: actual Git fixtures now include ignored-file protection; StateCh
 
 ## Named scripts
 
-`scripts/check.sh` also compiles and runs `Checks/ScriptCheck.swift`. It checks empty category defaults, Grove's project config, repository scoping, duplicate/future/oversized/malformed config rejection, legacy metadata defaults, script identity preservation without command/environment replay, and actual zsh execution with quoting, multiline commands, a relative working-directory marker, environment and nonzero exit reporting. The existing packaged-app relaunch check also exercises the script wrapper while checking persistent shell continuity.
+`scripts/check.sh` also compiles and runs `Checks/ScriptCheck.swift`. It checks empty category defaults, Stirro's project config, repository scoping, duplicate/future/oversized/malformed config rejection, legacy metadata defaults, script identity preservation without command/environment replay, and actual zsh execution with quoting, multiline commands, a relative working-directory marker, environment and nonzero exit reporting. The existing packaged-app relaunch check also exercises the script wrapper while checking persistent shell continuity.
 
-Manual UI scenario: import this repo's `grove.json` through Settings → Scripts and review its commands. Add a repository-scoped Run script with `printf '%s\n' "$GROVE_ROOT_PATH"; sleep 30`. Run it twice and verify the same tab is selected. Stop it, then Restart and verify a fresh tab runs the current saved command. Edit icon/color/name, reorder, relaunch and check preservation. Switch repositories to verify scope. Command-R/Command-period should target the primary Run script. Remove a definition and confirm its existing tab stays intact and Restart explains that the definition is missing. These interaction scenarios are documented, not claimed as automated UI results.
+Manual UI scenario: import this repo's `stirro.json` through Settings → Scripts and review its commands. Add a repository-scoped Run script with `printf '%s\n' "$STIRRO_ROOT_PATH"; sleep 30`. Run it twice and verify the same tab is selected. Stop it, then Restart and verify a fresh tab runs the current saved command. Edit icon/color/name, reorder, relaunch and check preservation. Switch repositories to verify scope. Command-R/Command-period should target the primary Run script. Remove a definition and confirm its existing tab stays intact and Restart explains that the definition is missing. These interaction scenarios are documented, not claimed as automated UI results.
 
 ## External Open menu
 
-`Checks/OpenTargetCheck.swift` exercises literal paths containing spaces/quotes, Xcode workspace/project/package precedence, internal project-workspace exclusion, hidden/dependency/depth/symlink boundaries and missing-worktree rejection. It runs in `scripts/check.sh`. Manual interaction: choose each installed app from **Open** beside **Scripts**, verify it receives the selected worktree (Terminal cwd, Finder selection, editor folder/project), then relaunch Grove and verify the primary Open button remembers your choice. Missing apps should be disabled. Real external-app window contents are not asserted by the resolver check.
+`Checks/OpenTargetCheck.swift` exercises literal paths containing spaces/quotes, Xcode workspace/project/package precedence, internal project-workspace exclusion, hidden/dependency/depth/symlink boundaries and missing-worktree rejection. It runs in `scripts/check.sh`. Manual interaction: choose each installed app from **Open** beside **Scripts**, verify it receives the selected worktree (Terminal cwd, Finder selection, editor folder/project), then relaunch Stirro and verify the primary Open button remembers your choice. Missing apps should be disabled. Real external-app window contents are not asserted by the resolver check.
 
 ## Closing a terminal split
 
-`StateCheck` removes each pane from a nested mixed-axis split, validates that only the chosen ID disappears, confirms sibling promotion preserves orientation/tab identity, saves and reloads the resulting layout, and rejects removal of the last or an unknown pane. Legacy layouts without an explicit tree are covered too. Manual UI check: create nested splits, run a counter in each, click one pane header's **×**, cancel once, then confirm **Close Split**. Only that pane should disappear/end; other counters should continue. Switch worktrees while cleanup is pending and verify the originating tab is updated. Reopen Grove and check the reduced layout. The last pane's close control should be absent; its tab still has a close button. Cleanup errors must retain pane metadata and show an error.
+`StateCheck` removes each pane from a nested mixed-axis split, validates that only the chosen ID disappears, confirms sibling promotion preserves orientation/tab identity, saves and reloads the resulting layout, and rejects removal of the last or an unknown pane. Legacy layouts without an explicit tree are covered too. Manual UI check: create nested splits, run a counter in each, click one pane header's **×**, cancel once, then confirm **Close Split**. Only that pane should disappear/end; other counters should continue. Switch worktrees while cleanup is pending and verify the originating tab is updated. Reopen Stirro and check the reduced layout. The last pane's close control should be absent; its tab still has a close button. Cleanup errors must retain pane metadata and show an error.
 
 ## Repository disclosure
 
@@ -90,7 +90,7 @@ Manual UI scenario: import this repo's `grove.json` through Settings → Scripts
 
 ## Repository folder picker
 
-The opt-in native UI regression `GROVE_RUN_FOLDER_PICKER_CHECK=1 swift test --build-system native --scratch-path .build/review-tests --jobs 2 --force-resolved-versions --filter FolderPickerTests` requires a logged-in graphical macOS session. It sends mouse events into a fixed-size, isolated `ContentView`, clicks the padded area beside the repository plus glyph, verifies a visible `NSOpenPanel`, then cancels it. The old narrow image button failed this click; the 28-point rectangular target passed. It does not select a folder, require external accessibility automation, or establish that another already-running app process has a working panel service.
+The opt-in native UI regression `STIRRO_RUN_FOLDER_PICKER_CHECK=1 swift test --build-system native --scratch-path .build/review-tests --jobs 2 --force-resolved-versions --filter FolderPickerTests` requires a logged-in graphical macOS session. It sends mouse events into a fixed-size, isolated `ContentView`, clicks the padded area beside the repository plus glyph, verifies a visible `NSOpenPanel`, then cancels it. The old narrow image button failed this click; the 28-point rectangular target passed. It does not select a folder, require external accessibility automation, or establish that another already-running app process has a working panel service.
 
 ## Local installer
 
@@ -98,15 +98,15 @@ The opt-in native UI regression `GROVE_RUN_FOLDER_PICKER_CHECK=1 swift test --bu
 
 ## UI/UX branch regression checks
 
-`swift test --build-system native --scratch-path .build/review-tests --jobs 2 --force-resolved-versions` runs `Tests/GroveTests/RegressionTests.swift` against the actual executable module. Fixtures use temporary repositories and uniquely named owned tmux sessions. They cover rejected main/dirty removal, failure after teardown without session recreation, exact-session removal with a surviving sibling, post-checkout-hook failure with exact registration cleanup, preserved commits/locked checkouts and unrelated missing registrations, triage sampling/toggle/pins, real Git quoted/binary/empty/mode diffs, split line numbering, and accessibility theme policy. A controlled fsmonitor barrier holds final Git validation while pane-mutating actions are attempted during removal. Test-only startup state is written under the supplied temporary verification path.
+`swift test --build-system native --scratch-path .build/review-tests --jobs 2 --force-resolved-versions` runs `Tests/StirroTests/RegressionTests.swift` against the actual executable module. Fixtures use temporary repositories and uniquely named owned tmux sessions. They cover rejected main/dirty removal, failure after teardown without session recreation, exact-session removal with a surviving sibling, post-checkout-hook failure with exact registration cleanup, preserved commits/locked checkouts and unrelated missing registrations, triage sampling/toggle/pins, real Git quoted/binary/empty/mode diffs, split line numbering, and accessibility theme policy. A controlled fsmonitor barrier holds final Git validation while pane-mutating actions are attempted during removal. Test-only startup state is written under the supplied temporary verification path.
 
 `Checks/PerformanceProfileCheck.swift` compiles the real profile manager with isolated preferences, clock and power triggers. It verifies downgrade/recovery deadlines, actual scheduled callback delivery, interrupted dwell and manual cancellation. Both checks run in `scripts/check.sh`. No automatic retry is used to turn a failing assertion green. New UI interaction smoke still requires palette focus/IME/other-window checks, light/dark viewing and real Settings/menu interaction; passing model tests alone does not establish those results.
 
 ## Linux
 
-On Ubuntu 24.04 (see [Grove for Linux](LINUX.md)):
+On Ubuntu 24.04 (see [Stirro for Linux](LINUX.md)):
 
-- `bash scripts/check-linux.sh` runs the workflow and release policy checks, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (unit, shared-fixture and real-Git integration tests), `cargo build --locked`, `Checks/grove_cli_check.py`, the 35-step app check under Xvfb (`Checks/linux_app_check.py`), the Wayland check under headless Weston (`Checks/linux_wayland_check.py`, when Weston is installed; required in CI with `GROVE_REQUIRE_WAYLAND=1`), and the check that `Package.swift`, `Package.resolved` and `RegressionTests.swift` are unchanged.
+- `bash scripts/check-linux.sh` runs the workflow and release policy checks, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (unit, shared-fixture and real-Git integration tests), `cargo build --locked`, `Checks/stirro_cli_check.py`, the 39-step app check under Xvfb (`Checks/linux_app_check.py`), the check that Grove's data and terminals move over (`Checks/linux_rename_check.py`), the Wayland check under headless Weston (`Checks/linux_wayland_check.py`, when Weston is installed; required in CI with `STIRRO_REQUIRE_WAYLAND=1`), and the check that `Package.swift`, `Package.resolved` and `RegressionTests.swift` are unchanged.
 - `python3 scripts/package-linux.py` builds the tarball and `.deb` and checks them (extract, run, byte-identical binaries, `desktop-file-validate` and `appstreamcli` when installed).
 - `bash scripts/linux-precheck.sh` runs the Swift shared checks, including `shared-fixture-check`, and the workflow policy check. It needs Swift 6.2 and zsh.
 - `bash scripts/lint-workflows.sh` runs actionlint on the workflow files on Linux or macOS.

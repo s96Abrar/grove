@@ -16,13 +16,13 @@ Inspected upstream commit `1ffcc2e93c3f74fe3d52183176542fa8852ad2ba` on 2026-10-
 
 The resulting workflow is: select repository → create isolated worktree → create terminal surfaces rooted there → launch coding agents → receive status through terminal hooks → review Git/PR state. Isolation comes from Git; terminal emulation comes from Ghostty; survival across app restarts comes from zmx.
 
-## Original Grove baseline (historical; superseded by 0.2)
+## Original Stirro baseline (historical; superseded by 0.2)
 
-Grove is an independent SwiftUI implementation. No upstream implementation code or assets were copied. It uses system Git directly with separate arguments, creates new branches in sibling `.grove-worktrees` folders, lists existing worktrees, persists repository choices, provides concurrent command sessions, shows status and staged/unstaged tracked diffs, and opens Terminal.app for real interactive agents.
+Stirro is an independent SwiftUI implementation. No upstream implementation code or assets were copied. It uses system Git directly with separate arguments, creates new branches in sibling `.stirro-worktrees` folders, lists existing worktrees, persists repository choices, provides concurrent command sessions, shows status and staged/unstaged tracked diffs, and opens Terminal.app for real interactive agents.
 
-The embedded console is a noninteractive command runner, not a terminal emulator. Commands receive EOF on stdin. Console sessions and transcripts are memory-only and do not reattach after quit. Terminal.app shells are independent of Grove. Agent presence hooks, embedded TUI rendering, splits, SSH, GitHub PR integration and a CLI are not implemented. These remain substantial differences from Supacode.
+The embedded console is a noninteractive command runner, not a terminal emulator. Commands receive EOF on stdin. Console sessions and transcripts are memory-only and do not reattach after quit. Terminal.app shells are independent of Stirro. Agent presence hooks, embedded TUI rendering, splits, SSH, GitHub PR integration and a CLI are not implemented. These remain substantial differences from Supacode.
 
-Grove 0.2 supersedes these original terminal limitations with embedded SwiftTerm PTYs and screen-backed sessions. See [current user guide](USER-GUIDE.md) and [feature coverage](FEATURE-PARITY.md); the baseline above is retained as investigation history.
+Stirro 0.2 supersedes these original terminal limitations with embedded SwiftTerm PTYs and screen-backed sessions. See [current user guide](USER-GUIDE.md) and [feature coverage](FEATURE-PARITY.md); the baseline above is retained as investigation history.
 
 ## Original REA setup check
 

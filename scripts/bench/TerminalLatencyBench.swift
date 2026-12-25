@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 import XCTest
-@testable import Grove
+@testable import Stirro
 import SwiftTerm
 
 /// Input latency and drawing benchmark for the terminal. Skipped unless
-/// GROVE_BENCH names a scenario; use `make latency`, which builds in release
+/// STIRRO_BENCH names a scenario; use `make latency`, which builds in release
 /// mode and runs each in its own process. Needs an unlocked session with the
 /// display on: a terminal nobody can see does not draw.
 ///
@@ -49,13 +49,13 @@ final class TerminalLatencyBench: XCTestCase {
 
     @MainActor func testLatency() throws {
         let environment = ProcessInfo.processInfo.environment
-        guard let name = environment["GROVE_BENCH"] else { throw XCTSkip("Set GROVE_BENCH, or run `make latency`") }
-        let samples = Int(environment["GROVE_BENCH_KEYS"] ?? "") ?? 100
+        guard let name = environment["STIRRO_BENCH"] else { throw XCTSkip("Set STIRRO_BENCH, or run `make latency`") }
+        let samples = Int(environment["STIRRO_BENCH_KEYS"] ?? "") ?? 100
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "latency benchmark")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         NSApplication.shared.setActivationPolicy(.accessory)
         NSApp.finishLaunching()
-        try run(name, try XCTUnwrap(Self.scenarios[name], "unknown scenario \(name)"), samples: samples, metal: environment["GROVE_BENCH_METAL"] == "1")
+        try run(name, try XCTUnwrap(Self.scenarios[name], "unknown scenario \(name)"), samples: samples, metal: environment["STIRRO_BENCH_METAL"] == "1")
     }
 
     private static func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
@@ -75,7 +75,7 @@ final class TerminalLatencyBench: XCTestCase {
     }
 
     @MainActor private func run(_ name: String, _ scenario: (mode: String, neighbor: String?), samples: Int, metal: Bool) throws {
-        let base = URL(fileURLWithPath: try XCTUnwrap(realpath(FileManager.default.temporaryDirectory.path, nil).map { String(cString: $0) })).appendingPathComponent("grove-bench-" + UUID().uuidString)
+        let base = URL(fileURLWithPath: try XCTUnwrap(realpath(FileManager.default.temporaryDirectory.path, nil).map { String(cString: $0) })).appendingPathComponent("stirro-bench-" + UUID().uuidString)
         let repo = base.appendingPathComponent("repo").path
         try FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: base) }
@@ -90,7 +90,7 @@ final class TerminalLatencyBench: XCTestCase {
         if let neighbor = scenario.neighbor { panes.append(PaneRecord(command: Shell.quote(program) + " " + neighbor)) }
         let model = Workspace(verificationPath: base.path)
         model.saved = SavedWorkspace(roots: [repo], tabs: [repo: [TabRecord(panes: panes)]], selected: repo)
-        defer { for pane in panes { model.sessions[pane.id]?.detach(); try? PersistentTerminal.end(name: "grove-" + pane.id.uuidString) } }
+        defer { for pane in panes { model.sessions[pane.id]?.detach(); try? PersistentTerminal.end(name: "stirro-" + pane.id.uuidString) } }
 
         let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.level = .floating

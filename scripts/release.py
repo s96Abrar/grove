@@ -36,14 +36,14 @@ def main():
     tagged = args.mode == 'tagged'
     if tagged:
         validate_tag(args.tag, config['version'], ROOT)
-        env['GROVE_ARCHS'] = 'arm64 x86_64'
+        env['STIRRO_ARCHS'] = 'arm64 x86_64'
     if args.preflight_only:
         print('Preflight passed: ' + args.mode)
         return
     if sys.platform != 'darwin':
         raise ValueError('Packaging builds the macOS app and needs macOS. The Linux preview is not packaged; see docs/LINUX.md.')
     subprocess.run(['bash', str(ROOT / 'scripts/build-app.sh')], cwd=ROOT, env=env, check=True)
-    app = ROOT / 'dist/Grove.app'
+    app = ROOT / 'dist/Stirro.app'
     verify = ['python3', str(ROOT / 'scripts/verify_app.py'), str(app)] + (['--release'] if tagged else [])
     subprocess.run(verify, check=True)
     build = json.loads((app / 'Contents/Resources/BuildInfo.json').read_text())
@@ -51,13 +51,13 @@ def main():
     channel = '' if tagged else '-local'
     folder = ROOT / 'dist/releases' / (config['version'] + channel)
     folder.mkdir(parents=True, exist_ok=False)
-    archive = folder / f"Grove-{config['version']}-macos-{architecture}{channel}.zip"
+    archive = folder / f"Stirro-{config['version']}-macos-{architecture}{channel}.zip"
     try:
         subprocess.run(['/usr/bin/ditto', '-c', '-k', '--keepParent', str(app), str(archive)], check=True)
         # Round-trip the actual delivery archive; a valid source bundle is not sufficient.
-        with tempfile.TemporaryDirectory(prefix='grove-install-check-') as check:
+        with tempfile.TemporaryDirectory(prefix='stirro-install-check-') as check:
             subprocess.run(['/usr/bin/ditto', '-x', '-k', str(archive), check], check=True)
-            subprocess.run(['python3', str(ROOT / 'scripts/verify_app.py'), str(pathlib.Path(check) / 'Grove.app')] + (['--release'] if tagged else []), check=True)
+            subprocess.run(['python3', str(ROOT / 'scripts/verify_app.py'), str(pathlib.Path(check) / 'Stirro.app')] + (['--release'] if tagged else []), check=True)
         sha256 = hashlib.file_digest(archive.open('rb'), 'sha256').hexdigest() if hasattr(hashlib, 'file_digest') else hashlib.sha256(archive.read_bytes()).hexdigest()
         (folder / 'SHA256SUMS').write_text(sha256 + '  ' + archive.name + '\n')
         manifest = dict(build, distribution='tagged-adhoc' if tagged else 'local-adhoc', notarized=False,

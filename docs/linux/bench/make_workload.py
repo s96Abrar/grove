@@ -1,7 +1,7 @@
 """Deterministic ~20 MB of coding-agent-like terminal output (SGR colours, box drawing, CJK/emoji, cursor moves)."""
 import random, sys
 random.seed(7)
-words = "the quick agent reads Sources/Grove/Workspace.swift and edits func status for worktree branch".split()
+words = "the quick agent reads Sources/Stirro/Workspace.swift and edits func status for worktree branch".split()
 out, size = [], 0
 while size < 20_000_000:
     r = random.random()

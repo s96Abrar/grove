@@ -48,9 +48,9 @@ fn bench(name: &str, n: u32, mut f: impl FnMut() -> usize) {
 fn main() {
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     let agent = s(&["", "╭──────────────────────────────────────────────╮", "│ Bash command                                 │", "│   npm install --save-dev typescript          │", "│ Do you want to proceed?                      │", "│ ❯ 1. Yes                                     │", "│   2. Yes, and don't ask again                │", "│   3. No, and tell Claude what to do          │", "╰──────────────────────────────────────────────╯", "", "", ""]);
-    let mut shell: Vec<String> = (0..11).map(|i| format!("drwxr-xr-x  4 user staff  128 Nov 29 10:4{i} some-directory-name-{i}")).collect(); shell.push("user@host ~/src/grove (main) $".into());
-    let mut busy: Vec<String> = (0..10).map(|i| format!("  ⎿  Reading file Sources/Grove/File{i}.swift…")).collect(); busy.push("✻ Thinking… (12s · esc to interrupt)".into()); busy.push("".into());
-    let mut por = String::new(); for i in 0..20 { por += &format!("worktree /Users/me/src/.grove-worktrees/grove/abcd{i}-feature-{i}\0HEAD 0123456789abcdef0123456789abcdef01234567\0branch refs/heads/feature/{i}\0\0"); }
+    let mut shell: Vec<String> = (0..11).map(|i| format!("drwxr-xr-x  4 user staff  128 Nov 29 10:4{i} some-directory-name-{i}")).collect(); shell.push("user@host ~/src/stirro (main) $".into());
+    let mut busy: Vec<String> = (0..10).map(|i| format!("  ⎿  Reading file Sources/Stirro/File{i}.swift…")).collect(); busy.push("✻ Thinking… (12s · esc to interrupt)".into()); busy.push("".into());
+    let mut por = String::new(); for i in 0..20 { por += &format!("worktree /Users/me/src/.stirro-worktrees/stirro/abcd{i}-feature-{i}\0HEAD 0123456789abcdef0123456789abcdef01234567\0branch refs/heads/feature/{i}\0\0"); }
     let repo = std::env::args().nth(1).unwrap();
     bench("prompt-agent-screen", 20000, || awaits_input(&agent) as usize);
     bench("prompt-shell-screen", 20000, || awaits_input(&shell) as usize);

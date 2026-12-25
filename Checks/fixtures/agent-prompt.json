@@ -128,16 +128,16 @@
       "name": "plain zsh-style shell",
       "expect": false,
       "rows": [
-        "user@mac grove % ls",
+        "user@mac stirro % ls",
         "README.md Sources",
-        "user@mac grove %"
+        "user@mac stirro %"
       ]
     },
     {
       "name": "starship prompt glyph",
       "expect": false,
       "rows": [
-        "~/grove on main",
+        "~/stirro on main",
         "❯"
       ]
     },
@@ -163,7 +163,7 @@
       "rows": [
         "Overwrite file.txt? [y/N] y",
         "done",
-        "user@mac grove %"
+        "user@mac stirro %"
       ]
     },
     {
@@ -291,7 +291,7 @@
       "rows": [
         "Which database should I use?",
         "",
-        "~/grove on main",
+        "~/stirro on main",
         "❯"
       ],
       "expect": false

@@ -1,5 +1,5 @@
 {
-  "_comment": "Pull request badges (PullRequestSummary in Sources/Grove/PullRequestSummary.swift; linux/crates/grove-core/src/pull_request.rs). Input is `gh pr view --json number,state,isDraft,mergeable,reviewDecision,statusCheckRollup,url` output.",
+  "_comment": "Pull request badges (PullRequestSummary in Sources/Stirro/PullRequestSummary.swift; linux/crates/stirro-core/src/pull_request.rs). Input is `gh pr view --json number,state,isDraft,mergeable,reviewDecision,statusCheckRollup,url` output.",
   "parse": [
     {
       "name": "open with failing checks",

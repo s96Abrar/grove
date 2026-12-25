@@ -1,6 +1,6 @@
-# Plan: Grove on Linux (GTK 4 + VTE preview)
+# Plan: Stirro on Linux (GTK 4 + VTE preview)
 
-Status: implementation-ready plan. I prototyped every risky part in a throwaway copy of the repo under `/tmp/claude-0/-home-user-grove/ed3002f0-1009-5879-8c49-3fb85519b8b3/scratchpad/trial` (it may be cleaned up; the plan below contains the validated code). `/home/user/grove` was not modified. To run the prototype I installed `libgtk-4-dev libvte-2.91-gtk4-dev xdotool` with apt in the container. Section 9 lists what was actually run.
+Status: implementation-ready plan. I prototyped every risky part in a throwaway copy of the repo under `/tmp/claude-0/-home-user-stirro/ed3002f0-1009-5879-8c49-3fb85519b8b3/scratchpad/trial` (it may be cleaned up; the plan below contains the validated code). `/home/user/stirro` was not modified. To run the prototype I installed `libgtk-4-dev libvte-2.91-gtk4-dev xdotool` with apt in the container. Section 9 lists what was actually run.
 
 ---
 
@@ -9,10 +9,10 @@ Status: implementation-ready plan. I prototyped every risky part in a throwaway 
 | Question | Decision | Why |
 |---|---|---|
 | Linux UI | **Native GTK 4 + VTE**, called directly from Swift through a SwiftPM `systemLibrary` target (`CGtk`, pkg-config `vte-2.91-gtk4`). No libadwaita and no third-party Swift GTK bindings. | VTE is GNOME Terminal's engine and gives full terminal fidelity with no work from us. The C API maps directly to Swift (verified). The app is native on GNOME/KDE. It builds and runs under Xvfb, and xdotool can drive it there (verified). No new Swift dependency, so no new notices and no changes to Package.resolved. A TUI front end would lose the "native app" promise and nest tmux inside tmux. Rendering SwiftTerm into GTK means writing a renderer. Qt needs C++ interop. Electron breaks "no web runtime". |
-| Code structure | **No new library target in Phase 1.** `Package.swift` becomes `#if os(Linux) … #else <current manifest line, verbatim> #endif`. On Linux, one executable target `GroveLinux` (`path: "Sources"`) compiles an explicit list of shared, Foundation-only files from `Sources/Grove/` plus `Sources/GroveLinux/`. | The macOS manifest, target and product names (`Grove`, `GroveTests`), `build-app.sh`, `release.py`, `verify_app.py`, the `swiftc` file lists in `check.sh` and the CI cache paths are all unchanged. No `public` changes to Mac files (a separate module would need them). The `shared` list in Package.swift is the "core" contract. Phase 3 promotes it to a real `GroveCore` target once both CIs can validate that refactor. |
+| Code structure | **No new library target in Phase 1.** `Package.swift` becomes `#if os(Linux) … #else <current manifest line, verbatim> #endif`. On Linux, one executable target `StirroLinux` (`path: "Sources"`) compiles an explicit list of shared, Foundation-only files from `Sources/Stirro/` plus `Sources/StirroLinux/`. | The macOS manifest, target and product names (`Stirro`, `StirroTests`), `build-app.sh`, `release.py`, `verify_app.py`, the `swiftc` file lists in `check.sh` and the CI cache paths are all unchanged. No `public` changes to Mac files (a separate module would need them). The `shared` list in Package.swift is the "core" contract. Phase 3 promotes it to a real `StirroCore` target once both CIs can validate that refactor. |
 | Linux model | A new `LinuxWorkspace` (@MainActor, no GTK import) that reuses the shared types and mirrors `Workspace.swift` logic for the Phase-1 subset. The view (`MainWindow`) talks to it through one coalesced `onChange` callback. Terminals sit behind a `TerminalHandle` protocol so model tests use fakes. | `Workspace.swift` depends on AppKit throughout (NSWindow first responder, NSPasteboard, NSOpenPanel, @AppStorage, SwiftTerm `Session`). Refactoring it without a Mac to test on is the biggest regression risk. Duplication is accepted for now and kept honest by porting the regression scenarios. |
 | Concurrency under GTK | Before `g_application_run`, hook libdispatch's main-queue eventfd into GLib (`integrateMainDispatchQueue()`). With that, `DispatchQueue.main`, `@MainActor`, `Task {}`, `Task.detached` and `Task.sleep` work as they do on macOS. | Verified: without it, `DispatchQueue.main.async` never runs under the GTK loop. With it, a MainActor task after `Task.sleep` ran. |
-| Persistence | `UserDefaults(suiteName: "$XDG_CONFIG_HOME/grove/workspace")`, which writes `~/.config/grove/workspace.plist`, used through the existing `WorkspacePersistence.load(from:)` / `save(_:to:)`, followed by `synchronize()`. The directory is created with mode 0700. | Verified: corelibs Foundation honors absolute-path suites and `XDG_CONFIG_HOME`. No shared-code change; the backup/recovery semantics stay the same. |
+| Persistence | `UserDefaults(suiteName: "$XDG_CONFIG_HOME/stirro/workspace")`, which writes `~/.config/stirro/workspace.plist`, used through the existing `WorkspacePersistence.load(from:)` / `save(_:to:)`, followed by `synchronize()`. The directory is created with mode 0700. | Verified: corelibs Foundation honors absolute-path suites and `XDG_CONFIG_HOME`. No shared-code change; the backup/recovery semantics stay the same. |
 | Linux CI | A **separate** workflow, `.github/workflows/linux.yml` ("Linux checks"), in the official container `swift:6.2.4-noble@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f`. It is not added to `ci.yml`. | `release.yml` reuses `ci.yml` as its quality gate. A Linux preview must not gate macOS releases or turn the main badge red. The draft passed actionlint 1.7.12 together with the existing workflows. |
 
 ---
@@ -20,7 +20,7 @@ Status: implementation-ready plan. I prototyped every risky part in a throwaway 
 ## 1. UI strategy (GTK 4 + VTE)
 
 - **Minimum versions:** GTK 4.12 or newer (`GtkFileDialog`, `GtkAlertDialog`, `gtk_list_box_remove_all`) and VTE 0.76 or newer for the GTK 4 variant (`vte_terminal_get_text_format`). Supported distributions: Ubuntu 24.04 (GTK 4.14.5 / VTE 0.76.0, as in this container), Fedora 40+, Debian 13+, Arch. Ubuntu 22.04 and Debian 12 are not supported. `check-linux.sh` enforces this with `pkg-config --atleast-version`.
-- **Look:** a `GtkApplicationWindow` with a `GtkHeaderBar`, a `GtkPaned` with the sidebar `GtkListBox` (CSS class `navigation-sidebar`), and a `GtkStack` holding one `GtkNotebook` per worktree. Dark theme is preferred, to match the Mac default. Terminal colors are set to Grove's background (0.055, 0.065, 0.06).
+- **Look:** a `GtkApplicationWindow` with a `GtkHeaderBar`, a `GtkPaned` with the sidebar `GtkListBox` (CSS class `navigation-sidebar`), and a `GtkStack` holding one `GtkNotebook` per worktree. Dark theme is preferred, to match the Mac default. Terminal colors are set to Stirro's background (0.055, 0.065, 0.06).
 - **Fonts:** VTE uses the system monospace font through Pango and fontconfig. Fontconfig already falls back for glyphs the primary font lacks, so Nerd Font and Powerline icons render whenever any Nerd Font is installed. `NerdFontFallback` (CoreText) is not needed on Linux. A font picker is Phase 2.
 - **X11 and Wayland:** GTK handles both. CI exercises X11 (Xvfb) only. Wayland needs a manual check (Phase 3: `weston --backend=headless`).
 
@@ -30,13 +30,13 @@ Status: implementation-ready plan. I prototyped every risky part in a throwaway 
 
 ```
 Package.swift                      #if os(Linux) Linux manifest #else existing line verbatim #endif
-Sources/Grove/                     macOS app (unchanged) + shared Foundation-only files
+Sources/Stirro/                     macOS app (unchanged) + shared Foundation-only files
   Git.swift WorkspaceState.swift ScriptPreset.swift AgentPrompt.swift AttentionAlerts.swift
   PullRequestSummary.swift PersistentTerminal.swift ErrorExplainer.swift WorktreeStatus.swift   <- "shared" list
   WorktreeStatusColor.swift        NEW (macOS-only SwiftUI colours split out of WorktreeStatus.swift)
 Sources/CGtk/                      NEW systemLibrary: module.modulemap + shim.h
-Sources/GroveLinux/                NEW Linux app
-Tests/GroveLinuxTests/             NEW Linux XCTest target (@testable import GroveLinux)
+Sources/StirroLinux/                NEW Linux app
+Tests/StirroLinuxTests/             NEW Linux XCTest target (@testable import StirroLinux)
 ```
 
 Rules:
@@ -53,14 +53,14 @@ Rules:
 | Login shell for scripts | `/bin/zsh` | `$SHELL` if its basename is `zsh` or `bash` and it is executable; else `/bin/bash`; else `/bin/sh`. The wrapper uses POSIX `$?`, so fish is excluded. | `ScriptLaunch.shell` (shared, `#if`) |
 | Interactive pane shell | `/bin/zsh -l` | `$SHELL` if absolute and executable (fish allowed), else `ScriptLaunch.shell`, with `-l` | `LinuxPlatform.interactiveShell()` |
 | tmux wrapper interpreter | `/bin/zsh -c` | `/bin/sh -c` (the wrapper is POSIX) | `TerminalPane` |
-| Legacy GNU screen | kept | **removed** behind `#if os(macOS)`: Grove never created screen sessions on Linux, and `Process.run("/usr/bin/screen")` throws when screen is missing, which would break tab closing | `PersistentTerminal` |
+| Legacy GNU screen | kept | **removed** behind `#if os(macOS)`: Stirro never created screen sessions on Linux, and `Process.run("/usr/bin/screen")` throws when screen is missing, which would break tab closing | `PersistentTerminal` |
 | tmux discovery | existing (`/opt/homebrew/bin`, `/usr/local/bin`, PATH) | same code; `/usr/bin` comes from PATH. If tmux is missing, Linux falls back to non-persistent shells and shows a notice. | `PersistentTerminal.tmux`, `LinuxWorkspace` |
 | tmux.conf | bundle resource or `#filePath` | `#filePath` (run from the checkout). Phase 2 adds an install-layout lookup. | unchanged |
-| Config and data | `UserDefaults.standard` (`local.grove.workspace`) | `$XDG_CONFIG_HOME/grove/workspace.plist` (default `~/.config/grove`), directory 0700 | `LinuxPlatform` |
+| Config and data | `UserDefaults.standard` (`local.stirro.workspace`) | `$XDG_CONFIG_HOME/stirro/workspace.plist` (default `~/.config/stirro`), directory 0700 | `LinuxPlatform` |
 | Open file/URL | NSWorkspace | `/usr/bin/env xdg-open <target>` through `Process` (Phase 2 UI) | `LinuxPlatform.open` |
 | Notifications | UNUserNotificationCenter + Dock badge | Phase 1: none. Phase 2: `GNotification` (`g_application_send_notification`, id `awaiting-input:<path>`, default action `app.reveal` with the path as target, `g_application_withdraw_notification`). No badge. | — |
 | Fonts | NSFont + NerdFontFallback | VTE/Pango defaults; fontconfig fallback | — |
-| App identity | bundle id `local.grove.workspace` | `GtkApplication` id `local.grove.workspace`: unique by default, `G_APPLICATION_NON_UNIQUE` in verify mode. Uniqueness stops two instances `attach -d`-stealing the same tmux sessions. | `main.swift` |
+| App identity | bundle id `local.stirro.workspace` | `GtkApplication` id `local.stirro.workspace`: unique by default, `G_APPLICATION_NON_UNIQUE` in verify mode. Uniqueness stops two instances `attach -d`-stealing the same tmux sessions. | `main.swift` |
 | Git | `/usr/bin/git` | same (present on Ubuntu, Fedora and Arch). NixOS/Guix is Phase 2 (PATH lookup behind `#if`). | unchanged |
 
 ---
@@ -70,17 +70,17 @@ Rules:
 ### Phase 1 (this session): "Linux preview"
 
 **In scope:**
-1. Build with `swift build` on Linux and add a `GroveLinux` test target. Mac manifest unchanged.
+1. Build with `swift build` on Linux and add a `StirroLinux` test target. Mac manifest unchanged.
 2. Window: header bar (Add repository, New worktree, New tab, primary menu), sidebar with repositories as headings and worktrees as rows with status glyph, branch and tooltip with the path, and accessible labels. Main area: branch and path header, then per-worktree tabs. Empty state: "Room to branch out." and an "Add your first repository…" button.
 3. Repositories: add a folder or repository through `GtkFileDialog`. Git repositories list their worktrees; plain folders show as a single row (same `isFolder` rule as the Mac).
 4. Worktrees: select, create (dialog with live `Git.branchNameProblem` validation, Enter to submit, Esc to cancel), and remove (confirmation; `Git.validateRemoval`, then end sessions, then `Git.remove`).
 5. Terminals: one VTE pane per tab, tmux-backed persistent sessions through `PersistentTerminal.wrapper` (they survive quit and SIGTERM and reattach to the same shell), non-persistent fallback without tmux, close tab (confirmation, ends its sessions), copy and paste (Ctrl+Shift+C/V), next and previous tab.
 6. Attention: status poll (5 s; 1 s in verify mode) with `AgentPrompt` on the bottom 12 visible rows, the Mac two-consecutive-samples rule, the `WorktreeStatus` roll-up, the sidebar glyph, and "Next worktree needing attention" (Ctrl+Shift+A).
-7. Persistence as in section 0, plus a `GROVE_VERIFY_PATH` verification mode that mirrors the Mac harness.
+7. Persistence as in section 0, plus a `STIRRO_VERIFY_PATH` verification mode that mirrors the Mac harness.
 8. Shortcuts (GtkApplication accelerators, verified to fire while VTE has focus): Ctrl+Shift+O add repository, Ctrl+Shift+N new worktree, Ctrl+Shift+T new tab, Ctrl+Shift+W close tab, Ctrl+Shift+A next attention, Ctrl+PageDown/PageUp next/previous tab, Ctrl+Shift+C/V copy/paste, Ctrl+Shift+Q quit (detaches; sessions persist).
 9. Checks: Linux unit tests, the shared checks, `tmux_check.py`, and a headless Xvfb app check. New CI workflow. Docs.
 
-**Out of Phase 1** (Phase 2, in priority order): splits and close pane; scripts (run/stop/restart, Settings editor, `grove.json` import review, setup scripts on create); Settings window (appearance, font, tmux toggle, base ref, fetch before create, detection and notification toggles, stored under the Mac key names); notifications (GNotification); worktree context menu (pin/archive/rename/delete merged branch, copy path, open in file manager, open PR); Changes view and file browser (first move `GitDiffParser` and `FileBrowser.parseStatus` into Foundation-only shared files on the Mac side); Open in editor/terminal; command palette; terminal search (`vte_terminal_search_set_regex`); clone and fetch-before-create with cancel (move `Shell`/`ProcessHandle` to a shared file); PR badges; "Quit and End Grove Sessions"; remove root; Ctrl+1…9; `scripts/grove` CLI plus a `grove://` `x-scheme-handler` (keeping the Mac confirmation semantics); packaging (tarball with `share/grove/tmux.conf`, a `.desktop` file, a hicolor icon and GTK/VTE LGPL notices, then .deb/Flatpak). Adding Linux artifacts to tagged releases is a release-policy change and needs the user's explicit go-ahead (AGENTS.md / RELEASING.md).
+**Out of Phase 1** (Phase 2, in priority order): splits and close pane; scripts (run/stop/restart, Settings editor, `stirro.json` import review, setup scripts on create); Settings window (appearance, font, tmux toggle, base ref, fetch before create, detection and notification toggles, stored under the Mac key names); notifications (GNotification); worktree context menu (pin/archive/rename/delete merged branch, copy path, open in file manager, open PR); Changes view and file browser (first move `GitDiffParser` and `FileBrowser.parseStatus` into Foundation-only shared files on the Mac side); Open in editor/terminal; command palette; terminal search (`vte_terminal_search_set_regex`); clone and fetch-before-create with cancel (move `Shell`/`ProcessHandle` to a shared file); PR badges; "Quit and End Stirro Sessions"; remove root; Ctrl+1…9; `scripts/stirro` CLI plus a `stirro://` `x-scheme-handler` (keeping the Mac confirmation semantics); packaging (tarball with `share/stirro/tmux.conf`, a `.desktop` file, a hicolor icon and GTK/VTE LGPL notices, then .deb/Flatpak). Adding Linux artifacts to tagged releases is a release-policy change and needs the user's explicit go-ahead (AGENTS.md / RELEASING.md).
 
 **Phase 3:** extract a platform-neutral `WorkspaceCore` used by both `Workspace` and `LinuxWorkspace`, landed in a PR that macOS CI validates; promote `shared` to a real library target; arm64 Linux CI; a Wayland headless smoke test; a Linux `perf.py`.
 
@@ -98,39 +98,39 @@ All of these must leave the macOS behavior identical. The macOS CI job on the PR
 import PackageDescription
 
 #if os(Linux)
-// Linux preview: GTK 4 + VTE front end (Sources/GroveLinux). Foundation-only model
-// files are compiled into it straight from Sources/Grove; the macOS app is not built here.
+// Linux preview: GTK 4 + VTE front end (Sources/StirroLinux). Foundation-only model
+// files are compiled into it straight from Sources/Stirro; the macOS app is not built here.
 import Foundation
 let shared = ["Git", "WorkspaceState", "ScriptPreset", "AgentPrompt", "AttentionAlerts",
-              "PullRequestSummary", "PersistentTerminal", "ErrorExplainer", "WorktreeStatus"].map { "Grove/\($0).swift" }
-// Everything else in Sources/Grove is the macOS app; exclude it so SwiftPM does not warn.
-let macOnly = ((try? FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory + "/Sources/Grove")) ?? [])
-    .map { "Grove/" + $0 }.filter { !shared.contains($0) }.sorted()
+              "PullRequestSummary", "PersistentTerminal", "ErrorExplainer", "WorktreeStatus"].map { "Stirro/\($0).swift" }
+// Everything else in Sources/Stirro is the macOS app; exclude it so SwiftPM does not warn.
+let macOnly = ((try? FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory + "/Sources/Stirro")) ?? [])
+    .map { "Stirro/" + $0 }.filter { !shared.contains($0) }.sorted()
 let package = Package(
-    name: "Grove",
-    products: [.executable(name: "grove-linux", targets: ["GroveLinux"])],
+    name: "Stirro",
+    products: [.executable(name: "stirro-linux", targets: ["StirroLinux"])],
     // Same dependency list as macOS so Package.resolved stays byte-identical; unused on Linux.
     dependencies: [.package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.2")],
     targets: [
         .systemLibrary(name: "CGtk", path: "Sources/CGtk", pkgConfig: "vte-2.91-gtk4",
                        providers: [.apt(["libgtk-4-dev", "libvte-2.91-gtk4-dev"])]),
-        .executableTarget(name: "GroveLinux", dependencies: ["CGtk"], path: "Sources",
-                          exclude: ["CGtk"] + macOnly, sources: shared + ["GroveLinux"]),
-        .testTarget(name: "GroveLinuxTests", dependencies: ["GroveLinux"], path: "Tests/GroveLinuxTests"),
+        .executableTarget(name: "StirroLinux", dependencies: ["CGtk"], path: "Sources",
+                          exclude: ["CGtk"] + macOnly, sources: shared + ["StirroLinux"]),
+        .testTarget(name: "StirroLinuxTests", dependencies: ["StirroLinux"], path: "Tests/StirroLinuxTests"),
     ],
     swiftLanguageModes: [.v5])
 #else
-let package = Package(name: "Grove", platforms: [.macOS(.v14)], products: [.executable(name: "Grove", targets: ["Grove"])], dependencies: [.package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.2")], targets: [.executableTarget(name: "Grove", dependencies: [.product(name: "SwiftTerm", package: "SwiftTerm")]), .testTarget(name: "GroveTests", dependencies: ["Grove"])], swiftLanguageModes: [.v5])
+let package = Package(name: "Stirro", platforms: [.macOS(.v14)], products: [.executable(name: "Stirro", targets: ["Stirro"])], dependencies: [.package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.2")], targets: [.executableTarget(name: "Stirro", dependencies: [.product(name: "SwiftTerm", package: "SwiftTerm")]), .testTarget(name: "StirroTests", dependencies: ["Stirro"])], swiftLanguageModes: [.v5])
 #endif
 ```
 SwiftPM prints `warning: prohibited flag(s): -pthread … -msse2`. This comes from pkg-config and is expected and harmless.
 
-**`Sources/Grove/PersistentTerminal.swift`** (validated):
+**`Sources/Stirro/PersistentTerminal.swift`** (validated):
 - Replace `import Darwin` with `#if canImport(Darwin)\nimport Darwin\n#elseif canImport(Glibc)\nimport Glibc\n#endif`.
-- In `wrapper`, wrap the `legacy` line in `#if os(macOS)`. On other systems, `let legacy = ""` with the comment "Grove never created GNU screen sessions outside macOS". The install hint becomes `let install = "brew install tmux"` on macOS and `"sudo apt install tmux (or your distribution's package manager)"` elsewhere. Keep the message `"…Install it with: " + install + "\\r\\n'; exit 127"` so the macOS text stays exactly `Install it with: brew install tmux`.
+- In `wrapper`, wrap the `legacy` line in `#if os(macOS)`. On other systems, `let legacy = ""` with the comment "Stirro never created GNU screen sessions outside macOS". The install hint becomes `let install = "brew install tmux"` on macOS and `"sudo apt install tmux (or your distribution's package manager)"` elsewhere. Keep the message `"…Install it with: " + install + "\\r\\n'; exit 127"` so the macOS text stays exactly `Install it with: brew install tmux`.
 - In `end(name:)`, wrap the three-line legacy `screen -list` / `quit` block in `#if os(macOS) … #endif`.
 
-**`Sources/Grove/ScriptPreset.swift`**: replace `ScriptLaunch` with the following (validated; macOS output is byte-identical):
+**`Sources/Stirro/ScriptPreset.swift`**: replace `ScriptLaunch` with the following (validated; macOS output is byte-identical):
 ```swift
 enum ScriptLaunch {
     /// The login shell that runs script commands. macOS keeps /bin/zsh. Other systems use the
@@ -151,12 +151,12 @@ enum ScriptLaunch {
     #endif
     static func command(_ command: String, shell: String = ScriptLaunch.shell) -> String {
         let quoted = "'" + command.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        return shell + " -l -c " + quoted + "; grove_status=$?; printf '\\n[Grove script exited: %s]\\n' \"$grove_status\"; exec " + shell + " -l"
+        return shell + " -l -c " + quoted + "; stirro_status=$?; printf '\\n[Stirro script exited: %s]\\n' \"$stirro_status\"; exec " + shell + " -l"
     }
 }
 ```
 
-**`Sources/Grove/WorktreeStatus.swift`**: change `import SwiftUI` to `import Foundation` and cut `var color: Color { … }` out of the enum. **New `Sources/Grove/WorktreeStatusColor.swift`**: `import SwiftUI`, a one-line doc comment, and `extension WorktreeStatus { var color: Color { <the exact switch moved from the enum> } }`. Same module, so the Mac call sites are unchanged (validated: parses, and the Linux build compiles the rest).
+**`Sources/Stirro/WorktreeStatus.swift`**: change `import SwiftUI` to `import Foundation` and cut `var color: Color { … }` out of the enum. **New `Sources/Stirro/WorktreeStatusColor.swift`**: `import SwiftUI`, a one-line doc comment, and `extension WorktreeStatus { var color: Color { <the exact switch moved from the enum> } }`. Same module, so the Mac call sites are unchanged (validated: parses, and the Linux build compiles the rest).
 
 **`Checks/ScriptCheck.swift`**: `URL(fileURLWithPath: "/bin/zsh")` becomes `URL(fileURLWithPath: ScriptLaunch.shell)`.
 
@@ -203,9 +203,9 @@ The Linux SHAs come from the upstream `actionlint_1.7.12_checksums.txt`, whose D
 linux-build:
 	swift build --scratch-path .build/linux --force-resolved-versions
 linux-check:
-	GROVE_RUN_GUI_CHECKS=1 bash scripts/check-linux.sh
+	STIRRO_RUN_GUI_CHECKS=1 bash scripts/check-linux.sh
 linux-run: linux-build
-	"$$(swift build --scratch-path .build/linux --show-bin-path)/grove-linux"
+	"$$(swift build --scratch-path .build/linux --show-bin-path)/stirro-linux"
 ```
 
 ### 5.2 `Sources/CGtk/` (validated)
@@ -221,30 +221,30 @@ module CGtk [system] {
 ```
 `shim.h`:
 ```c
-#ifndef GROVE_CGTK_SHIM_H
-#define GROVE_CGTK_SHIM_H
+#ifndef STIRRO_CGTK_SHIM_H
+#define STIRRO_CGTK_SHIM_H
 #include <gtk/gtk.h>
 #include <vte/vte.h>
 #include <glib-unix.h>
 /* g_signal_connect is a macro; Swift needs a real function. */
-static inline gulong grove_signal_connect(gpointer instance, const char *signal, GCallback handler,
+static inline gulong stirro_signal_connect(gpointer instance, const char *signal, GCallback handler,
                                           gpointer data, GClosureNotify destroy) {
     return g_signal_connect_data(instance, signal, handler, data, destroy, (GConnectFlags)0);
 }
 /* gtk_alert_dialog_new is variadic (printf-style); Swift cannot call variadic C. */
-static inline GtkAlertDialog *grove_alert_dialog_new(const char *message) { return gtk_alert_dialog_new("%s", message); }
+static inline GtkAlertDialog *stirro_alert_dialog_new(const char *message) { return gtk_alert_dialog_new("%s", message); }
 /* gtk_accessible_update_property is variadic. */
-static inline void grove_set_accessible_label(GtkWidget *widget, const char *label) {
+static inline void stirro_set_accessible_label(GtkWidget *widget, const char *label) {
     gtk_accessible_update_property(GTK_ACCESSIBLE(widget), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
 }
 /* g_object_set is variadic. Call after GTK is initialised (in ::activate). */
-static inline void grove_prefer_dark_theme(gboolean dark) {
+static inline void stirro_prefer_dark_theme(gboolean dark) {
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", dark, NULL);
 }
 #endif
 ```
 
-### 5.3 `Sources/GroveLinux/GLibSupport.swift` (validated verbatim; copy as-is)
+### 5.3 `Sources/StirroLinux/GLibSupport.swift` (validated verbatim; copy as-is)
 
 ```swift
 import CGtk
@@ -267,7 +267,7 @@ private let releaseBox: GClosureNotify = { data, _ in if let data { Unmanaged<An
         let callback = Unmanaged<Callback>.fromOpaque(data!).takeUnretainedValue()
         MainActor.assumeIsolated { callback.run(instance) }  // GTK emits signals on the main thread
     }
-    return grove_signal_connect(object, signal, unsafeBitCast(thunk, to: GCallback.self), Unmanaged.passRetained(Callback(handler)).toOpaque(), releaseBox)
+    return stirro_signal_connect(object, signal, unsafeBitCast(thunk, to: GCallback.self), Unmanaged.passRetained(Callback(handler)).toOpaque(), releaseBox)
 }
 /// Signals whose handler is `void (*)(GObject *, int, gpointer)`, e.g. VteTerminal::child-exited.
 @discardableResult func connectInt(_ object: UnsafeMutableRawPointer, _ signal: String, _ handler: @escaping @MainActor (Int32) -> Void) -> UInt {
@@ -275,7 +275,7 @@ private let releaseBox: GClosureNotify = { data, _ in if let data { Unmanaged<An
         let callback = Unmanaged<IntCallback>.fromOpaque(data!).takeUnretainedValue()
         MainActor.assumeIsolated { callback.run(value) }
     }
-    return grove_signal_connect(object, signal, unsafeBitCast(thunk, to: GCallback.self), Unmanaged.passRetained(IntCallback(handler)).toOpaque(), releaseBox)
+    return stirro_signal_connect(object, signal, unsafeBitCast(thunk, to: GCallback.self), Unmanaged.passRetained(IntCallback(handler)).toOpaque(), releaseBox)
 }
 /// Signals whose handler is `void (*)(GObject *, gpointer arg, gpointer user_data)`:
 /// GSimpleAction::activate (GVariant *), notify::* (GParamSpec *), GtkListBox::row-selected (GtkListBoxRow *).
@@ -284,7 +284,7 @@ private let releaseBox: GClosureNotify = { data, _ in if let data { Unmanaged<An
         let callback = Unmanaged<PointerCallback>.fromOpaque(data!).takeUnretainedValue()
         MainActor.assumeIsolated { callback.run(argument) }
     }
-    return grove_signal_connect(object, signal, unsafeBitCast(thunk, to: GCallback.self), Unmanaged.passRetained(PointerCallback(handler)).toOpaque(), releaseBox)
+    return stirro_signal_connect(object, signal, unsafeBitCast(thunk, to: GCallback.self), Unmanaged.passRetained(PointerCallback(handler)).toOpaque(), releaseBox)
 }
 
 @_silgen_name("_dispatch_get_main_queue_handle_4CF") private func dispatchMainQueueHandle() -> Int32
@@ -343,17 +343,17 @@ Types that import as `OpaquePointer`: GtkListBox, GtkLabel, GtkPaned, GtkNoteboo
 
 Conversion recipe: when the parameter is opaque and you hold a typed pointer, use `OpaquePointer(x)`. When the parameter is typed and you hold an opaque or other pointer, use `cast(raw(x))`. When they already match, pass `x` directly. Parameters marked `_VTE_GNUC_NONNULL` or `G_GNUC_NONNULL` import as non-optional, so add `!`.
 
-### 5.4 `Sources/GroveLinux/LinuxPlatform.swift`
+### 5.4 `Sources/StirroLinux/LinuxPlatform.swift`
 
 ```swift
 import Foundation
 enum LinuxPlatform {
-    static let applicationID = "local.grove.workspace"
+    static let applicationID = "local.stirro.workspace"
     static func configDirectory(environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
         let base = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? (NSHomeDirectory() + "/.config")
-        return base + "/grove"
+        return base + "/stirro"
     }
-    /// ~/.config/grove/workspace.plist (directory 0700: repository paths and commands are private).
+    /// ~/.config/stirro/workspace.plist (directory 0700: repository paths and commands are private).
     static func defaults() -> UserDefaults {
         let directory = configDirectory()
         try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -367,7 +367,7 @@ enum LinuxPlatform {
 }
 ```
 
-### 5.5 `Sources/GroveLinux/LinuxWorkspace.swift` (model; must NOT import CGtk)
+### 5.5 `Sources/StirroLinux/LinuxWorkspace.swift` (model; must NOT import CGtk)
 
 ```swift
 import Foundation
@@ -392,10 +392,10 @@ import Foundation
     var onChange: (() -> Void)?
     var pollInterval: TimeInterval { verificationPath == nil ? 5 : 1 }
     init(defaults: UserDefaults? = nil,
-         verificationPath: String? = ProcessInfo.processInfo.environment["GROVE_VERIFY_PATH"],
+         verificationPath: String? = ProcessInfo.processInfo.environment["STIRRO_VERIFY_PATH"],
          makeTerminal: @escaping @MainActor (PaneRecord, String) -> TerminalHandle)
     var roots: [String] { saved.roots }
-    func save()                                   // verify: JSON to <path>/grove-test-state.json; else WorkspacePersistence.save(saved, to: defaults); defaults.synchronize()
+    func save()                                   // verify: JSON to <path>/stirro-test-state.json; else WorkspacePersistence.save(saved, to: defaults); defaults.synchronize()
     func isFolder(_ root: String) -> Bool
     func root(for tree: Worktree) -> String?
     func add(_ path: String) async
@@ -420,7 +420,7 @@ import Foundation
 }
 ```
 
-Port these methods from `Sources/Grove/Workspace.swift`, removing AppKit, focus and diff/PR code:
+Port these methods from `Sources/Stirro/Workspace.swift`, removing AppKit, focus and diff/PR code:
 - `init` persistence: lines 64–88. Verify mode is the same, but the verification command omits `screen-env`: `printf 'interactive-terminal-ready' > M; printf '%s' $PPID > shell-pid; printf '%s' "${TMUX-}" > tmux-env`, quoted with `LinuxPlatform.quote`. Load from `defaults` instead of `.standard`.
 - `save`: 99–108.
 - `isFolder` / `root(for:)`: 109–110.
@@ -445,21 +445,21 @@ private func scheduleChange() {
     DispatchQueue.main.async { [weak self] in self?.changePending = false; self?.onChange?() }
 }
 ```
-If tmux is missing and verify mode is off, `init` sets `persistent = false` and calls `showNotice("tmux was not found: terminals will not survive quitting Grove. Install tmux to keep them.")`.
+If tmux is missing and verify mode is off, `init` sets `persistent = false` and calls `showNotice("tmux was not found: terminals will not survive quitting Stirro. Install tmux to keep them.")`.
 
-### 5.6 `Sources/GroveLinux/TerminalPane.swift` (validated prototype)
+### 5.6 `Sources/StirroLinux/TerminalPane.swift` (validated prototype)
 
 `@MainActor final class TerminalPane: TerminalHandle`:
-- `init(record:path:persistent:)`: `vte_terminal_new()`, then `g_object_ref_sink`, hexpand and vexpand, `vte_terminal_set_scrollback_lines(t, 10000)`, Grove colors, and `connectInt(raw(widget), "child-exited")`, which maps the wait status to `(s & 0x7f) == 0 ? "Exited \((s >> 8) & 0xff)" : "Exited signal"` and then calls `onChange`.
+- `init(record:path:persistent:)`: `vte_terminal_new()`, then `g_object_ref_sink`, hexpand and vexpand, `vte_terminal_set_scrollback_lines(t, 10000)`, Stirro colors, and `connectInt(raw(widget), "child-exited")`, which maps the wait status to `(s & 0x7f) == 0 ? "Exited \((s >> 8) & 0xff)" : "Exited signal"` and then calls `onChange`.
 - `let container`: a `GtkScrolledWindow` with policy `(NEVER, AUTOMATIC)` whose child is the VTE widget. This is the notebook page.
 - Spawn:
 ```swift
 var env = PersistentTerminal.environment(ProcessInfo.processInfo.environment)
 env.merge(record.environment) { _, new in new }
-env["GROVE_PANE_ID"] = record.id.uuidString; env["GROVE_WORKTREE_PATH"] = path
+env["STIRRO_PANE_ID"] = record.id.uuidString; env["STIRRO_WORKTREE_PATH"] = path
 var args = [LinuxPlatform.interactiveShell(), "-l"]
 if let command = record.command { let s = ScriptLaunch.shell; args = [s, "-l", "-c", ScriptLaunch.command(command, shell: s)] }
-if persistent { args = ["/bin/sh", "-c", PersistentTerminal.wrapper(name: "grove-" + record.id.uuidString, path: path, launch: args)] }
+if persistent { args = ["/bin/sh", "-c", PersistentTerminal.wrapper(name: "stirro-" + record.id.uuidString, path: path, launch: args)] }
 var argv: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
 var envp: [UnsafeMutablePointer<CChar>?] = env.map { strdup("\($0)=\($1)") } + [nil]
 defer { argv.forEach { free($0) }; envp.forEach { free($0) } }
@@ -481,13 +481,13 @@ argv.withUnsafeMutableBufferPointer { a in envp.withUnsafeMutableBufferPointer {
 - `dispose()`: `g_object_unref(raw(widget))`.
 - `copy()`: `vte_terminal_copy_clipboard_format(t, VTE_FORMAT_TEXT)`. `paste()`: `vte_terminal_paste_clipboard(t)`. `focus()`: `gtk_widget_grab_focus(widget)`.
 
-### 5.7 `Sources/GroveLinux/Dialogs.swift` (compile-validated)
+### 5.7 `Sources/StirroLinux/Dialogs.swift` (compile-validated)
 
 `@MainActor enum Dialogs`:
 - `chooseFolder(parent:completion:)`: `gtk_file_dialog_new`, `set_title "Add folder or repository"`, then `gtk_file_dialog_select_folder(dialog, cast(raw(parent)), nil, cb, data)` with `asyncReady`. In the callback, `gtk_file_dialog_select_folder_finish(OpaquePointer(source), result, &error)`, then `g_file_get_path` (`g_free` it and `g_object_unref` the file). Cancelling gives `nil`. Unref the dialog after the call.
-- `choose(parent:message:detail:buttons:cancel:completion:)`: `grove_alert_dialog_new`, `gtk_alert_dialog_set_detail`, `set_buttons` (a strdup'd NULL-terminated array, freed after the call; GTK copies it), `set_cancel_button` / `set_default_button(cancel)`, then `gtk_alert_dialog_choose` + `_choose_finish`. A dismissal returns -1.
-- `showError(parent:message:onDismiss:)`: `choose(message: "Grove needs your attention", detail: ErrorExplainer.explain(message), buttons: ["OK"])`.
-- `branchEntry(parent:onSubmit:)`: a modal `gtk_window_new` (`set_transient_for`, `set_modal`, title "New worktree") containing a vertical GtkBox (use `cast(raw(box))` for `gtk_box_append`). Inside: an explanation label ("Creates a new branch from HEAD in a sibling .grove-worktrees directory. Your current files stay in place."); a `GtkEntry` with placeholder `feature/my-next-idea`; a problem label (red markup); and Cancel and "Create worktree" buttons (CSS class `suggested-action`, insensitive while the name is empty or invalid). `changed` revalidates with `Git.branchNameProblem`, `activate` submits if valid, and Escape is handled by:
+- `choose(parent:message:detail:buttons:cancel:completion:)`: `stirro_alert_dialog_new`, `gtk_alert_dialog_set_detail`, `set_buttons` (a strdup'd NULL-terminated array, freed after the call; GTK copies it), `set_cancel_button` / `set_default_button(cancel)`, then `gtk_alert_dialog_choose` + `_choose_finish`. A dismissal returns -1.
+- `showError(parent:message:onDismiss:)`: `choose(message: "Stirro needs your attention", detail: ErrorExplainer.explain(message), buttons: ["OK"])`.
+- `branchEntry(parent:onSubmit:)`: a modal `gtk_window_new` (`set_transient_for`, `set_modal`, title "New worktree") containing a vertical GtkBox (use `cast(raw(box))` for `gtk_box_append`). Inside: an explanation label ("Creates a new branch from HEAD in a sibling .stirro-worktrees directory. Your current files stay in place."); a `GtkEntry` with placeholder `feature/my-next-idea`; a problem label (red markup); and Cancel and "Create worktree" buttons (CSS class `suggested-action`, insensitive while the name is empty or invalid). `changed` revalidates with `Git.branchNameProblem`, `activate` submits if valid, and Escape is handled by:
 ```swift
 let controller = gtk_shortcut_controller_new()!
 gtk_shortcut_controller_add_shortcut(controller, gtk_shortcut_new(gtk_keyval_trigger_new(UInt32(GDK_KEY_Escape), GdkModifierType(0)), gtk_named_action_new("window.close")))
@@ -495,7 +495,7 @@ gtk_widget_add_controller(dialog, controller)
 ```
 Read the text with `String(cString: gtk_editable_get_text(OpaquePointer(entry)))`. Grab focus on the entry when presenting.
 
-### 5.8 `Sources/GroveLinux/StatusStyle.swift`
+### 5.8 `Sources/StirroLinux/StatusStyle.swift`
 
 `extension WorktreeStatus { var glyph: String; var markupColor: String }`:
 
@@ -511,11 +511,11 @@ Read the text with `String(cString: gtk_editable_get_text(OpaquePointer(entry)))
 
 Add `var name: String { String(describing: self) }` for the runtime JSON.
 
-### 5.9 `Sources/GroveLinux/MainWindow.swift` (all API calls compile-validated)
+### 5.9 `Sources/StirroLinux/MainWindow.swift` (all API calls compile-validated)
 
 `@MainActor final class MainWindow`, holding the window, `sidebar: OpaquePointer`, `stack`, `branchLabel`, `pathLabel`, `noticeLabel`, `notebooks: [String: NotebookState]` (`widget` + `pageTabIDs: [UUID]`), `sidebarRows: [Worktree?]`, `syncing: Bool`, `lastSidebarSignature`, and `showingError`.
 
-- **Build:** `gtk_application_window_new`; default size 1000×640; `grove_prefer_dark_theme(1)`. Header bar: start packs an add button (`list-add-symbolic`, action `win.add-repository`, tooltip and accessible label "Add repository") and a "New worktree" button (`win.new-worktree`). End packs a menu button (`open-menu-symbolic`) built from a `GMenu`: "Add Repository…", "New Worktree…", "Remove Worktree…", "New Tab", "Close Tab", "Next Worktree Needing Attention", "Quit". Note `gtk_menu_button_set_menu_model(OpaquePointer(button), cast(raw(menu)))`. It also packs a new-tab button (`tab-new-symbolic`). Body: a `GtkPaned` at position 245. Start child: a scrolled window around the list box with CSS `navigation-sidebar`. End child: a vertical box with the header labels, the `GtkStack` (child `"empty"`: welcome labels and an "Add your first repository…" button with `win.add-repository`), and the notice label.
+- **Build:** `gtk_application_window_new`; default size 1000×640; `stirro_prefer_dark_theme(1)`. Header bar: start packs an add button (`list-add-symbolic`, action `win.add-repository`, tooltip and accessible label "Add repository") and a "New worktree" button (`win.new-worktree`). End packs a menu button (`open-menu-symbolic`) built from a `GMenu`: "Add Repository…", "New Worktree…", "Remove Worktree…", "New Tab", "Close Tab", "Next Worktree Needing Attention", "Quit". Note `gtk_menu_button_set_menu_model(OpaquePointer(button), cast(raw(menu)))`. It also packs a new-tab button (`tab-new-symbolic`). Body: a `GtkPaned` at position 245. Start child: a scrolled window around the list box with CSS `navigation-sidebar`. End child: a vertical box with the header labels, the `GtkStack` (child `"empty"`: welcome labels and an "Add your first repository…" button with `win.add-repository`), and the notice label.
 - **`sync()`**, called from `model.onChange`:
   1. Compute a signature from roots, branches, paths, stable statuses and the selection. If it changed, rebuild the sidebar.
   2. For the selected path, ensure a notebook exists (`gtk_stack_add_named(stack, nb, path)`) and run `syncNotebook(path)`.
@@ -524,7 +524,7 @@ Add `var name: String { String(describing: self) }` for the runtime JSON.
   5. Drop notebooks for paths that no longer have tabs (`gtk_stack_remove`).
   6. If `model.error != nil` and no error is showing, call `Dialogs.showError`; on dismiss set `model.error = nil`.
   7. In verify mode, write the runtime JSON (below).
-- **Sidebar rebuild** (with `syncing = true`): `gtk_list_box_remove_all`. For each root, add a heading row (`gtk_list_box_row_new`, `set_child`, a bold label, `set_selectable 0`, `set_activatable 0`, and a `nil` entry in `sidebarRows`). For each `visibleTrees(root)`, add a row whose label markup is `<span foreground="COLOR">GLYPH</span>  escaped(branch)`, with tooltip = path and `grove_set_accessible_label(row, "Worktree \(branch), \(status.accessibilityLabel)")`. Select the row for `model.selected`.
+- **Sidebar rebuild** (with `syncing = true`): `gtk_list_box_remove_all`. For each root, add a heading row (`gtk_list_box_row_new`, `set_child`, a bold label, `set_selectable 0`, `set_activatable 0`, and a `nil` entry in `sidebarRows`). For each `visibleTrees(root)`, add a row whose label markup is `<span foreground="COLOR">GLYPH</span>  escaped(branch)`, with tooltip = path and `stirro_set_accessible_label(row, "Worktree \(branch), \(status.accessibilityLabel)")`. Select the row for `model.selected`.
 - **Row selection:** `connectPointer(raw(sidebar), "row-selected")`: guard `!syncing`, a non-nil row and `sidebarRows[gtk_list_box_row_get_index(row)]` being a tree; then `model.select(tree)`, then focus the active terminal.
 - **`syncNotebook(path)`** (with `syncing = true`): remove pages whose tab id is gone (iterate in reverse with `gtk_notebook_remove_page`). Append missing tabs in order; the page is the `TerminalPane.container` for `tab.panes[0]`, from `model.terminal(for:at:) as! TerminalPane`. The tab label is a horizontal GtkBox with a label and a flat `window-close-symbolic` button whose `clicked` calls `confirmCloseTab(id, path)`. Then select the page of `model.activeTab(at:)`. Register `connectPointer(raw(nb), "notify::page")` once per notebook: guard `!syncing`, then `model.setActiveTab(pageTabIDs[current], at: path)` and focus that terminal. After an add-tab, focus the new tab's terminal.
 - **Actions** (on the window, through `addAction(raw(window), …)`):
@@ -532,21 +532,21 @@ Add `var name: String { String(describing: self) }` for the runtime JSON.
   - `new-worktree`: requires a selection and a non-folder root, else an error; then `Dialogs.branchEntry`, then `Task { await model.create(name) }`.
   - `remove-worktree`: `Dialogs.choose(message: "Remove worktree “<dir>”?", detail: "The checkout is deleted. The branch “<b>” and its commits are kept. Uncommitted files block removal and are never deleted. Programs running in its terminals are stopped.", buttons: ["Cancel", "Remove Worktree"])`; index 1 runs `Task { await model.remove(tree) }`.
   - `new-tab`: `model.addTab()`.
-  - `close-tab`: the active tab, through the confirmation "Close this tab?" / "Closing a tab ends its terminal sessions and running commands. Quitting Grove keeps persistent sessions alive." with ["Cancel", "Close Tab"].
+  - `close-tab`: the active tab, through the confirmation "Close this tab?" / "Closing a tab ends its terminal sessions and running commands. Quitting Stirro keeps persistent sessions alive." with ["Cancel", "Close Tab"].
   - `next-attention`: `model.jumpToNextAttention()`, then focus.
   - `next-tab` / `previous-tab`: `model.cycleTab(offset: ±1)`.
   - `copy` / `paste`: on the focused (current) terminal.
-- **Runtime JSON** (verify mode only), written atomically to `<verify>/grove-runtime.json` on every sync and tick:
-  `{"pid": getpid(), "title": "Grove", "selected": path|null, "tabs": {path: count}, "statuses": {path: stableStatus.name}}`.
+- **Runtime JSON** (verify mode only), written atomically to `<verify>/stirro-runtime.json` on every sync and tick:
+  `{"pid": getpid(), "title": "Stirro", "selected": path|null, "tabs": {path: count}, "statuses": {path: stableStatus.name}}`.
 
-### 5.10 `Sources/GroveLinux/main.swift` (validated pattern)
+### 5.10 `Sources/StirroLinux/main.swift` (validated pattern)
 
 ```swift
 import CGtk
 import Foundation
 import Glibc
 
-@MainActor final class GroveApplication {
+@MainActor final class StirroApplication {
     let app: UnsafeMutablePointer<GtkApplication>
     var window: MainWindow?
     let model: LinuxWorkspace
@@ -572,12 +572,12 @@ import Glibc
         return g_application_run(cast(raw(app)), 0, nil)   // 0/nil: Phase 1 takes no file arguments
     }
 }
-let grove = MainActor.assumeIsolated { GroveApplication() }
-exit(MainActor.assumeIsolated { grove.run() })
+let stirro = MainActor.assumeIsolated { StirroApplication() }
+exit(MainActor.assumeIsolated { stirro.run() })
 ```
 The `makeTerminal` closure needs `model.persistent`. Build the model first, then assign `model.makeTerminal` (make it a `var`), or capture a lazily-read box.
 
-### 5.11 Tests: `Tests/GroveLinuxTests/`
+### 5.11 Tests: `Tests/StirroLinuxTests/`
 
 - `FakeTerminal: TerminalHandle`, with settable `state` and `rows`, an `ended` flag, and no-op `dispose`.
 - **`LinuxWorkspaceTests`** (`@MainActor` async; fixture: a temporary Git repo with `git -c user.name=… commit --allow-empty`; model built with `UserDefaults(suiteName: tmp + "/workspace")` and the fake factory). Port the semantics of `RegressionTests`:
@@ -590,7 +590,7 @@ The `makeTerminal` closure needs `model.persistent`. Build the model first, then
   7. Triage needs two consecutive samples and honors `detectAwaitingInput = false`.
   8. `jumpToNextAttention` cycles through awaiting and failed worktrees.
   9. Persistence round trip keeps tab and pane IDs. Corrupt data sets `workspaceStorageBlocked` and an error, and the stored data is not overwritten.
-  10. Verify mode writes `grove-test-state.json`, and the restored pane has `command == nil` (no replay).
+  10. Verify mode writes `stirro-test-state.json`, and the restored pane has `command == nil` (no replay).
 - **`PlatformTests`**:
   - `configDirectory` honors only an absolute `XDG_CONFIG_HOME`.
   - `ScriptLaunch.linuxShell`: fish gives `/bin/bash`; zsh gives zsh; no bash gives `/bin/sh` (inject `isExecutable`).
@@ -604,27 +604,27 @@ Verified: `@MainActor` async XCTest, `Task.detached` and `DispatchQueue.main` al
 
 Run it as `xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py <binary>`.
 
-Environment: strip `STY`, `TMUX`, `TMUX_PANE` and `TMUX_TMPDIR`, and set `GROVE_VERIFY_PATH=<root>/repo`, `SHELL=/bin/bash`, `GSK_RENDERER=cairo`, `NO_AT_BRIDGE=1` and `LIBGL_ALWAYS_SOFTWARE=1`.
+Environment: strip `STY`, `TMUX`, `TMUX_PANE` and `TMUX_TMPDIR`, and set `STIRRO_VERIFY_PATH=<root>/repo`, `SHELL=/bin/bash`, `GSK_RENDERER=cairo`, `NO_AT_BRIDGE=1` and `LIBGL_ALWAYS_SOFTWARE=1`.
 
-Fixture: `root = mkdtemp(prefix='grove linux check ')` (with a space, to exercise quoting). `repo = root/'repo'`, initialised as a Git repo with one commit. Write `.git/info/exclude` entries for `grove-*`, `shell-pid` and `tmux-env`.
+Fixture: `root = mkdtemp(prefix='stirro linux check ')` (with a space, to exercise quoting). `repo = root/'repo'`, initialised as a Git repo with one commit. Write `.git/info/exclude` entries for `stirro-*`, `shell-pid` and `tmux-env`.
 
 Steps, each with a 20 s timeout and clear assertion messages:
-1. Launch the app. Wait for `shell-pid` and `grove-runtime.json`.
+1. Launch the app. Wait for `shell-pid` and `stirro-runtime.json`.
 2. Record the shell PID, the marker's mtime and the state. SIGTERM the app, wait up to 10 s, then `os.kill(shell, 0)`.
-3. Relaunch. Wait for the runtime `pid` to equal the new process. Assert the same shell PID, unchanged mtime (no replay), equal `tabs`, exactly one `grove-<pane>` tmux session, and a non-empty `tmux-env`. (This relaunch flow passed in the prototype.)
+3. Relaunch. Wait for the runtime `pid` to equal the new process. Assert the same shell PID, unchanged mtime (no replay), equal `tabs`, exactly one `stirro-<pane>` tmux session, and a non-empty `tmux-env`. (This relaunch flow passed in the prototype.)
 4. `xdotool key --clearmodifiers ctrl+shift+t`. Wait until the state has 2 tabs for the repo and the runtime `tabs` count is 2.
-5. `xdotool type --delay 15 "clear; for i in \$(seq 60); do echo; done; printf 'Do you want to proceed? (y/n) '; read grove_answer"` then `xdotool key Return`. Wait for `statuses[repo] == "awaitingInput"`.
+5. `xdotool type --delay 15 "clear; for i in \$(seq 60); do echo; done; printf 'Do you want to proceed? (y/n) '; read stirro_answer"` then `xdotool key Return`. Wait for `statuses[repo] == "awaitingInput"`.
 6. `xdotool key ctrl+shift+n`, type `linux-check`, press Return. Wait until `git worktree list --porcelain` contains `branch refs/heads/linux-check` and the runtime `selected` ends with `-linux-check`.
-7. In `finally`: terminate the app, kill every `grove-<pane id>` from the final state with `tmux -L grove kill-session`, `shutil.rmtree(root)`. Write `docs/evidence/grove-linux-app.json` (an ignored directory) and print the JSON with explicit limits: "SIGTERM, not a menu quit; X11/Xvfb only, no Wayland; no visual/screenshot assertion."
+7. In `finally`: terminate the app, kill every `stirro-<pane id>` from the final state with `tmux -L stirro kill-session`, `shutil.rmtree(root)`. Write `docs/evidence/stirro-linux-app.json` (an ignored directory) and print the JSON with explicit limits: "SIGTERM, not a menu quit; X11/Xvfb only, no Wayland; no visual/screenshot assertion."
 
-No window manager is needed. Under Xvfb the only window has keyboard focus (verified: accelerators and typed input reached tmux/bash with no focus call). Use `xdotool search --sync --name '^Grove$'` only as a readiness wait.
+No window manager is needed. Under Xvfb the only window has keyboard focus (verified: accelerators and typed input reached tmux/bash with no focus call). Use `xdotool search --sync --name '^Stirro$'` only as a readiness wait.
 
 ### 5.13 `scripts/check-linux.sh`
 
 ```bash
 #!/bin/bash
 # Linux counterpart of scripts/check.sh: shared model checks, the tmux backend, Linux unit
-# tests, the GTK app build and (GROVE_RUN_GUI_CHECKS=1) a headless Xvfb run of the real app.
+# tests, the GTK app build and (STIRRO_RUN_GUI_CHECKS=1) a headless Xvfb run of the real app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "$(uname -s)" = Linux ] || { echo "On macOS use scripts/check.sh" >&2; exit 2; }
@@ -633,14 +633,14 @@ pkg-config --atleast-version=4.12 gtk4 && pkg-config --atleast-version=0.76 vte-
 command -v tmux >/dev/null || { echo "Install tmux" >&2; exit 2; }
 export SWIFT_BACKTRACE=enable=no
 bash scripts/linux-precheck.sh
-swiftc Sources/Grove/WorkspaceState.swift Sources/Grove/PersistentTerminal.swift Checks/TerminalBackendProbe.swift -o build/checks/terminal-backend-probe
+swiftc Sources/Stirro/WorkspaceState.swift Sources/Stirro/PersistentTerminal.swift Checks/TerminalBackendProbe.swift -o build/checks/terminal-backend-probe
 python3 Checks/tmux_check.py
-SCRATCH=.build/linux; JOBS="${GROVE_BUILD_JOBS:-2}"
+SCRATCH=.build/linux; JOBS="${STIRRO_BUILD_JOBS:-2}"
 swift build --scratch-path "$SCRATCH" --jobs "$JOBS" --force-resolved-versions
 swift test --scratch-path "$SCRATCH" --jobs "$JOBS" --force-resolved-versions
-scripts/grove --help >/dev/null
-if [ "${GROVE_RUN_GUI_CHECKS:-0}" = "1" ]; then
-  xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py "$(swift build --scratch-path "$SCRATCH" --show-bin-path)/grove-linux"
+scripts/stirro --help >/dev/null
+if [ "${STIRRO_RUN_GUI_CHECKS:-0}" = "1" ]; then
+  xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py "$(swift build --scratch-path "$SCRATCH" --show-bin-path)/stirro-linux"
 fi
 git diff --exit-code -- Package.resolved   # Linux resolution must never rewrite the macOS lockfile
 ```
@@ -667,7 +667,7 @@ jobs:
       image: swift:6.2.4-noble@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
     timeout-minutes: 25
     env:
-      GROVE_RUN_GUI_CHECKS: '1'
+      STIRRO_RUN_GUI_CHECKS: '1'
       DEBIAN_FRONTEND: noninteractive
     steps:
       # Git must exist before checkout so the job gets a real repository.
@@ -701,13 +701,13 @@ jobs:
 
 ## 6. Testing summary
 
-- **Existing checks that must pass on Linux** (all verified in the prototype unless noted): `linux-precheck.sh` (parse all files; git/state/script/agent-prompt/attention/pr-summary checks; release_policy_check; `git diff --check`); `tmux_check.py` (legacy-screen part skipped); `scripts/grove --help`. Not run on Linux: `screen_check.py`, `open-target-check`, `profile-check`, `GroveTests`, `build-app.sh`, `verify_app.py`, `install_check.py`, `app_relaunch_check.py`, all macOS-only.
-- **New:** `GroveLinuxTests` (model with fake terminals, platform helpers); `linux_app_check.py` (real binary under Xvfb: persistence across SIGTERM and relaunch, accelerators, attention detection, worktree creation through UI keystrokes); `git diff --exit-code Package.resolved`.
+- **Existing checks that must pass on Linux** (all verified in the prototype unless noted): `linux-precheck.sh` (parse all files; git/state/script/agent-prompt/attention/pr-summary checks; release_policy_check; `git diff --check`); `tmux_check.py` (legacy-screen part skipped); `scripts/stirro --help`. Not run on Linux: `screen_check.py`, `open-target-check`, `profile-check`, `StirroTests`, `build-app.sh`, `verify_app.py`, `install_check.py`, `app_relaunch_check.py`, all macOS-only.
+- **New:** `StirroLinuxTests` (model with fake terminals, platform helpers); `linux_app_check.py` (real binary under Xvfb: persistence across SIGTERM and relaunch, accelerators, attention detection, worktree creation through UI keystrokes); `git diff --exit-code Package.resolved`.
 - **Local commands for the implementer:**
   ```sh
   export PATH=/opt/swift/usr/bin:$PATH
   apt-get install -y libgtk-4-dev libvte-2.91-gtk4-dev xvfb xauth xdotool
-  GROVE_RUN_GUI_CHECKS=1 bash scripts/check-linux.sh
+  STIRRO_RUN_GUI_CHECKS=1 bash scripts/check-linux.sh
   bash scripts/lint-workflows.sh
   ```
 - **macOS:** cannot be verified here. The PR's "Quality checks" job is the gate. Report it as pending until it is green. Do not claim it.
@@ -717,7 +717,7 @@ jobs:
 ## 7. Documentation updates (must stay truthful)
 
 - **README.md:** keep the macOS 14+ badge. Add `[![Linux checks](…/actions/workflows/linux.yml/badge.svg?branch=main)](…/linux.yml)` and a "Linux (preview)" section. It lists what works (the Phase 1 list), what does not yet (splits, scripts, Settings, notifications, diff, file browser, palette, packaging, CLI) and the build steps (`sudo apt install swift… libgtk-4-dev libvte-2.91-gtk4-dev tmux`, `make linux-run`). State that Linux is a source-only preview with no release artifacts. Qualify "An independent native macOS coding workspace" and the 8.6 MB claim as describing "the macOS app".
-- **New docs/LINUX.md:** requirements and supported distributions; build, run and check; data location (`~/.config/grove/workspace.plist`, 0700 directory, verify-mode isolation); tmux fallback; shell selection (fish users get bash for scripts); shortcuts; architecture (the `shared` list and its Foundation-only rule; the main-queue integration); limitations (X11 tested, Wayland manual; run from the checkout because of the tmux.conf path; `/usr/bin/git`); the Phase 2/3 roadmap.
+- **New docs/LINUX.md:** requirements and supported distributions; build, run and check; data location (`~/.config/stirro/workspace.plist`, 0700 directory, verify-mode isolation); tmux fallback; shell selection (fish users get bash for scripts); shortcuts; architecture (the `shared` list and its Foundation-only rule; the main-queue integration); limitations (X11 tested, Wayland manual; run from the checkout because of the tmux.conf path; `/usr/bin/git`); the Phase 2/3 roadmap.
 - **docs/README.md:** add a Linux row and change the intro to "native macOS coding workspace with an early Linux (GTK 4) preview".
 - **docs/TESTING.md:** add a "Reproduce Linux checks" subsection.
 - **docs/VALIDATION.md:** add a new dated section listing only the commands actually executed and their results, including that macOS was not run locally.
@@ -743,7 +743,7 @@ jobs:
 9. **Two instances stealing tmux clients** (`attach -d`): mitigated by a unique GApplication outside verify mode.
 10. **`/usr/bin/git` and `/usr/bin/env` assumptions** (NixOS/Guix): documented, Phase 2.
 11. **Licensing:** GTK, VTE and GLib are LGPL and linked dynamically, with nothing bundled in Phase 1. Packaging (Phase 2) must ship notices (AGENTS.md: "Preserve dependency notices").
-12. **Security:** Phase 1 registers no URL scheme or file associations; folders come only from the user's dialog. Phase 2 `grove://` support must keep the Mac confirmation flow.
+12. **Security:** Phase 1 registers no URL scheme or file associations; folders come only from the user's dialog. Phase 2 `stirro://` support must keep the Mac confirmation flow.
 13. **The CI container digest goes stale:** update it on purpose, the same way action SHAs are bumped.
 
 ---
@@ -753,7 +753,7 @@ jobs:
 - `apt-get install libgtk-4-dev libvte-2.91-gtk4-dev` gave GTK 4.14.5 and VTE 0.76.0. Xvfb was already present; I installed xdotool.
 - The SwiftPM `systemLibrary` with `pkgConfig: "vte-2.91-gtk4"` (gtk4 pulled in transitively) built. Opening the GTK window, spawning in VTE and reading the screen text all worked under `xvfb-run`.
 - Without the hook, `DispatchQueue.main.async` did not run under `g_application_run`. With `integrateMainDispatchQueue()`, both it and a `@MainActor` task after `Task.sleep` ran.
-- In a copy of the repo with the exact Package.swift and the shared-file edits above: `swift build` (about 22 s clean) and `swift test` (an `@testable import GroveLinux` async MainActor test) passed. `Package.resolved` stayed byte-identical; removing the dependency changed it. The dynamic `exclude` removed the unhandled-files warning.
+- In a copy of the repo with the exact Package.swift and the shared-file edits above: `swift build` (about 22 s clean) and `swift test` (an `@testable import StirroLinux` async MainActor test) passed. `Package.resolved` stayed byte-identical; removing the dependency changed it. The dynamic `exclude` removed the unhandled-files warning.
 - `linux-precheck.sh`: all checks passed, including script-check, which failed before the change. `tmux_check.py` passed on Linux (tmux 3.4, `/bin/sh` wrapper, legacy part skipped).
 - Relaunch harness: the real VTE + tmux wrapper app survived SIGTERM and the relaunch reattached the same shell PID with no command replay, one tmux session and `TMUX` set. This also passed with unique (default) GApplication flags and no D-Bus.
 - xdotool under Xvfb: the `<Control><Shift>t` accelerator fired while VTE had focus, and typed text plus Return ran in bash inside tmux.
@@ -769,7 +769,7 @@ jobs:
 2. `Package.swift`, `CGtk`, `GLibSupport.swift`, `LinuxPlatform.swift`, `StatusStyle.swift`, and a stub `main.swift`, then `swift build`.
 3. `LinuxWorkspace.swift` and the tests, then `swift test`.
 4. `TerminalPane.swift`, `Dialogs.swift`, `MainWindow.swift`, the real `main.swift`; run it manually with `xvfb-run`.
-5. `linux_app_check.py`, `check-linux.sh`, Makefile, `lint-workflows.sh`, `linux.yml`; run `GROVE_RUN_GUI_CHECKS=1 bash scripts/check-linux.sh` and `bash scripts/lint-workflows.sh`.
+5. `linux_app_check.py`, `check-linux.sh`, Makefile, `lint-workflows.sh`, `linux.yml`; run `STIRRO_RUN_GUI_CHECKS=1 bash scripts/check-linux.sh` and `bash scripts/lint-workflows.sh`.
 6. Docs (section 7), recording only actual results in VALIDATION.md.
 
 **Acceptance:**
@@ -780,8 +780,8 @@ jobs:
 - macOS CI on the PR is reported as pending or green, never assumed.
 
 ### Critical Files for Implementation
-- /home/user/grove/Package.swift
-- /home/user/grove/Sources/Grove/Workspace.swift (the reference logic to port into Sources/GroveLinux/LinuxWorkspace.swift)
-- /home/user/grove/Sources/Grove/PersistentTerminal.swift
-- /home/user/grove/Sources/Grove/ScriptPreset.swift
-- /home/user/grove/Checks/tmux_check.py (and the new Checks/linux_app_check.py modelled on /home/user/grove/Checks/app_relaunch_check.py)
+- /home/user/stirro/Package.swift
+- /home/user/stirro/Sources/Stirro/Workspace.swift (the reference logic to port into Sources/StirroLinux/LinuxWorkspace.swift)
+- /home/user/stirro/Sources/Stirro/PersistentTerminal.swift
+- /home/user/stirro/Sources/Stirro/ScriptPreset.swift
+- /home/user/stirro/Checks/tmux_check.py (and the new Checks/linux_app_check.py modelled on /home/user/stirro/Checks/app_relaunch_check.py)

@@ -342,7 +342,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "grove-core"
+name = "stirro-core"
 version = "0.5.0"
 dependencies = [
  "libc",
@@ -353,11 +353,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "grove-gtk"
+name = "stirro-gtk"
 version = "0.5.0"
 dependencies = [
  "glib-unix",
- "grove-core",
+ "stirro-core",
  "gtk4",
  "libc",
  "regex",

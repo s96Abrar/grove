@@ -22,14 +22,14 @@ def main():
         raise SystemExit('Build number must be a positive integer')
     sources = [pathlib.Path(p).resolve(strict=True) for p in sys.argv[1:]]
     if not sources:
-        raise SystemExit('Provide at least one compiled Grove executable')
-    destination = ROOT / 'dist' / 'Grove.app'
+        raise SystemExit('Provide at least one compiled Stirro executable')
+    destination = ROOT / 'dist' / 'Stirro.app'
     destination.parent.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.grove-package-', dir=destination.parent) as folder:
+    with tempfile.TemporaryDirectory(prefix='.stirro-package-', dir=destination.parent) as folder:
         staging = pathlib.Path(folder)
-        app = staging / 'Grove.app'
+        app = staging / 'Stirro.app'
         contents = app / 'Contents'
-        executable = contents / 'MacOS' / 'Grove'
+        executable = contents / 'MacOS' / 'Stirro'
         resources = contents / 'Resources'
         executable.parent.mkdir(parents=True)
         resources.mkdir()
@@ -41,17 +41,17 @@ def main():
         shutil.copytree(ROOT / 'Notices', resources / 'Notices')
         shutil.copyfile(ROOT / 'LICENSE', resources / 'LICENSE')
         shutil.copyfile(ROOT / 'Resources' / 'tmux.conf', resources / 'tmux.conf')
-        shutil.copyfile(ROOT / 'scripts' / 'grove', resources / 'grove')
-        (resources / 'grove').chmod(0o755)
+        shutil.copyfile(ROOT / 'scripts' / 'stirro', resources / 'stirro')
+        (resources / 'stirro').chmod(0o755)
         subprocess.run(['bash', str(ROOT / 'scripts' / 'build-icon.sh'), str(staging / 'AppIcon.iconset'), str(resources / 'AppIcon.icns')], check=True)
-        info = dict(CFBundleExecutable='Grove', CFBundleIdentifier=config['bundle_identifier'],
-                    CFBundleName='Grove', CFBundleDisplayName='Grove', CFBundlePackageType='APPL',
+        info = dict(CFBundleExecutable='Stirro', CFBundleIdentifier=config['bundle_identifier'],
+                    CFBundleName='Stirro', CFBundleDisplayName='Stirro', CFBundlePackageType='APPL',
                     CFBundleShortVersionString=config['version'], CFBundleVersion=str(config['build']),
                     CFBundleIconFile='AppIcon', LSMinimumSystemVersion=config['minimum_macos'],
                     LSApplicationCategoryType='public.app-category.developer-tools', NSHighResolutionCapable=True,
-                    UTExportedTypeDeclarations=[dict(UTTypeIdentifier='local.grove.sidebar-row', UTTypeConformsTo=['public.data'])],
-                    CFBundleURLTypes=[dict(CFBundleURLName=config['bundle_identifier'], CFBundleURLSchemes=['grove'])],
-                    NSHumanReadableCopyright='Copyright © 2026 Grove contributors. MIT License.')
+                    UTExportedTypeDeclarations=[dict(UTTypeIdentifier='local.stirro.sidebar-row', UTTypeConformsTo=['public.data'])],
+                    CFBundleURLTypes=[dict(CFBundleURLName=config['bundle_identifier'], CFBundleURLSchemes=['stirro', 'grove'])],
+                    NSHumanReadableCopyright='Copyright © 2026 Stirro contributors. MIT License.')
         (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
         commit = command('git', '-C', str(ROOT), 'rev-parse', 'HEAD')
         dirty = bool(command('git', '-C', str(ROOT), 'status', '--porcelain'))

@@ -6,7 +6,7 @@ Status: findings 1–8 are committed in `fa96dfe`. The open items are tracked in
 
 ## Method
 
-1. Read the main surfaces: `Grove.swift` (sidebar, content header, session tabs, terminal panes, worktree rows, performance pill, banners, remove dialog), `Settings.swift`, `Scripts.swift` (settings tab), `FileBrowser.swift`, `OpenMenu.swift`.
+1. Read the main surfaces: `Stirro.swift` (sidebar, content header, session tabs, terminal panes, worktree rows, performance pill, banners, remove dialog), `Settings.swift`, `Scripts.swift` (settings tab), `FileBrowser.swift`, `OpenMenu.swift`.
 2. Scanned every source file for icon-only controls without an accessibility label.
 3. Queried the skill for guidance:
    - `--stack swiftui`: "form text wrap fixed width overflow" → frame modifiers, use `Form` for settings, Dynamic Type.
@@ -20,11 +20,11 @@ Status: findings 1–8 are committed in `fa96dfe`. The open items are tracked in
 | # | Severity (skill) | Where | Finding | Change |
 |---|---|---|---|---|
 | 1 | High (Settings overflow, reported) | `Settings.swift` General tab | Form nested in `ScrollView` got unbounded height; captions didn't wrap, so content was wider than the 660pt window and clipped on both sides. | Removed outer `ScrollView`; `.fixedSize(horizontal: false, vertical: true)` on the three caption texts. Re-indented the Form body. |
-| 2 | Critical (Accessibility, skill priority 1) | `Grove.swift` toolbar | "Reveal in Finder", "Browse files" icon buttons had only a tooltip; VoiceOver read the SF Symbol name. | Added `.accessibilityLabel`. |
-| 3 | Critical (Accessibility) | `Grove.swift` session tabs | Tab close button had no label or tooltip. | Added label and `Close tab` tooltip. |
-| 4 | High (Touch target) | `Grove.swift` session tabs | Tab close glyph is 8pt with no hit area. | Frame 18×18 with `contentShape` for a usable hit area. |
-| 5 | Critical (Accessibility) | `Grove.swift` session tabs | "New tab" and split-menu icon buttons: tooltip only / no label. | Added `.accessibilityLabel` (and tooltip for split menu). |
-| 6 | High (Forms/feedback) | `Grove.swift` create-worktree sheet, rename-branch sheet, rename-tab sheet | Cancel did not respond to Esc; primary actions had no default-action binding. | `.keyboardShortcut(.cancelAction)` on Cancel; `.keyboardShortcut(.defaultAction)` on Rename/Save. The create sheet's primary button is left unchanged: it already submits via `onSubmit`, and a default binding could double-fire. |
+| 2 | Critical (Accessibility, skill priority 1) | `Stirro.swift` toolbar | "Reveal in Finder", "Browse files" icon buttons had only a tooltip; VoiceOver read the SF Symbol name. | Added `.accessibilityLabel`. |
+| 3 | Critical (Accessibility) | `Stirro.swift` session tabs | Tab close button had no label or tooltip. | Added label and `Close tab` tooltip. |
+| 4 | High (Touch target) | `Stirro.swift` session tabs | Tab close glyph is 8pt with no hit area. | Frame 18×18 with `contentShape` for a usable hit area. |
+| 5 | Critical (Accessibility) | `Stirro.swift` session tabs | "New tab" and split-menu icon buttons: tooltip only / no label. | Added `.accessibilityLabel` (and tooltip for split menu). |
+| 6 | High (Forms/feedback) | `Stirro.swift` create-worktree sheet, rename-branch sheet, rename-tab sheet | Cancel did not respond to Esc; primary actions had no default-action binding. | `.keyboardShortcut(.cancelAction)` on Cancel; `.keyboardShortcut(.defaultAction)` on Rename/Save. The create sheet's primary button is left unchanged: it already submits via `onSubmit`, and a default binding could double-fire. |
 | 7 | Critical (Accessibility) | `FileBrowser.swift` | Parent-folder and reload icon buttons had no label. | Added `.accessibilityLabel`. |
 | 8 | Critical (Accessibility) | `Scripts.swift` script list | Run / move-earlier / remove icon buttons had tooltips only. | Added `.accessibilityLabel`. |
 
@@ -36,11 +36,11 @@ Status: findings 1–8 are committed in `fa96dfe`. The open items are tracked in
 ## Not changed at review time (see status below)
 
 - **Fixed window frame** `TabView { … }.frame(width: 660, height: 640)` in `Settings.swift`. Skill says avoid fixed sizes for responsive content. Kept as a design choice; changing it is a product decision.
-- **Placeholder-only text field** "Find a worktree…" (`Grove.swift`) and "New branch name" / "Script name" fields rely on placeholders. Skill flags placeholder-only inputs. Needs a visible label or `accessibilityLabel` decision.
+- **Placeholder-only text field** "Find a worktree…" (`Stirro.swift`) and "New branch name" / "Script name" fields rely on placeholders. Skill flags placeholder-only inputs. Needs a visible label or `accessibilityLabel` decision.
 - **Icon picker** in Scripts shows raw SF Symbol names (e.g. `terminal`) as labels. Usability issue; needs a naming map.
 - **`DiffView.swift`** only grep-scanned. Full review pending.
 - **Help tab text** lists "Command palette ⌘K or ⇧⌘P"; the menu bar shows ⌘K and ⇧⌘P as separate items. Consistent enough, not changed.
-- **Dynamic Type** (skill priority 1 for iOS): Grove is macOS. Fixed font sizes in the sidebar and header are a deliberate density choice; not changed.
+- **Dynamic Type** (skill priority 1 for iOS): Stirro is macOS. Fixed font sizes in the sidebar and header are a deliberate density choice; not changed.
 
 ## Open item status
 

@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      GROVE_RUN_GUI_CHECKS: '1'
+      STIRRO_RUN_GUI_CHECKS: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +59,7 @@ jobs:
         run: python3 scripts/release.py --mode local
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Grove-local-${{ matrix.os }}
+          name: Stirro-local-${{ matrix.os }}
           path: dist/releases/
           if-no-files-found: error
           retention-days: 14

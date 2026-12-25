@@ -275,7 +275,7 @@
         "schemaVersion": 2
       },
       "expect": "error",
-      "message": "This workspace was saved by a newer Grove version."
+      "message": "This workspace was saved by a newer Stirro version."
     },
     {
       "name": "relative root is rejected",

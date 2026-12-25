@@ -1,5 +1,7 @@
 # Market and requirements report
 
+Grove was renamed to Stirro after this report, which keeps the old name.
+
 2026-12-25, for Grove 0.5.0 plus the unreleased changes on `main` (701d97e). Details: [market analysis](MARKET-ANALYSIS.md) and [requirements](REQUIREMENTS.md).
 
 ## Findings

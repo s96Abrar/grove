@@ -2,7 +2,7 @@
 build:
 	bash scripts/build-app.sh
 check:
-	GROVE_RUN_GUI_CHECKS=1 bash scripts/check.sh
+	STIRRO_RUN_GUI_CHECKS=1 bash scripts/check.sh
 icon:
 	swift scripts/render-icon.swift Resources/AppIcon.png
 package:

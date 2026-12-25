@@ -2,7 +2,7 @@ import Foundation
 
 @main struct StateCheck {
     static func main() throws {
-        let suite = "grove-state-check-" + UUID().uuidString
+        let suite = "stirro-state-check-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         var first = SavedWorkspace()
@@ -52,9 +52,19 @@ import Foundation
         precondition(backup.recoveredBackup)
         precondition(backup.state.tabs["/tmp/project"]![0].panes.count == 1)
         precondition(defaults.data(forKey: WorkspacePersistence.unreadableKey) == broken)
+        // The first launch copies what Grove, the old name, had saved. Later launches and existing data are left alone.
+        let movedSuite = "stirro.state-check.moved." + UUID().uuidString
+        let moved = UserDefaults(suiteName: movedSuite)!
+        defer { moved.removePersistentDomain(forName: movedSuite) }
+        let old: [String: Any] = [WorkspacePersistence.currentKey: try JSONEncoder().encode(first), "fontSize": 17.0]
+        WorkspacePersistence.copyOldPreferences(old, to: moved)
+        let copied = try WorkspacePersistence.load(from: moved)!.state
+        precondition(copied.roots == first.roots && moved.double(forKey: "fontSize") == 17)
+        WorkspacePersistence.copyOldPreferences(["fontSize": 9.0], to: moved)
+        precondition(moved.double(forKey: "fontSize") == 17)
         // A user-chosen reset deletes readable metadata instead of keeping a copy,
         // but leaves the earlier corrupt-data recovery copy unless asked.
-        let resetSuite = "grove.state-check.reset." + UUID().uuidString
+        let resetSuite = "stirro.state-check.reset." + UUID().uuidString
         let resetDefaults = UserDefaults(suiteName: resetSuite)!
         defer { resetDefaults.removePersistentDomain(forName: resetSuite) }
         try WorkspacePersistence.save(first, to: resetDefaults)

@@ -1,4 +1,4 @@
-"""Exercise the same PTY + screen backend Grove uses, confined to a fresh session."""
+"""Exercise the same PTY + screen backend Stirro uses, confined to a fresh session."""
 import errno
 import os
 import pathlib
@@ -10,8 +10,8 @@ import tempfile
 import time
 import uuid
 
-session = 'grove-check-' + str(uuid.uuid4())
-root = pathlib.Path(tempfile.mkdtemp(prefix='grove-screen-check-'))
+session = 'stirro-check-' + str(uuid.uuid4())
+root = pathlib.Path(tempfile.mkdtemp(prefix='stirro-screen-check-'))
 marker = root / 'identity'
 master = slave = process = None
 

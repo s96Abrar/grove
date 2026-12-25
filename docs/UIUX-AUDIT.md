@@ -1,8 +1,8 @@
-# Grove — UI/UX Friction & Ergonomics Audit
+# Stirro — UI/UX Friction & Ergonomics Audit
 
 **Historical snapshot:** this audit describes the source before the branch refactor. Its proposals are not current readiness blockers. The original claim that split focus necessarily follows insertion was unsupported; reading `firstResponder` only identifies the split target. The Open control already existed in the terminal toolbar. `Action.key` originally identified rows; shortcut labels require a separate field. See the [corrective branch review](UIUX-BRANCH-REVIEW.md) for verified findings, fixes and remaining limits.
 
-**Scope:** Full audit of `Sources/Grove/` (12 files, ~1,480 LOC) by four parallel specialists: (1) keyboard/focus, (2) information hierarchy/triage, (3) profile-aware visual design, (4) lifecycle/error recovery. Every claim cites `file:line` in the current tree. Classifications: **ANTI-PATTERN** / **GAP** / **OK**. Ad-hoc signing per `AGENTS.md` is accepted policy and is not reported as a defect.
+**Scope:** Full audit of `Sources/Stirro/` (12 files, ~1,480 LOC) by four parallel specialists: (1) keyboard/focus, (2) information hierarchy/triage, (3) profile-aware visual design, (4) lifecycle/error recovery. Every claim cites `file:line` in the current tree. Classifications: **ANTI-PATTERN** / **GAP** / **OK**. Ad-hoc signing per `AGENTS.md` is accepted policy and is not reported as a defect.
 
 ---
 
@@ -10,10 +10,10 @@
 
 | Spec'd system | Exists? | Evidence |
 |---|---|---|
-| Command Palette | **Partially** | `Settings.swift` implements a palette menu bound to ⇧⌘P (`Grove.swift:16`); no ⌘K |
+| Command Palette | **Partially** | `Settings.swift` implements a palette menu bound to ⇧⌘P (`Stirro.swift:16`); no ⌘K |
 | Agent status system (`awaiting_input`/`running`/`completed`/`failed`/`idle`) | **No** | `Session.state` is a stringly-typed `@Published var` (`Session.swift:10`); docs defer agent presence (`docs/ARCHITECTURE.md:83`, `docs/FEATURE-PARITY.md:23-25`) |
 | `PerformanceProfileManager` (HighPerformance/Efficient) | **No** | `grep -rniE 'PerformanceProfile|profile' Sources/` → zero hits; no profile `@AppStorage` key |
-| Sidebar worktree rows with status/diff/PR metadata | **No** | Rows show only branch icon + name (`Grove.swift:92-101`) |
+| Sidebar worktree rows with status/diff/PR metadata | **No** | Rows show only branch icon + name (`Stirro.swift:92-101`) |
 | Worktree lifecycle with live setup streaming | **Partially** | Creation is non-blocking (`Workspace.swift:175-187`) but tab opens only after git finishes; script tabs stream live (`Session.swift:29-36`); no post-create setup hooks |
 
 The current visual baseline is effectively the "Efficient tier" already — zero materials, zero animations, zero continuous effects (nothing to disable today, but nothing guards against future additions either).
@@ -26,32 +26,32 @@ The current visual baseline is effectively the "Efficient tier" already — zero
 
 | # | Shortcut | Action | Location | Notes |
 |---|----------|--------|----------|-------|
-| 1 | ⇧⌘P | Command Palette | `Grove.swift:16` | Not ⌘K |
-| 2 | ⌘O | Add Repository… | `Grove.swift:17` | Opens `NSOpenPanel` (`Workspace.swift:64-65`) |
-| 3 | ⇧⌘T | New Terminal Tab | `Grove.swift:18` | |
-| 4 | ⌘R | Run Primary Script | `Grove.swift:21-22` | |
-| 5 | ⌘. | Stop Primary Script | `Grove.swift:23-28` | |
-| 6 | ⌘F | Find in Terminal | `Grove.swift:31-34` | **ANTI-PATTERN**: silently no-ops unless terminal already holds focus |
-| 7 | ⌃1…⌃9 | Go to worktree 1–9 | `Grove.swift:35-40` | |
-| 8 | ⌘N | New worktree | `Grove.swift:119` | **ANTI-PATTERN**: hidden binding — not in any menu, undiscoverable |
-| 9 | Return | Create worktree (sheet) | `Grove.swift:180` | |
+| 1 | ⇧⌘P | Command Palette | `Stirro.swift:16` | Not ⌘K |
+| 2 | ⌘O | Add Repository… | `Stirro.swift:17` | Opens `NSOpenPanel` (`Workspace.swift:64-65`) |
+| 3 | ⇧⌘T | New Terminal Tab | `Stirro.swift:18` | |
+| 4 | ⌘R | Run Primary Script | `Stirro.swift:21-22` | |
+| 5 | ⌘. | Stop Primary Script | `Stirro.swift:23-28` | |
+| 6 | ⌘F | Find in Terminal | `Stirro.swift:31-34` | **ANTI-PATTERN**: silently no-ops unless terminal already holds focus |
+| 7 | ⌃1…⌃9 | Go to worktree 1–9 | `Stirro.swift:35-40` | |
+| 8 | ⌘N | New worktree | `Stirro.swift:119` | **ANTI-PATTERN**: hidden binding — not in any menu, undiscoverable |
+| 9 | Return | Create worktree (sheet) | `Stirro.swift:180` | |
 | 10 | Return | Run first palette result | `Settings.swift:72` | No arrow-key navigation |
 | 11 | Esc | Close palette / cancel | `Settings.swift:93`, `Scripts.swift:146` | Ambiguous while query field is first responder |
-| 12 | ⌘, | Settings | `Grove.swift:48` | SwiftUI-native |
+| 12 | ⌘, | Settings | `Stirro.swift:48` | SwiftUI-native |
 
 **Explicitly absent (grep-verified):** ⌘W, ⌘D/⇧⌘D (splits), tab cycling, ⌘⇧A/⌘U (jump to attention), ⌘K, copy-path/branch bindings, menu key-equivalents for worktree actions.
 
 ### (b) Focus-management findings
 
-No `makeFirstResponder`, `makeKeyAndOrderFront`, `@FocusState`, `.focusable`, or event monitors exist in Grove's own sources — so the classic focus-steal anti-patterns are absent (the only `firstResponder` read is `Workspace.swift:98`; terminal focus plumbing lives inside SwiftTerm, `MacTerminalView.swift:1054`).
+No `makeFirstResponder`, `makeKeyAndOrderFront`, `@FocusState`, `.focusable`, or event monitors exist in Stirro's own sources — so the classic focus-steal anti-patterns are absent (the only `firstResponder` read is `Workspace.swift:98`; terminal focus plumbing lives inside SwiftTerm, `MacTerminalView.swift:1054`).
 
 | ID | Class | Finding |
 |---|---|---|
 | F1 | OK | Split insertion reads real first-responder state (`Workspace.swift:98`) — this identifies the insertion target; focus transfer requires separate verification |
-| F3 | **ANTI-PATTERN** | Background 5 s git poll failures route to `model.error` → modal `.alert` (`Grove.swift:184`, `Workspace.swift:146`) — a transient poll failure can capture keystrokes while the user types in a terminal |
+| F3 | **ANTI-PATTERN** | Background 5 s git poll failures route to `model.error` → modal `.alert` (`Stirro.swift:184`, `Workspace.swift:146`) — a transient poll failure can capture keystrokes while the user types in a terminal |
 | F4 | **ANTI-PATTERN** | Closing the create-worktree sheet / error alerts hands focus back to the window generically — no mechanism restores it to the previously active terminal pane |
 | F5 | **GAP** | Palette (`Settings.swift`) does not explicitly focus its query field on presentation; first keystroke can be lost |
-| F6 | **ANTI-PATTERN** | ⌘F find sends `performFindPanelAction` unconditionally (`Grove.swift:31-34`); with no terminal first responder it silently no-ops with no feedback |
+| F6 | **ANTI-PATTERN** | ⌘F find sends `performFindPanelAction` unconditionally (`Stirro.swift:31-34`); with no terminal first responder it silently no-ops with no feedback |
 | F7 | **GAP** | No visual active-pane indicator in split layouts — the focused pane is indistinguishable |
 
 ### (c) Command Palette status
@@ -70,7 +70,7 @@ Exists (`Settings.swift`) but: no ⌘K alias, no arrow-key navigation, only "Run
 
 ## 2. Part 2 — Multi-Agent Information Hierarchy & At-a-Glance Triage
 
-**Headline:** No worktree-level status system exists. The only signal is a stringly-typed `Session.state` (`Session.swift:10`) rendered as a 5×5 pt dot inside the terminal pane header (`Grove.swift:278-287`) — invisible until you open the worktree. Sidebar rows show exactly two things: branch icon + name.
+**Headline:** No worktree-level status system exists. The only signal is a stringly-typed `Session.state` (`Session.swift:10`) rendered as a 5×5 pt dot inside the terminal pane header (`Stirro.swift:278-287`) — invisible until you open the worktree. Sidebar rows show exactly two things: branch icon + name.
 
 ### (a) Status-state mapping (existing → proposed)
 
@@ -89,20 +89,20 @@ Additional GAPs: `Session.muted` (`Session.swift:11`) is never read by any view;
 
 ### (b) Sidebar row anatomy — what exists vs missing
 
-- Exists and worth keeping: persisted pins/archives with pinned-first sort (`Workspace.swift:132-139`), group expansion with search-aware expand (`Grove.swift:80-91`), context menus (`Grove.swift:102-108`), zero animations.
-- Missing: status icon per row, uncommitted diff summary (`+42 −12`), CI/PR badge, monospace branch badge, compact/high-density mode (rows are ~2-line-height with 10 pt padding, `Grove.swift:99`), status-first triage ordering.
+- Exists and worth keeping: persisted pins/archives with pinned-first sort (`Workspace.swift:132-139`), group expansion with search-aware expand (`Stirro.swift:80-91`), context menus (`Stirro.swift:102-108`), zero animations.
+- Missing: status icon per row, uncommitted diff summary (`+42 −12`), CI/PR badge, monospace branch badge, compact/high-density mode (rows are ~2-line-height with 10 pt padding, `Stirro.swift:99`), status-first triage ordering.
 
 ### (c) Anti-patterns
 
 1. Green dot for launch failures (above).
-2. **ANTI-PATTERN** — background poll failures become modal alerts (`Workspace.swift:146,166` → `Grove.swift:184`), hijacking triage flow.
+2. **ANTI-PATTERN** — background poll failures become modal alerts (`Workspace.swift:146,166` → `Stirro.swift:184`), hijacking triage flow.
 3. **ANTI-PATTERN** — PR metadata dead-ended in raw JSON text.
 4. No sorting by attention; alphabetical only within pinned/archived groups.
 
 ### (d) Prioritized redesign
 
 - **P1:** Introduce `enum WorktreeStatus { awaitingInput, failed, running, completed, idle }`; parse exit codes out of `Session.state`; compute per-worktree rollup in `Workspace` over `sessions` with precedence `awaiting_input > failed > running > completed > idle`.
-- **P1:** Two-line sidebar row: status dot (state-bearing SF Symbol, never color alone) + monospace branch + `+adds −dels` monospaced digit badge; extend the 5 s poll (`Grove.swift:168`) to batch `git status --porcelain` + `git diff --numstat` per visible worktree; keep `pin.fill`.
+- **P1:** Two-line sidebar row: status dot (state-bearing SF Symbol, never color alone) + monospace branch + `+adds −dels` monospaced digit badge; extend the 5 s poll (`Stirro.swift:168`) to batch `git status --porcelain` + `git diff --numstat` per visible worktree; keep `pin.fill`.
 - **P2:** Status-first sort with pinned override, behind `@AppStorage("triageSort")` default-on (closes `docs/FEATURE-PARITY.md:25`).
 - **P2:** Compact density toggle (`@AppStorage("compactSidebar")`): 11 pt font, 4 pt padding, single-line rows → 30 worktrees in one viewport on a 13"/14" display.
 - **P2:** `PRBadge` parsed from `state, mergeable, statusCheckRollup` (`Workspace.swift:171`) with distinct symbols per state.
@@ -121,10 +121,10 @@ Additional GAPs: `Session.muted` (`Session.swift:11`) is never read by any view;
 
 | Item | Location | Cost / Class |
 |---|---|---|
-| Flat accent color | `Grove.swift:64` | Cheap, OK |
-| Sidebar/panel backgrounds via `colorScheme` branching with **hardcoded** RGB values | `Grove.swift:54,122,157` | Cheap, but **ANTI-PATTERN** for a token layer |
-| Active-tab pill `Color.white.opacity(0.08)` | `Grove.swift:~213` | **ANTI-PATTERN** — invisible/wrong in light mode |
-| Terminal background hardcoded dark NSColor | `Session.swift:20` | **ANTI-PATTERN** — ignores the `appearance` setting; "light" theme still renders a dark terminal surface, contradicting `preferredColorScheme` (`Grove.swift:10`) |
+| Flat accent color | `Stirro.swift:64` | Cheap, OK |
+| Sidebar/panel backgrounds via `colorScheme` branching with **hardcoded** RGB values | `Stirro.swift:54,122,157` | Cheap, but **ANTI-PATTERN** for a token layer |
+| Active-tab pill `Color.white.opacity(0.08)` | `Stirro.swift:~213` | **ANTI-PATTERN** — invisible/wrong in light mode |
+| Terminal background hardcoded dark NSColor | `Session.swift:20` | **ANTI-PATTERN** — ignores the `appearance` setting; "light" theme still renders a dark terminal surface, contradicting `preferredColorScheme` (`Stirro.swift:10`) |
 | Animations / materials / spinners | none | Nothing expensive to disable today; nothing gates future additions |
 
 ### (c) Settings & status-pill findings
@@ -173,7 +173,7 @@ struct ProfiledAnimation: ViewModifier { /* transaction { $0.animation = nil } i
 struct ProfiledSpinner: View { /* static SF Symbol in Efficient/reduceMotion */ }
 ```
 
-**P1:** Settings picker "Visual profile: Auto (System-Aware) | High Performance | Efficient"; in-window status pill in the sidebar header (`Grove.swift:~72`) opening a `.popover` with mode selector, active triggers ("Switched to Efficient because MacBook is on Battery Power"), and lightweight metrics.
+**P1:** Settings picker "Visual profile: Auto (System-Aware) | High Performance | Efficient"; in-window status pill in the sidebar header (`Stirro.swift:~72`) opening a `.popover` with mode selector, active triggers ("Switched to Efficient because MacBook is on Battery Power"), and lightweight metrics.
 
 **P2:** Terminal polish — pass `theme.terminalBackground` into `Session.terminal(...)` (`Session.swift:14-20`); expose cursor style/blink + ligature pass-through to SwiftTerm; Efficient tier forces static cursor; debounce rapid `state` re-publishes (`Session.swift:62`).
 
@@ -181,21 +181,21 @@ struct ProfiledSpinner: View { /* static SF Symbol in Efficient/reduceMotion */ 
 
 ### (a) Lifecycle walkthrough (create → setup → run → archive/delete)
 
-- **OK — creation never blocks the main thread:** `Workspace.create` runs `Git.create` in `Task.detached` (`Workspace.swift:175-187`); `Git.swift:55-70` validates-first (branch regex, `check-ref-format`, base-ref `rev-parse`, sibling `.grove-worktrees/<repo>` dir).
+- **OK — creation never blocks the main thread:** `Workspace.create` runs `Git.create` in `Task.detached` (`Workspace.swift:175-187`); `Git.swift:55-70` validates-first (branch regex, `check-ref-format`, base-ref `rev-parse`, sibling `.stirro-worktrees/<repo>` dir).
 - **GAP — no immediate tab / no progress:** tab opens only after create completes (`Workspace.swift:184-185`); with `fetchBeforeCreate` on a slow remote the user stares at a disabled button with no spinner or cancel. No `ProgressView` exists in the codebase.
 - **GAP — no post-create setup hooks:** no `npm install`/`.env`/`direnv` chaining. Script tabs *do* open immediately and stream live (`Session.swift:29-36`, `Scripts.swift:24-35`), but nothing chains a script to worktree creation.
-- **GAP — palette bypasses busy-gating:** palette "Create worktree" not disabled on `model.busy` (`Settings.swift:83`) vs sheet (`Grove.swift:181`) — double-tap can enqueue two concurrent `git worktree add` calls.
-- **ANTI-PATTERN (minor)** — all lifecycle failures funnel to modal `.alert` (`Grove.swift:184`); not inspectable in context.
+- **GAP — palette bypasses busy-gating:** palette "Create worktree" not disabled on `model.busy` (`Settings.swift:83`) vs sheet (`Stirro.swift:181`) — double-tap can enqueue two concurrent `git worktree add` calls.
+- **ANTI-PATTERN (minor)** — all lifecycle failures funnel to modal `.alert` (`Stirro.swift:184`); not inspectable in context.
 
 ### (b) Destructive-action safeguards
 
-- **OK — confirmations exist everywhere:** remove worktree `confirmationDialog` noting uncommitted files block removal and branch is kept (`Grove.swift:172-174`); close-tab alert with honest message (`Grove.swift:244-253`); script removal dialog; `role: .destructive`/`.cancel` buttons; hard dirty-block in `Git.swift:48`.
+- **OK — confirmations exist everywhere:** remove worktree `confirmationDialog` noting uncommitted files block removal and branch is kept (`Stirro.swift:172-174`); close-tab alert with honest message (`Stirro.swift:244-253`); script removal dialog; `role: .destructive`/`.cancel` buttons; hard dirty-block in `Git.swift:48`.
 - **GAP — no risk pre-check display:** dialog doesn't show uncommitted counts, unpushed commits (`git log @{u}..`), or active processes before confirm.
 - **GAP — no ⌘Return confirm** on destructive dialogs.
 
 ### (c) Crash / sleep / daemon recovery
 
-- **OK — strong persistence:** `WorkspaceState` restores layout with broken-bytes preservation (`StateCheck.swift:49-55`); persistent terminals on private `tmux -L grove` server (`Resources/tmux.conf`); relaunch keeps same shell PID, no command rerun, exactly one tmux session (`Checks/app_relaunch_check.py:29-61`, `Checks/tmux_check.py:71-122`, evidence in `docs/evidence/grove-app-relaunch.json`).
+- **OK — strong persistence:** `WorkspaceState` restores layout with broken-bytes preservation (`StateCheck.swift:49-55`); persistent terminals on private `tmux -L stirro` server (`Resources/tmux.conf`); relaunch keeps same shell PID, no command rerun, exactly one tmux session (`Checks/app_relaunch_check.py:29-61`, `Checks/tmux_check.py:71-122`, evidence in `docs/evidence/stirro-app-relaunch.json`).
 - **GAP — no reattach toast:** reattach is silent; no "Reattached to N active agent sessions" affordance.
 - **GAP — no wake refresh:** no `NSWorkspace.didWakeNotification` observation; state can be stale up to 5 s after sleep.
 - **P0 BUG — orphaned tmux sessions:** `Workspace.remove` calls `sessions[pane.id]?.detach()` (`Workspace.swift:192`) instead of `endSession` (`Workspace.swift:240-247`, which does `kill-session`) — removing a worktree leaves live tmux sessions pointing at deleted directories. `closeTab` does it correctly.
@@ -203,7 +203,7 @@ struct ProfiledSpinner: View { /* static SF Symbol in Efficient/reduceMotion */ 
 ### (d) Theme harmony
 
 - **P0 — terminal background ignores appearance** (`Session.swift:20`, detailed in Part 3b).
-- **P0 — light-mode seams:** hardcoded `Color.white.opacity(0.08)` tab pill (`Grove.swift:~213`); hardcoded sidebar RGB values (`Grove.swift:54,122,157`) vs `windowBackgroundColor` divergence.
+- **P0 — light-mode seams:** hardcoded `Color.white.opacity(0.08)` tab pill (`Stirro.swift:~213`); hardcoded sidebar RGB values (`Stirro.swift:54,122,157`) vs `windowBackgroundColor` divergence.
 
 ### (e) Existing test guarantees (Checks/)
 
@@ -212,7 +212,7 @@ struct ProfiledSpinner: View { /* static SF Symbol in Efficient/reduceMotion */ 
 ### (f) Prioritized fixes
 
 1. **P0** — Kill tmux sessions on worktree removal: replace `detach()` with `try await endSession(pane.id)` (`Workspace.swift:192`).
-2. **P0** — Theme-aware terminal background (`Session.swift:20`) + fix light-mode pill/seams (`Grove.swift:213,54,122,157`).
+2. **P0** — Theme-aware terminal background (`Session.swift:20`) + fix light-mode pill/seams (`Stirro.swift:213,54,122,157`).
 3. **P1** — Show risk inside remove dialog: uncommitted counts (helper exists, `Workspace.swift:157-166`), unpushed commits, active processes; add ⌘Return confirm.
 4. **P1** — Create ergonomics: open tab immediately, stream git output into it (reuse script-tab PTY), `ProgressView` + cancel in sheet, busy-gate palette create (`Settings.swift:83`).
 5. **P2** — Reattach toast on restored panes; observe wake notification → `model.reload()`.

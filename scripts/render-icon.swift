@@ -1,6 +1,6 @@
 import AppKit
 
-// Grove's original vector artwork. Render locally; no external image service or fonts.
+// Stirro's original vector artwork. Render locally; no external image service or fonts.
 let output = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "Resources/AppIcon.png"
 let size = 1024
 let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,

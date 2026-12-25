@@ -1,5 +1,5 @@
 {
-  "_comment": "File browser status markers (GitStatus.parse/marker in Sources/Grove/GitStatus.swift; linux/crates/grove-core/src/files.rs). Input is `git status --porcelain=v1 -z` output.",
+  "_comment": "File browser status markers (GitStatus.parse/marker in Sources/Stirro/GitStatus.swift; linux/crates/stirro-core/src/files.rs). Input is `git status --porcelain=v1 -z` output.",
   "parse": [
     {
       "name": "modified, untracked, renamed, conflict and added",
