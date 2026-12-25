@@ -5,6 +5,7 @@ Grove is a native macOS coding workspace, with a GTK 4 Linux app, being expanded
 | Document | Purpose |
 |---|---|
 | [Release policy](RELEASING.md) | Local builds, tag-only CI/CD, accepted ad-hoc policy and current validation boundaries. |
+| [Market and requirements report](market/README.md) | Market analysis, flaws, improvements, feature ideas and the ordered action items (2026-12-25). |
 | [Release plan](RELEASE-PLAN.md) | What ships next, release criteria, step-by-step tagging and the candidates after it. |
 | [User guide](USER-GUIDE.md) | Use the current independent app and understand its limits. |
 | [Feature coverage](FEATURE-PARITY.md) | Upstream behavior inventory, current Grove implementation and acceptance targets. |
