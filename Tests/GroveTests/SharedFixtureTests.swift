@@ -20,7 +20,7 @@ final class SharedFixtureTests: XCTestCase {
     private static func status(named name: String) -> WorktreeStatus? {
         let table: [String: WorktreeStatus] = [
             "starting": .starting, "idle": .idle, "ended": .ended, "running": .running,
-            "awaitingInput": .awaitingInput, "failed": .failed, "completed": .completed,
+            "awaitingInput": .awaitingInput, "failed": .failed, "completed": .completed, "finished": .finished,
         ]
         return table[name]
     }
@@ -46,6 +46,16 @@ final class SharedFixtureTests: XCTestCase {
             XCTAssertEqual(WorktreeStatus.parse(state).sortRank, item["rank"] as? Int, "rank \(state)")
             XCTAssertEqual(WorktreeStatus.failureTitle(state), item["failureTitle"] as? String, "failure title \(state)")
         }
+    }
+
+    func testSampleStatus() throws {
+        for item in Self.cases(try Self.fixture("status")["samples"]) {
+            func flag(_ key: String) -> Bool { item[key] as? Bool ?? false }
+            let status = WorktreeStatus.of(state: item["state"] as? String ?? "", prompt: flag("prompt"), working: flag("working"), finished: flag("finished"))
+            XCTAssertEqual(status, Self.status(named: item["expect"] as? String ?? ""), item["name"] as? String ?? "?")
+        }
+        XCTAssertEqual(WorktreeStatus.finished.sortRank, WorktreeStatus.completed.sortRank)
+        XCTAssertEqual([WorktreeStatus.awaitingInput, .finished, .failed, .completed, .running].map(\.attention), [.answer, .finished, .failed, nil, nil])
     }
 
     @MainActor func testRollup() throws {

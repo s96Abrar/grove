@@ -92,6 +92,25 @@ try:
     send("printf '%s' $$ > reattached")
     assert int(wait_file('reattached').read_text()) == pid, 'Reattach created another shell'
     assert tmux_run('list-sessions', '-F', '#{session_name}').stdout.splitlines().count(session) == 1
+    # The wheel scrolls tmux's history; typing or a paste returns to the prompt.
+    def pane(variable):
+        return tmux_run('display-message', '-p', '-t', '=' + session + ':', '#{' + variable + '}').stdout.strip()
+    def probe_run(*args):
+        subprocess.run([str(probe), *args], check=True, env=env); pump(.3)
+    # A server from an older Grove has none of these keys; attaching reads the configuration again.
+    tmux_run('unbind-key', '-a', '-T', 'copy-mode'); tmux_run('unbind-key', '-n', 'S-PPage')
+    assert tmux_run('detach-client', '-s', '=' + session).returncode == 0
+    disconnect(); attach(session); pump(1)
+    send('clear; seq 1 300')
+    probe_run('scroll', session, '3'); probe_run('scroll', session, '3'); probe_run('scroll', session, '-2')
+    assert pane('scroll_position') == '4', 'The wheel does not scroll the history'
+    send("touch typed-while-back")
+    wait_file('typed-while-back')
+    assert pane('pane_in_mode') == '0', 'Typing does not return to the prompt'
+    os.write(master, b'\x1b[5;2~'); pump(.5)
+    assert int(pane('scroll_position') or 0) > 5, 'Shift+Page Up does not scroll'
+    probe_run('unscroll', session)
+    assert pane('pane_in_mode') == '0', 'A paste would be lost while scrolled back'
     # A second pane must not reuse the first pane's context from the shared server.
     assert tmux_run('detach-client', '-s', '=' + session).returncode == 0
     disconnect()

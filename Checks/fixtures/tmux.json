@@ -37,6 +37,53 @@
     ],
     "tmux": "/usr/bin/tmux",
     "config": "/opt/grove/tmux.conf",
-    "expect": "if ! '{TMUX}' -u -L 'grove' -f '{CONFIG}' has-session -t '=grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10' 2>/dev/null; then '{TMUX}' -u -L 'grove' -f '{CONFIG}' new-session -d -s 'grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10' -c '/work/tree' -e 'GROVE_PANE_ID'=\"${GROVE_PANE_ID-}\" -e 'GROVE_WORKTREE_PATH'=\"${GROVE_WORKTREE_PATH-}\" -e 'GROVE_ROOT_PATH'=\"${GROVE_ROOT_PATH-}\" -e 'GROVE_BRANCH'=\"${GROVE_BRANCH-}\" -e 'GROVE_TAB_ID'=\"${GROVE_TAB_ID-}\" -e 'GROVE_SCRIPT_ID'=\"${GROVE_SCRIPT_ID-}\" -e COLORTERM=truecolor ''\\''/bin/zsh'\\'' '\\''-l'\\''' || exit $?; fi; exec '{TMUX}' -u -L 'grove' -f '{CONFIG}' attach-session -d -t '=grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10'"
+    "expect": "if ! '{TMUX}' -u -L 'grove' -f '{CONFIG}' has-session -t '=grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10' 2>/dev/null; then '{TMUX}' -u -L 'grove' -f '{CONFIG}' new-session -d -s 'grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10' -c '/work/tree' -e 'GROVE_PANE_ID'=\"${GROVE_PANE_ID-}\" -e 'GROVE_WORKTREE_PATH'=\"${GROVE_WORKTREE_PATH-}\" -e 'GROVE_ROOT_PATH'=\"${GROVE_ROOT_PATH-}\" -e 'GROVE_BRANCH'=\"${GROVE_BRANCH-}\" -e 'GROVE_TAB_ID'=\"${GROVE_TAB_ID-}\" -e 'GROVE_SCRIPT_ID'=\"${GROVE_SCRIPT_ID-}\" -e COLORTERM=truecolor ''\\''/bin/zsh'\\'' '\\''-l'\\''' || exit $?; fi; '{TMUX}' -u -L 'grove' -f '{CONFIG}' source-file '{CONFIG}' 2>/dev/null; exec '{TMUX}' -u -L 'grove' -f '{CONFIG}' attach-session -d -t '=grove-7B3E0C2A-5F1D-4C8E-9A11-2D6F0B9E4A10'"
+  },
+  "scroll": [
+    {
+      "name": "up scrolls the history, or sends arrows to a full-screen program",
+      "session": "grove-7B3E0C2A",
+      "lines": 3,
+      "expect": [
+        "-L",
+        "grove",
+        "if-shell",
+        "-F",
+        "-t",
+        "=grove-7B3E0C2A:",
+        "#{&&:#{alternate_on},#{==:#{pane_in_mode},0}}",
+        "send-keys -t =grove-7B3E0C2A: -N 3 Up",
+        "copy-mode -e -t =grove-7B3E0C2A: ; send-keys -t =grove-7B3E0C2A: -X -N 3 scroll-up"
+      ]
+    },
+    {
+      "name": "down scrolls back to the prompt",
+      "session": "grove-7B3E0C2A",
+      "lines": -5,
+      "expect": [
+        "-L",
+        "grove",
+        "if-shell",
+        "-F",
+        "-t",
+        "=grove-7B3E0C2A:",
+        "#{pane_in_mode}",
+        "send-keys -t =grove-7B3E0C2A: -X -N 5 scroll-down",
+        "if-shell -F -t =grove-7B3E0C2A: '#{alternate_on}' 'send-keys -t =grove-7B3E0C2A: -N 5 Down'"
+      ]
+    }
+  ],
+  "unscroll": {
+    "session": "grove-7B3E0C2A",
+    "expect": [
+      "-L",
+      "grove",
+      "if-shell",
+      "-F",
+      "-t",
+      "=grove-7B3E0C2A:",
+      "#{pane_in_mode}",
+      "send-keys -t =grove-7B3E0C2A: -X cancel"
+    ]
   }
 }

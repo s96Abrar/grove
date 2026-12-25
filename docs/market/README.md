@@ -19,6 +19,8 @@ Compete on attention and review, the two things people run short of when several
 
 ## Action items
 
+**Update:** items 3 to 9 are done and unreleased, except opening a pull request by its number and optional agent hooks. Findings 3 and 4 describe Grove before that work. See the [requirements](REQUIREMENTS.md) for the state of each one.
+
 Size: S is a contained change, M touches several parts on both platforms, L is a new subsystem.
 
 ### Now: before any promotion

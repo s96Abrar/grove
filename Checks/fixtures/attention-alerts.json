@@ -147,5 +147,28 @@
       "muted": [],
       "expect": "3"
     }
+  ],
+  "messages": [
+    {
+      "kind": "answer",
+      "branch": "fix/login",
+      "repository": "shop",
+      "title": "fix/login needs an answer",
+      "body": "A terminal in shop is waiting for your input."
+    },
+    {
+      "kind": "finished",
+      "branch": "fix/login",
+      "repository": "shop",
+      "title": "fix/login is finished",
+      "body": "An agent in shop stopped working and is ready for you."
+    },
+    {
+      "kind": "failed",
+      "branch": "fix/login",
+      "repository": "shop",
+      "title": "fix/login failed",
+      "body": "A terminal in shop stopped with an error."
+    }
   ]
 }

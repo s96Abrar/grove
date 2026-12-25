@@ -86,10 +86,11 @@ impl SidebarRow {
         }
     }
 
-    /// The chip after a branch: "?" while waiting for input, "err" after a failure (the Mac's sidebar chips).
+    /// The chip after a branch: "?" while waiting for input, "done" when an agent finished, "err" after a failure (the Mac's sidebar chips).
     pub fn chip(&self) -> Option<(&'static str, &'static str)> {
         match self {
             SidebarRow::Worktree { status: WorktreeStatus::AwaitingInput, .. } => Some(("?", "attention")),
+            SidebarRow::Worktree { status: WorktreeStatus::Finished, .. } => Some(("done", "success")),
             SidebarRow::Worktree { status: WorktreeStatus::Failed, .. } => Some(("err", "error")),
             _ => None,
         }
@@ -108,15 +109,18 @@ impl SidebarRow {
         }
     }
 
-    /// The dim text after the branch: "+3 −1" (or "•" when compact or without line counts).
+    /// The dim text after the branch: "+3 −1" (or "•" when compact or without line counts), then
+    /// "↑2" for commits since the base.
     pub fn detail(&self) -> String {
         match self {
-            SidebarRow::Worktree { changes: Some(summary), compact, .. } if summary.dirty => {
-                if *compact || !summary.has_line_counts {
-                    "•".into()
-                } else {
-                    format!("+{} −{}", summary.additions, summary.deletions)
-                }
+            SidebarRow::Worktree { changes: Some(summary), compact, .. } => {
+                let changed = match summary {
+                    DiffSummary { dirty: false, .. } => String::new(),
+                    DiffSummary { has_line_counts: true, .. } if !compact => format!("+{} −{}", summary.additions, summary.deletions),
+                    _ => "•".into(),
+                };
+                let ahead = if summary.ahead > 0 { format!("↑{}", summary.ahead) } else { String::new() };
+                [changed, ahead].iter().filter(|part| !part.is_empty()).cloned().collect::<Vec<_>>().join(" ")
             }
             _ => String::new(),
         }
@@ -158,6 +162,9 @@ impl SidebarRow {
                 let mut label = format!("{branch}, {}", status.label());
                 if changes.is_some_and(|summary| summary.dirty) {
                     label.push_str(", uncommitted changes");
+                }
+                if let Some(ahead) = changes.map(|summary| summary.ahead).filter(|ahead| *ahead > 0) {
+                    label.push_str(&format!(", {ahead} commit{} ahead of its base", if ahead == 1 { "" } else { "s" }));
                 }
                 if let Some(badge) = badge {
                     label.push_str(", ");
@@ -421,7 +428,7 @@ impl WindowState {
                 .roots()
                 .iter()
                 .flat_map(|root| workspace.visible_trees(root))
-                .filter(|tree| matches!(workspace.stable_status(&tree.path), WorktreeStatus::Failed | WorktreeStatus::AwaitingInput))
+                .filter(|tree| workspace.stable_status(&tree.path).needs_attention())
                 .count(),
             toolbar,
             searching: !search.is_empty(),
@@ -556,7 +563,7 @@ mod tests {
 
     #[test]
     fn details_and_badges_describe_the_worktree() {
-        let summary = DiffSummary { dirty: true, additions: 3, deletions: 1, has_line_counts: true };
+        let summary = DiffSummary { dirty: true, additions: 3, deletions: 1, has_line_counts: true, ahead: 2 };
         let badge = Badge { symbol: "✓", tone: "tone-success", number: 7, summary: "Pull request #7, checks passing.".into() };
         let row = SidebarRow::Worktree {
             path: "/r/a".into(),
@@ -572,10 +579,10 @@ mod tests {
             moves: Moves::default(),
             manual: false,
         };
-        assert_eq!(row.detail(), "+3 −1");
+        assert_eq!(row.detail(), "+3 −1 ↑2");
         assert_eq!(row.badge(), Some(("✓ #7".to_string(), "tone-success")));
         assert_eq!(row.mark(), Some(("•", "status-idle")));
         assert!(row.chip().is_none());
-        assert_eq!(row.accessible_label(), "a, Idle, uncommitted changes, Pull request #7, checks passing., pinned");
+        assert_eq!(row.accessible_label(), "a, Idle, uncommitted changes, 2 commits ahead of its base, Pull request #7, checks passing., pinned");
     }
 }

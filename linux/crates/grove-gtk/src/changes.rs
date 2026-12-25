@@ -113,12 +113,28 @@ impl ChangesView {
         layout.append(&unified);
         layout.append(&split);
         layout.update_property(&[gtk::accessible::Property::Label("Diff layout")]);
+        // The scope: work since the last commit, or everything since the branch left its base.
+        let scope = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        scope.add_css_class("grove-switcher");
+        scope.set_valign(gtk::Align::Center);
+        scope.update_property(&[gtk::accessible::Property::Label("Changes to show")]);
+        for (label, id, tip) in [
+            ("Uncommitted", "uncommitted", "Changes since the last commit, new files included"),
+            ("Since base", "base", "Everything on this branch since it left its base: committed, uncommitted and new files"),
+        ] {
+            let button = gtk::ToggleButton::with_label(label);
+            button.set_action_name(Some("win.changes-scope"));
+            button.set_action_target_value(Some(&id.to_variant()));
+            button.set_tooltip_text(Some(tip));
+            scope.append(&button);
+        }
         let refresh = gtk::Button::with_label("Refresh");
         refresh.set_action_name(Some("win.refresh"));
         refresh.set_valign(gtk::Align::Center);
         let header = gtk::Box::builder().spacing(8).build();
         header.add_css_class("grove-changes-header");
         header.append(&summary);
+        header.append(&scope);
         header.append(&layout);
         header.append(&refresh);
 
@@ -234,12 +250,16 @@ impl ChangesView {
         }
         *self.shown.borrow_mut() = Some(key);
         let files = diff::parse(diff);
-        let untracked = changes::untracked(status);
+        let untracked = changes::untracked(status, &files);
         self.summary.set_label(&changes::summary(status));
         self.fill_side(&files, &untracked);
         if files.is_empty() {
             self.empty.set_label(if diff.trim().is_empty() {
-                "No tracked changes. Untracked files are listed on the left; add them with Git to include them in the diff."
+                if untracked.is_empty() {
+                    "No changes."
+                } else {
+                    "The new files on the left are too large to show here. Open them in an editor instead."
+                }
             } else {
                 diff
             });

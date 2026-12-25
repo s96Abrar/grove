@@ -53,12 +53,12 @@
     {
       "name": "leading underscore",
       "branch": "_under",
-      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+      "problem": null
     },
     {
       "name": "leading slash",
       "branch": "/leading",
-      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+      "problem": "Slashes must separate non-empty parts."
     },
     {
       "name": "double slash",
@@ -73,17 +73,97 @@
     {
       "name": "space",
       "branch": "a b",
-      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+      "problem": "A branch name cannot contain spaces or any of ~ ^ : ? * [ \\."
     },
     {
       "name": "dot",
       "branch": "a.b",
-      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+      "problem": null
     },
     {
       "name": "non-ascii letter",
       "branch": "é",
-      "problem": "Use letters, numbers, slashes, underscores or hyphens, starting with a letter or number."
+      "problem": null
+    },
+    {
+      "name": "release number",
+      "branch": "release/1.2",
+      "problem": null
+    },
+    {
+      "name": "issue number",
+      "branch": "fix#42",
+      "problem": null
+    },
+    {
+      "name": "non-ASCII letters",
+      "branch": "feat/ünï",
+      "problem": null
+    },
+    {
+      "name": "plus and at",
+      "branch": "a+b@c",
+      "problem": null
+    },
+    {
+      "name": "quotes and dollar are Git's business",
+      "branch": "it's-$5",
+      "problem": null
+    },
+    {
+      "name": "two dots",
+      "branch": "a..b",
+      "problem": "A branch name cannot contain “..” or “@{”, or end with a dot."
+    },
+    {
+      "name": "ends with a dot",
+      "branch": "a.",
+      "problem": "A branch name cannot contain “..” or “@{”, or end with a dot."
+    },
+    {
+      "name": "reflog syntax",
+      "branch": "a@{1",
+      "problem": "A branch name cannot contain “..” or “@{”, or end with a dot."
+    },
+    {
+      "name": "hidden part",
+      "branch": "a/.b",
+      "problem": "No part of a branch name can start with a dot or end with “.lock”."
+    },
+    {
+      "name": "lock file",
+      "branch": "a/b.lock",
+      "problem": "No part of a branch name can start with a dot or end with “.lock”."
+    },
+    {
+      "name": "colon",
+      "branch": "a:b",
+      "problem": "A branch name cannot contain spaces or any of ~ ^ : ? * [ \\."
+    },
+    {
+      "name": "wildcard",
+      "branch": "a*",
+      "problem": "A branch name cannot contain spaces or any of ~ ^ : ? * [ \\."
+    },
+    {
+      "name": "backslash",
+      "branch": "a\\b",
+      "problem": "A branch name cannot contain spaces or any of ~ ^ : ? * [ \\."
+    },
+    {
+      "name": "tab",
+      "branch": "a\tb",
+      "problem": "A branch name cannot contain spaces or any of ~ ^ : ? * [ \\."
+    },
+    {
+      "name": "at sign alone",
+      "branch": "@",
+      "problem": "Git reserves this name."
+    },
+    {
+      "name": "HEAD",
+      "branch": "HEAD",
+      "problem": "Git reserves this name."
     }
   ]
 }

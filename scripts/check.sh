@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/checks
-swiftc Sources/Grove/Git.swift Checks/GitCheck.swift -o build/checks/git-check
+swiftc Sources/Grove/Git.swift Sources/Grove/GitDiffParser.swift Checks/GitCheck.swift -o build/checks/git-check
 build/checks/git-check
 swiftc Sources/Grove/WorkspaceState.swift Checks/StateCheck.swift -o build/checks/state-check
 build/checks/state-check
@@ -14,7 +14,7 @@ swiftc Sources/Grove/PullRequestSummary.swift Checks/PullRequestSummaryCheck.swi
 build/checks/pr-summary-check
 build/checks/attention-alerts-check
 build/checks/agent-prompt-check
-swiftc Sources/Grove/AgentPrompt.swift Sources/Grove/AttentionAlerts.swift Sources/Grove/Git.swift Sources/Grove/WorkspaceState.swift Sources/Grove/ScriptPreset.swift Sources/Grove/GitDiffParser.swift Sources/Grove/GitStatus.swift Sources/Grove/PullRequestSummary.swift Sources/Grove/PaletteSearch.swift Sources/Grove/PersistentTerminal.swift Checks/SharedFixtureCheck.swift -o build/checks/shared-fixture-check
+swiftc Sources/Grove/AgentPrompt.swift Sources/Grove/AttentionAlerts.swift Sources/Grove/Git.swift Sources/Grove/WorkspaceState.swift Sources/Grove/ScriptPreset.swift Sources/Grove/GitDiffParser.swift Sources/Grove/GitStatus.swift Sources/Grove/PullRequestSummary.swift Sources/Grove/PaletteSearch.swift Sources/Grove/PersistentTerminal.swift Sources/Grove/PollBackoff.swift Checks/SharedFixtureCheck.swift -o build/checks/shared-fixture-check
 build/checks/shared-fixture-check
 swiftc Sources/Grove/OpenTarget.swift Checks/OpenTargetCheck.swift -o build/checks/open-target-check
 build/checks/open-target-check

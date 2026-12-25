@@ -5,8 +5,7 @@ import Foundation
 /// and the macOS XCTest (Tests/GroveTests/SharedFixtureTests.swift) read the
 /// same files, so behaviour cannot drift between the platforms.
 ///
-/// Run from the repository root. `PersistentTerminal.swift` imports Darwin, so
-/// the tmux fixture is checked only where that file compiles (macOS).
+/// Run from the repository root.
 @main struct SharedFixtureCheck {
     static var failures = 0
     static var passes = 0
@@ -47,6 +46,42 @@ import Foundation
             let output = item["output"] as? String ?? ""
             expect(AgentPrompt.normalize(input) == output, "agent-prompt normalize \(input.debugDescription): expected \(output.debugDescription)")
         }
+        for item in cases(fixture, "working") {
+            expect(AgentPrompt.isWorking(item["rows"] as? [String] ?? []) == item["expect"] as? Bool, "agent-prompt working \(text(item["name"]))")
+        }
+        for item in cases(fixture, "activity") {
+            var activity = AgentActivity()
+            for sample in cases(item, "samples") {
+                func flag(_ key: String) -> Bool { sample[key] as? Bool ?? false }
+                let at = sample["at"] as? Int ?? 0
+                let finished = activity.update(now: at, working: flag("working"), awaiting: flag("awaiting"), viewed: flag("viewed"))
+                expect(finished == flag("expect"), "agent-prompt activity \(text(item["name"])) at \(at)")
+            }
+        }
+    }
+
+    static func pollBackoff() {
+        let fixture = load("poll-backoff")
+        let base = fixture["base"] as? Int ?? 0
+        for item in cases(fixture) {
+            var backoff = PollBackoff()
+            for step in cases(item, "steps") {
+                let now = step["at"] as? Int ?? 0, active = Set(step["active"] as? [String] ?? [])
+                let due = backoff.due(item["paths"] as? [String] ?? [], active: active, now: now, base: base)
+                expect(due == step["due"] as? [String], "poll-backoff \(text(item["name"])) at \(now): got \(due)")
+                for path in due { backoff.record(path, busy: active.contains(path), now: now, base: base) }
+            }
+        }
+    }
+
+    static func newFileSections() {
+        for item in cases(load("diff"), "newFiles") {
+            let path = text(item["path"]), name = text(item["name"])
+            let section = GitDiffParser.newFileSection(path: path, mode: text(item["mode"]), content: Data(text(item["content"]).utf8))
+            expect(section.text == item["expect"] as? String && section.lines == item["lines"] as? Int, "diff new file \(name): got \(section.text.debugDescription)")
+            let parsed = GitDiffParser.parse(section.text)
+            expect(parsed.count == 1 && parsed[0].path == path && parsed[0].newFile && parsed[0].additions == section.lines, "diff new file \(name): parsed back")
+        }
     }
 
     static func branchNames() {
@@ -77,6 +112,11 @@ import Foundation
             let expected = item["expect"] as? String
             let actual = AttentionAlerts.badge(waiting: waiting, muted: muted)
             expect(actual == expected, "attention-alerts badge \(name): expected \(expected ?? "nil"), got \(actual ?? "nil")")
+        }
+        expect(cases(fixture, "messages").count == AttentionKind.allCases.count, "attention-alerts: one message per kind")
+        for item in cases(fixture, "messages") {
+            let message = AttentionKind(rawValue: text(item["kind"]))?.message(branch: text(item["branch"]), repository: text(item["repository"]))
+            expect(message?.title == item["title"] as? String && message?.body == item["body"] as? String, "attention-alerts message \(text(item["kind"]))")
         }
     }
 
@@ -379,7 +419,6 @@ import Foundation
         }
     }
 
-    #if os(macOS)
     static func tmux() {
         let fixture = load("tmux")
         for item in cases(fixture, "environment") {
@@ -388,6 +427,12 @@ import Foundation
             let expected = (item["expect"] as? [String: String]) ?? [:]
             expect(PersistentTerminal.environment(input) == expected, "tmux environment \(name)")
         }
+        for item in cases(fixture, "scroll") {
+            let arguments = PersistentTerminal.scrollArguments(name: text(item["session"]), lines: item["lines"] as? Int ?? 0)
+            expect(arguments == item["expect"] as? [String], "tmux scroll \(text(item["name"])): got \(arguments)")
+        }
+        let unscroll = fixture["unscroll"] as? [String: Any] ?? [:]
+        expect(PersistentTerminal.unscrollArguments(name: text(unscroll["session"])) == unscroll["expect"] as? [String], "tmux unscroll")
         guard let wrapper = fixture["wrapper"] as? [String: Any] else { return }
         guard let tmux = PersistentTerminal.tmux else {
             print("skip tmux wrapper: no tmux executable found on this machine")
@@ -402,9 +447,8 @@ import Foundation
         let body = String(output.dropFirst(legacy.count))
             .replacingOccurrences(of: "'" + tmux.replacingOccurrences(of: "'", with: "'\\''") + "'", with: "'{TMUX}'")
             .replacingOccurrences(of: "'" + PersistentTerminal.configuration.replacingOccurrences(of: "'", with: "'\\''") + "'", with: "'{CONFIG}'")
-        expect(body == wrapper["expect"] as? String, "tmux wrapper body differs from fixture")
+        expect(body == wrapper["expect"] as? String, "tmux wrapper body differs from fixture: \(body)")
     }
-    #endif
 
     static func main() {
         agentPrompt()
@@ -418,11 +462,9 @@ import Foundation
         fileStatus()
         pullRequests()
         paletteAndCloneURLs()
-        #if os(macOS)
         tmux()
-        #else
-        print("skip tmux fixture on this platform (PersistentTerminal.swift is macOS-only)")
-        #endif
+        pollBackoff()
+        newFileSections()
         if failures > 0 {
             print("FAIL: \(failures) shared fixture expectation(s) failed, \(passes) passed")
             exit(1)

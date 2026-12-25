@@ -373,7 +373,7 @@ struct WorktreeHeader: View {
     @Binding var browsing: Bool
     private var attentionCount: Int {
         model.roots.flatMap { model.visibleTrees($0) }
-            .filter { [WorktreeStatus.failed, .awaitingInput].contains(model.stableStatus(for: $0.path)) }.count
+            .filter { model.stableStatus(for: $0.path).attention != nil }.count
     }
     private var attentionTitle: String { attentionCount == 1 ? "1 worktree needs attention" : "\(attentionCount) worktrees need attention" }
     private var changeCount: Int { model.status.split(whereSeparator: \.isNewline).count }
@@ -498,8 +498,9 @@ struct ContentView: View {
                 GroveDivider()
                 if let tree = model.selected {
                     if reviewing {
-                        ChangesDiffView(statusText: model.status, diffText: model.diff,
-                                        onRefresh: { Task { await model.reload(); await model.refreshChanges() } })
+                        ChangesDiffView(statusText: model.status, diffText: model.diff, sinceBase: $model.changesSinceBase,
+                                        onRefresh: { Task { model.resetDiffPolls(); await model.reload(); await model.refreshChanges() } })
+                            .onChange(of: model.changesSinceBase) { Task { await model.refreshChanges() } }
                     } else { HSplitView { SessionTabs(path: tree.path).id(tree.path); if browsing { FileBrowser(root: tree.path).id(tree.path) } } }
                 } else {
                     Spacer()
@@ -575,7 +576,7 @@ struct ContentView: View {
                     Text("Branch name").font(.groveLabelMd)
                     TextField("feature/my-next-idea", text: $branch).textFieldStyle(.roundedBorder).font(.groveMonoMd).accessibilityLabel("New branch name").onSubmit { create() }
                 }
-                Text("Creates a new branch from the configured base reference in a sibling .grove-worktrees directory. Your current files stay in place.").font(.groveBodySm).foregroundStyle(GroveColor.onSurfaceVariant)
+                Text("Creates a new branch from the configured base reference in a sibling .grove-worktrees folder. A branch that already exists, here or on a remote, is opened instead. Your current files stay in place.").font(.groveBodySm).foregroundStyle(GroveColor.onSurfaceVariant)
                 Text("Base: \(model.baseRef)\(baseBranchSuffix)").font(.groveMonoSm).foregroundStyle(GroveColor.onSurfaceVariant)
                 if let problem = Git.branchNameProblem(branch) { Text(problem).font(.caption).foregroundStyle(GroveColor.error) }
                 if model.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Creating worktree…").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant) } }
@@ -789,7 +790,7 @@ struct TabStatusDot: View {
     private func current() -> WorktreeStatus {
         WorktreeStatus.rollup(panes.map { pane in
             guard let session = model.sessions[pane.id] else { return .starting }
-            return session.awaitingInput ? .awaitingInput : WorktreeStatus.parse(session.state)
+            return session.status
         })
     }
     var body: some View {
@@ -870,7 +871,7 @@ struct TerminalPane: View {
         .accessibilityElement(children: .contain)
         .onAppear { AccessibilityNotification.Announcement(title).post() }
     }
-    private var status: WorktreeStatus { session.awaitingInput ? .awaitingInput : WorktreeStatus.parse(session.state) }
+    private var status: WorktreeStatus { session.status }
 }
 
 // MARK: - Sidebar triage row
@@ -898,8 +899,16 @@ struct WorktreeRow: View {
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(GroveColor.onSurfaceVariant)
             }
+            if let summary, summary.ahead > 0 {
+                Text("↑\(summary.ahead)")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(GroveColor.onSurfaceVariant)
+                    .help("Commits since the base")
+                    .accessibilityLabel("\(summary.ahead) commit\(summary.ahead == 1 ? "" : "s") ahead of its base")
+            }
             Spacer(minLength: 0)
             if status == .awaitingInput { chip("?", GroveColor.attentionContainer, GroveColor.onAttentionContainer) }
+            if status == .finished { chip("done", GroveColor.success.opacity(0.18), GroveColor.success) }
             if status == .failed { chip("err", GroveColor.errorContainer, GroveColor.onErrorContainer) }
             if let pr = pullRequest { PullRequestBadge(summary: pr) }
             if model.saved.pinned.contains(tree.path) { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(GroveColor.primary) }
@@ -1030,6 +1039,13 @@ struct RemoveWorktreeDialog: View {
     let dismiss: () -> Void
     @State private var unpushedCount: Int?
     @State private var deleteBranch = false
+    /// Ignored files that go with the checkout; nil until they are read.
+    @State private var ignored: [String]?
+    /// "node_modules/, .env and 3 more", at most four names.
+    private var ignoredNames: String {
+        let names = ignored ?? []
+        return names.prefix(4).joined(separator: ", ") + (names.count > 4 ? " and \(names.count - 4) more" : "")
+    }
     private var hasBranch: Bool { tree.map { $0.branch != "detached HEAD" } ?? false }
     var body: some View {
         GroveDialog(title: "Remove worktree?", icon: "exclamationmark.triangle.fill", iconColor: GroveColor.error, width: 448) {
@@ -1039,7 +1055,7 @@ struct RemoveWorktreeDialog: View {
             } else {
                 Text("The checkout is deleted. The branch \(tree.map { "\"\($0.branch)\"" } ?? "and its commits") and its commits are kept.").font(.caption).foregroundStyle(GroveColor.onSurfaceVariant)
             }
-            if (unpushedCount ?? 0) > 0 || runningPanes > 0 {
+            if (unpushedCount ?? 0) > 0 || runningPanes > 0 || ignored?.isEmpty == false {
                 VStack(alignment: .leading, spacing: 6) {
                     if let unpushedCount, unpushedCount > 0 {
                         Label(deleteBranch ? "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — the branch will be kept because it is not merged." : "\(unpushedCount) unpushed commit\(unpushedCount == 1 ? "" : "s") — branch is kept, but not backed up remotely.", systemImage: "arrow.up.circle")
@@ -1048,6 +1064,11 @@ struct RemoveWorktreeDialog: View {
                     if runningPanes > 0 {
                         Label("\(runningPanes) pane\(runningPanes == 1 ? " has" : "s have") a running program — its session will be terminated.", systemImage: "bolt.fill")
                             .font(.caption)
+                    }
+                    if let ignored, !ignored.isEmpty {
+                        Label("Files that Git ignores are deleted too: \(ignoredNames).", systemImage: "trash")
+                            .font(.caption)
+                            .help(ignored.prefix(40).joined(separator: "\n"))
                     }
                 }
                 .foregroundStyle(GroveColor.onErrorContainer)
@@ -1059,13 +1080,14 @@ struct RemoveWorktreeDialog: View {
                     .font(.callout)
                     .help("Runs git branch -d after removing the worktree. A branch with unmerged commits is always kept.")
             }
-            Text("Uncommitted files block removal and are never deleted.").font(.caption2).foregroundStyle(GroveColor.onSurfaceVariant)
+            Text("Changed and new files block removal and are never deleted.").font(.caption2).foregroundStyle(GroveColor.onSurfaceVariant)
         } footer: {
             Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
             Button("Remove Worktree", role: .destructive) {
-                if let tree { let delete = deleteBranch && hasBranch; Task { await model.remove(tree, deleteBranch: delete) } }
+                if let tree { let delete = deleteBranch && hasBranch; let shown = ignored ?? []; Task { await model.remove(tree, deleteBranch: delete, ignored: shown) } }
                 dismiss()
             }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent).tint(GroveColor.error).foregroundStyle(GroveColor.onError)
+                .disabled(ignored == nil)
         }
         .task { await gatherRisks() }
     }
@@ -1077,6 +1099,7 @@ struct RemoveWorktreeDialog: View {
     private func gatherRisks() async {
         guard let tree else { return }
         let path = tree.path
+        ignored = await Task.detached { (try? Git.ignoredEntries(at: path)) ?? [] }.value
         unpushedCount = await Task.detached { () -> Int? in
             // Probe upstream first: rev-list @{u} fails on branches without an upstream.
             guard (try? Git.run(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], at: path)) != nil,

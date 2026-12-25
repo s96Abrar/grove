@@ -1,0 +1,173 @@
+{
+  "base": 5,
+  "cases": [
+    {
+      "name": "active worktrees every 5 s, quiet ones later each time",
+      "paths": [
+        "/a",
+        "/b"
+      ],
+      "steps": [
+        {
+          "at": 0,
+          "active": [
+            "/a"
+          ],
+          "due": [
+            "/a",
+            "/b"
+          ]
+        },
+        {
+          "at": 5,
+          "active": [
+            "/a"
+          ],
+          "due": [
+            "/a",
+            "/b"
+          ]
+        },
+        {
+          "at": 10,
+          "active": [
+            "/a"
+          ],
+          "due": [
+            "/a"
+          ]
+        },
+        {
+          "at": 15,
+          "active": [
+            "/a"
+          ],
+          "due": [
+            "/a",
+            "/b"
+          ]
+        },
+        {
+          "at": 20,
+          "active": [],
+          "due": [
+            "/a"
+          ]
+        },
+        {
+          "at": 25,
+          "active": [],
+          "due": []
+        },
+        {
+          "at": 35,
+          "active": [],
+          "due": [
+            "/a",
+            "/b"
+          ]
+        },
+        {
+          "at": 36,
+          "active": [
+            "/b"
+          ],
+          "due": []
+        },
+        {
+          "at": 40,
+          "active": [
+            "/b"
+          ],
+          "due": [
+            "/b"
+          ]
+        },
+        {
+          "at": 45,
+          "active": [
+            "/b"
+          ],
+          "due": [
+            "/b"
+          ]
+        },
+        {
+          "at": 55,
+          "active": [],
+          "due": [
+            "/a",
+            "/b"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a quiet worktree waits at most a minute",
+      "paths": [
+        "/a"
+      ],
+      "steps": [
+        {
+          "at": 0,
+          "active": [],
+          "due": [
+            "/a"
+          ]
+        },
+        {
+          "at": 5,
+          "active": [],
+          "due": [
+            "/a"
+          ]
+        },
+        {
+          "at": 15,
+          "active": [],
+          "due": [
+            "/a"
+          ]
+        },
+        {
+          "at": 35,
+          "active": [],
+          "due": [
+            "/a"
+          ]
+        },
+        {
+          "at": 75,
+          "active": [],
+          "due": [
+            "/a"
+          ]
+        },
+        {
+          "at": 134,
+          "active": [],
+          "due": []
+        },
+        {
+          "at": 135,
+          "active": [],
+          "due": [
+            "/a"
+          ]
+        },
+        {
+          "at": 194,
+          "active": [],
+          "due": []
+        },
+        {
+          "at": 195,
+          "active": [],
+          "due": [
+            "/a"
+          ]
+        }
+      ]
+    }
+  ]
+}
