@@ -4,6 +4,7 @@ Stirro was called Grove up to 0.5.0. The released versions below keep that name.
 
 ## Unreleased
 
+- New app icon: an S drawn as a Git branch, with an amber commit for the worktree that waits for you. The README has screenshots and a new launch video, both of the real app.
 - **Grove is now Stirro.** The first launch copies your workspace and settings from Grove and reattaches its running terminals; Grove's own files stay unchanged. Quit Grove before you open Stirro. `grove://` links, `grove.json`, `GROVE_TMUX` and the `GROVE_…` variables in scripts still work, and existing worktrees stay in `.grove-worktrees`; new ones go to `.stirro-worktrees`. The command is now `stirro`. On macOS, install Stirro and delete `Grove.app` yourself, and allow notifications again. On Linux, the `stirro` package replaces the `grove` package. See [Upgrading from Grove](docs/USER-GUIDE.md#upgrading-from-grove).
 - Terminals (macOS and Linux): the mouse wheel and trackpad scroll the history of persistent terminals; before, they put earlier commands at the prompt. Shift+Page Up and Shift+Page Down do the same. Typing returns to the prompt without losing a key, and selecting text works as before. Sessions that are already running get this the next time they reattach.
 - Changes view (macOS and Linux): new files are shown in the diff and counted in the sidebar; before, only their names were listed. **Since base** shows everything since the branch left its base, so work is still there after the agent commits it, and the sidebar shows the number of commits (`↑2`).

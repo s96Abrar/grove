@@ -509,7 +509,7 @@ struct ContentView: View {
                     } else { HSplitView { SessionTabs(path: tree.path).id(tree.path); if browsing { FileBrowser(root: tree.path).id(tree.path) } } }
                 } else {
                     Spacer()
-                    Image(systemName: "leaf").font(.system(size: 56, weight: .ultraLight)).foregroundStyle(StirroColor.primary)
+                    Image(systemName: "arrow.triangle.branch").font(.system(size: 56, weight: .ultraLight)).foregroundStyle(StirroColor.primary)
                     Text("Room to branch out.").font(.system(size: 20, weight: .semibold)).padding(.top, 12)
                     Text("One repository. Independent worktrees.\nA focused space for every coding task.").multilineTextAlignment(.center).foregroundStyle(StirroColor.onSurfaceVariant).padding(10)
                     Button("Add your first repository…") { model.open() }.buttonStyle(.borderedProminent).tint(StirroColor.primary).foregroundStyle(StirroColor.onPrimary).padding()

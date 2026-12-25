@@ -59,7 +59,7 @@ When adding a feature, update its coverage row, user-facing instructions, storag
 
 ## Version 0.3 release tooling
 
-Use make check for the complete local check path and make package for a local-only archive. Version metadata is in release.json. Universal builds use STIRRO_ARCHS="arm64 x86_64". The source icon renderer is scripts/render-icon.swift; Resources/AppIcon.png is the committed raster master. No image-generation service is used. A fresh staging bundle is signed and verified before replacing the generated app, avoiding in-place changes to old bundle files. Complete credentials, pipeline and no-remote status are documented in [Releasing](RELEASING.md).
+Use make check for the complete local check path and make package for a local-only archive. Version metadata is in release.json. Universal builds use STIRRO_ARCHS="arm64 x86_64". The icon is drawn in Resources/AppIcon.svg; make icon renders it to Resources/AppIcon.png, the raster file that packaging uses. No image-generation service is used. A fresh staging bundle is signed and verified before replacing the generated app, avoiding in-place changes to old bundle files. Complete credentials, pipeline and no-remote status are documented in [Releasing](RELEASING.md).
 
 ## Reviewing UI/UX changes
 

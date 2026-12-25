@@ -1,1 +1,1 @@
-Six coding agents on one repo, and one of them is quietly asking "Do you want to proceed? (y/n)". Stirro gives every task its own Git worktree and terminal, and ⌘⇧A jumps you straight to the one waiting on you. Native macOS, 8.6 MB, no telemetry, MIT: github.com/s96Abrar/stirro
+Four coding agents on one repo, and one of them is quietly waiting for a "y". Stirro gives every task its own Git worktree and terminal, marks the agent that needs you, and one shortcut takes you there. For macOS and Linux, MIT, no account, no telemetry: github.com/s96Abrar/stirro
