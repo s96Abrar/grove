@@ -1,76 +1,65 @@
+"""The soundtrack: 21 s, 120 BPM, D minor to F major, written for the cuts in video.html. Writes audio.wav."""
 import numpy as np
-from scipy.signal import lfilter, butter
 from scipy.io import wavfile
-SR=48000; DUR=21.0; BPM=120; BEAT=60/BPM; N=int(SR*DUR)
-rng=np.random.default_rng(7)
-def t_(d): return np.arange(int(SR*d))/SR
-def hz(m): return 440*2**((m-69)/12)
-def add(buf,sig,at,g=1.0):
-    i=int(round(at*SR)); j=min(N,i+len(sig))
-    if i<N: buf[i:j]+=g*sig[:j-i]
-def lp(x,fc,o=2): b,a=butter(o,fc/(SR/2)); return lfilter(b,a,x)
-def hp(x,fc,o=2): b,a=butter(o,fc/(SR/2),'high'); return lfilter(b,a,x)
-drums=np.zeros(N); bass=np.zeros(N); pad=np.zeros(N); arp=np.zeros(N); sfx=np.zeros(N)
-# chords per bar (2s): A minor key
-A,F,C,G=[57,60,64],[53,57,60],[48,52,55],[55,59,62]
-bars=[A,F,C,G,A,F,C,G,F,G,A]
-roots={id(A):45,id(F):41,id(C):48,id(G):43}
+from scipy.signal import butter, fftconvolve, sosfilt
+SR, LENGTH, BEAT = 48000, 21.0, 0.5
+N = int(SR * LENGTH); rng = np.random.default_rng(5)
+CUTS = (3, 7, 11, 15, 18)
+time = lambda d: np.arange(int(SR * d)) / SR
+hz = lambda note: 440 * 2 ** ((note - 69) / 12)
+bus = {name: np.zeros((N, 2)) for name in ("drums", "bass", "pad", "keys", "fx")}
+def low(x, f, order=2): return sosfilt(butter(order, f / (SR / 2), output="sos"), x)
+def high(x, f, order=2): return sosfilt(butter(order, f / (SR / 2), "high", output="sos"), x)
+def add(name, sound, at, gain=1.0, pan=0.0):
+    i = int(round(at * SR)); sound = sound[: max(0, N - i)]
+    bus[name][i : i + len(sound), 0] += gain * np.cos((pan + 1) * np.pi / 4) * sound
+    bus[name][i : i + len(sound), 1] += gain * np.sin((pan + 1) * np.pi / 4) * sound
 def kick():
-    t=t_(0.35); f=45+75*np.exp(-t*30); ph=2*np.pi*np.cumsum(f)/SR
-    return np.sin(ph)*np.exp(-t*9)
-def hat():
-    t=t_(0.06); return hp(rng.standard_normal(len(t)),7000)*np.exp(-t*70)
-def pluck(m,d=0.45):
-    t=t_(d); f=hz(m); s=np.sin(2*np.pi*f*t)+0.3*np.sin(4*np.pi*f*t)+0.1*np.sin(6*np.pi*f*t)
-    return s*np.exp(-t*7)*np.minimum(1,t/0.004)
-def padv(notes,d):
-    t=t_(d); s=np.zeros(len(t))
-    for m in notes:
-        for det in (-0.08,0.0,0.08):
-            f=hz(m+12)*2**(det/12); s+=2*((f*t)%1)-1
-    s=lp(s,1400,2)/9
-    env=np.minimum(1,t/0.35)*np.minimum(1,(d-t)/0.25)
-    return s*env
-def bassn(m,d):
-    t=t_(d); f=hz(m); s=np.sin(2*np.pi*f*t)+0.25*np.sign(np.sin(2*np.pi*f*t))
-    return lp(s,500)*np.exp(-t*2.5)*np.minimum(1,t/0.005)*np.minimum(1,(d-t)/0.02)
-nbeats=int(DUR/BEAT)
-for b in range(nbeats):
-    tb=b*BEAT
-    if tb<20.0: add(drums,kick(),tb,0.9 if tb>=0 else 0)
-    if tb<20.0: add(drums,hat(),tb+BEAT/2,0.12)
-    if 4.0<=tb<20.0 and b%2==1: add(drums,hp(rng.standard_normal(int(SR*0.12)),1500)*np.exp(-t_(0.12)*25),tb,0.10)  # soft snare-ish on 2&4
-for i,ch in enumerate(bars):
-    t0=i*2.0
-    if t0>=DUR: break
-    d=min(2.0,DUR-t0) if i<10 else DUR-t0
-    root=roots[id(ch)]
-    add(pad,padv(ch,d),t0,0.55)
-    if t0<20.0:
-        for k in range(4):
-            add(bass,bassn(root,BEAT*0.9),t0+k*BEAT,0.35)
-    # arp eighths
-    pat=[ch[0]+12,ch[1]+12,ch[2]+12,ch[1]+24]
-    for k in range(8):
-        at=t0+k*BEAT/2
-        if at<20.0 and at>=0: add(arp,pluck(pat[k%4],0.4),at,0.16)
-# final chord at 18 and 20
-for m in A: add(arp,pluck(m+12,1.0),20.0,0.18)
-# SFX: whoosh before cuts, ticks on pops, key clicks
-def whoosh(d=0.5):
-    t=t_(d); n=rng.standard_normal(len(t)); n=lp(hp(n,300),3000)
-    return n*(t/d)**2*np.minimum(1,(d-t)/0.03)
-for cut in (4.0,7.0,15.0,18.0): add(sfx,whoosh(0.5),cut-0.5,0.10)
-for k in range(6): add(sfx,pluck(81,0.2),k*0.25,0.08)          # pane pops (A5)
-for k in range(5): add(sfx,pluck(76+ (k%2)*5,0.2),7.25+k*0.25,0.07)  # rows (E5/A5)
-def click():
-    t=t_(0.03); return hp(rng.standard_normal(len(t)),2500)*np.exp(-t*180)
-for at in (12.5,12.55,12.6,13.5): add(sfx,click(),at,0.18)
-add(sfx,pluck(72,0.4),11.0,0.10); add(sfx,pluck(76,0.4),11.0,0.07)   # awaiting chime (C/E over F chord)
-mix=drums*0.8+lp(bass,600)*1.0+pad*0.9+lp(arp,5000)*0.9+lp(sfx,6000)*1.0
-fade=np.ones(N); fl=int(0.8*SR); fade[-fl:]=np.linspace(1,0,fl)**1.5
-mix=np.tanh(mix*1.2)*fade
-mix=mix/np.max(np.abs(mix))*0.89
-st=np.stack([mix,mix],1)
-wavfile.write("audio.wav",SR,(st*32767).astype(np.int16))
-print("ok",N/SR)
+    t = time(.32); return np.sin(2 * np.pi * np.cumsum(46 + 70 * np.exp(-t * 34)) / SR) * np.exp(-t * 10) * np.minimum(1, (.32 - t) / .02)
+def brush(d=.05, f=6500): t = time(d); return high(rng.standard_normal(len(t)), f) * np.exp(-t * 90)
+def clap(): t = time(.16); return low(high(rng.standard_normal(len(t)), 900), 5200) * np.exp(-t * 28)
+def mallet(note, d=.9, bright=.35):
+    t = time(d); f = hz(note)
+    return (np.sin(2 * np.pi * f * t) + bright * np.sin(2 * np.pi * 3.0 * f * t) * np.exp(-t * 16) + .12 * np.sin(2 * np.pi * 2 * f * t)) * np.exp(-t * 5.5) * np.minimum(1, t / .003) * np.minimum(1, (d - t) / .05)
+def chord(notes, d):
+    t = time(d); s = sum(2 * ((hz(n) * 2 ** (c / 1200) * t + rng.random()) % 1) - 1 for n in notes for c in (-7, 0, 7))
+    return low(s, 900) / (3 * len(notes)) * np.minimum(1, t / .25) * np.minimum(1, (d - t) / .3)
+def bass(note, d):
+    t = time(d); f = hz(note); return low(np.sin(2 * np.pi * f * t) + .3 * np.sin(4 * np.pi * f * t), 420) * np.minimum(1, t / .008) * np.minimum(1, (d - t) / .04) * np.exp(-t * 1.2)
+# (start, end, bass, chord): each cut lands on a new chord.
+CHORDS = [(0, 3, 38, (62, 65, 69)), (3, 5, 34, (58, 62, 65)), (5, 7, 41, (57, 60, 65)), (7, 9, 38, (57, 62, 65)), (9, 11, 34, (58, 62, 65)),
+          (11, 12.5, 43, (58, 62, 67)), (12.5, 15, 41, (57, 60, 65)), (15, 16.5, 34, (58, 62, 65)), (16.5, 18, 36, (55, 60, 64)), (18, 21, 41, (57, 60, 65, 72))]
+for start, end, root, notes in CHORDS:
+    add("pad", chord(notes, end - start + .25), start, .5 if start else .3)
+    if start >= 3:
+        for k in range(int(round((end - start) / BEAT))):
+            if start < 18 or k == 0: add("bass", bass(root, BEAT * .95 if start < 18 else 2.4), start + k * BEAT, .34)
+    if 3 <= start < 18:
+        line = [notes[0] + 12, notes[1] + 12, notes[2] + 12, notes[1] + 12]
+        for k in range(int(round((end - start) / (BEAT / 2)))): add("keys", mallet(line[k % 4], .5, .2), start + k * BEAT / 2, .10 if k % 2 else .14, -.35 if k % 2 else .35)
+for k in range(12): add("keys", mallet(62 if k % 4 else 50, .25, .1), k * BEAT / 2, .10, (-1) ** k * .3)  # four agents ticking along
+for k in range(int(LENGTH / BEAT)):
+    at = k * BEAT
+    if 3 <= at < 18 and not 14.5 <= at < 15:
+        add("drums", kick(), at, .62); add("drums", brush(), at + BEAT / 2, .09, .25)
+        if at >= 7: add("drums", brush(.03, 8000), at + BEAT / 4, .035, -.3); add("drums", brush(.03, 8000), at + 3 * BEAT / 4, .045, -.1)
+        if at >= 7 and int(round((at - 7) / BEAT)) % 2: add("drums", clap(), at, .13)
+# The "needs you" motif: the amber dot in the hook, in the logo and in the app sound the same.
+for at, gain in ((1.5, .30), (3.75, .30), (11.5, .24)):
+    add("fx", mallet(81, 1.4, .25), at, gain, -.1); add("fx", mallet(86, 1.4, .25), at + BEAT / 4, gain * .8, .15)
+def swell(d=.5): t = time(d); return low(high(rng.standard_normal(len(t)), 400), 2600) * (t / d) ** 2.5 * np.minimum(1, (d - t) / .02)
+for at in CUTS: add("fx", swell(), at - .5, .07)
+def tap(): t = time(.035); return low(high(rng.standard_normal(len(t)), 1200), 4200) * np.exp(-t * 130)
+for at in (*np.linspace(8.47, 9.56, 16), 12.32, 12.38, 12.44, 13.5, 13.87): add("fx", tap(), at, .07 if at < 12 else .15)
+for note, k in ((65, 0), (72, 1), (77, 2), (81, 3)): add("keys", mallet(note, 2.4, .2), 18 + k * BEAT / 4, .2, (k - 1.5) * .2)
+t = time(1.6); room = np.stack([low(rng.standard_normal(len(t)), 5000) * np.exp(-t * 4.2) for _ in range(2)], 1); room /= np.sqrt((room ** 2).sum(0))
+duck = np.ones(N)
+for k in range(6, 36):
+    i = int(k * BEAT * SR); n = int(.22 * SR); duck[i : i + n] = np.minimum(duck[i : i + n], .55 + .45 * np.linspace(0, 1, n))
+wet = sum(bus[name] * g for name, g in (("keys", .5), ("fx", .6), ("pad", .25)))
+wet = np.stack([fftconvolve(wet[:, c], room[:, c])[:N] for c in (0, 1)], 1)
+mix = bus["drums"] + (bus["bass"] + bus["pad"]) * duck[:, None] + bus["keys"] + bus["fx"] + .30 * wet
+mix = np.stack([high(mix[:, c], 30) for c in (0, 1)], 1)
+fade = np.minimum(1, np.minimum(np.arange(N) / (.02 * SR), (N - np.arange(N)) / (1.4 * SR)))[:, None]
+mix = np.tanh(mix / np.abs(mix).max() * 1.5) * fade
+wavfile.write("audio.wav", SR, (mix / np.abs(mix).max() * .62 * 32767).astype(np.int16))

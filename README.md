@@ -12,9 +12,15 @@
 
 [![Watch the 21-second launch video](brag-output/brag.jpg)](brag-output/brag.mp4)
 
-<sub>▶ Click to watch the 21-second launch video, recorded when Stirro was still called Grove. The repository, branches and agent output shown are illustrative.</sub>
+<sub>▶ Click to watch the 21-second launch video. It shows the real Linux app; the repositories, branches and agents are made up.</sub>
 
 Stirro was called Grove up to 0.5.0. [Your workspace and running terminals move over](docs/USER-GUIDE.md#upgrading-from-grove).
+
+<img src="docs/images/workspace.png" alt="The Stirro window: a sidebar with two repositories and their worktrees. One is waiting for an answer, one is done and two are running. The selected worktree has an agent and a dev server in split terminals.">
+
+| It needs an answer | Review the changes |
+| --- | --- |
+| <img src="docs/images/question.png" alt="A worktree whose agent asks: Do you want to proceed?"> | <img src="docs/images/changes.png" alt="The Changes view with the changed files and a unified diff"> |
 
 ### Why Stirro
 

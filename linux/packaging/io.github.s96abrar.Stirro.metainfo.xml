@@ -18,6 +18,16 @@
   <replaces>
     <id>io.github.s96abrar.Grove</id>
   </replaces>
+  <screenshots>
+    <screenshot type="default">
+      <caption>See which worktree is waiting for an answer</caption>
+      <image>https://raw.githubusercontent.com/s96Abrar/stirro/main/docs/images/workspace.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Review the changes of a worktree</caption>
+      <image>https://raw.githubusercontent.com/s96Abrar/stirro/main/docs/images/changes.png</image>
+    </screenshot>
+  </screenshots>
   <launchable type="desktop-id">io.github.s96abrar.Stirro.desktop</launchable>
   <url type="homepage">https://github.com/s96Abrar/stirro</url>
   <url type="bugtracker">https://github.com/s96Abrar/stirro/issues</url>

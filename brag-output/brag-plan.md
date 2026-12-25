@@ -1,33 +1,26 @@
-# /brag plan — Stirro
+# /brag-slim plan: Stirro
 
-## Rubric
-- **What is it:** A native macOS coding workspace where every task gets its own Git worktree, with embedded terminals, tabs and splits.
-- **Who / what for:** Developers running several coding agents (or tasks) on one repo at once. Stirro gives each its own branch and terminal, and tells you which one is waiting on you.
-- **What sets it apart:** Native SwiftUI/AppKit (8.6 MB app, no web runtime), no telemetry/account/activation, MIT. tmux-backed sessions survive Quit. "Awaiting input" detection (orange ?) with ⌘⇧A jump.
-- **Most impressive claim:** It spots the agent that's stuck on "Do you want to proceed?" and jumps you straight to it.
-- **Visual hook:** A wall of agent terminals. One of them is quietly waiting for a "y".
-- **Real UI to show:** Sidebar (leaf + "stirro" wordmark, LOCAL tag, "A little space for big ideas.", REPOSITORIES, worktree rows with status symbols, +/− diff counts, PR badge), branch header, terminal tabs, awaiting-input state. Empty-state copy "Room to branch out."
-- **Tone:** `polished` with a dry `default` hook. Calm dark green, the app's own palette.
-- **Share caption:** see share-copy.txt.
+Made with [/brag-slim](https://github.com/latent-spaces/brag). Tone: `polished`, landscape, 21 s, 120 BPM.
 
-## Visual identity (from Sources/Stirro/AppTheme.swift + app icon)
-- main bg rgb(0.055,0.065,0.06) → #0e1110 · sidebar/panel #161816 · accent rgb(0.68,0.88,0.51) → #ade182
-- status: awaiting orange, failed red, completed green, running accent bolt, idle secondary
-- Icon: Resources/AppIcon.png (leaf sprout over `> _`)
-- Type: SF Pro / SF Mono in-app → Inter / JetBrains Mono stand-ins (no SF on the render machine); "stirro" wordmark rounded semibold
-- Data: worktrees/branches are fictional placeholders (feature/login-flow etc.); no real paths or user data.
+- **What it is:** a desktop app for macOS and Linux that gives every coding task its own Git worktree and terminal.
+- **For whom:** developers who run several coding agents on one repository.
+- **Angle:** several agents work quietly and one *stirs*. The amber dot means the same thing everywhere: the `?` in the sidebar, the commit in the logo and the two-note sound.
+- **Real product:** all app footage is a recording of the Linux app (`work/demo.py`). The repositories, branches and agents are made up. No numbers are claimed.
+- **Look:** the app's dark theme, lime `#b5e682`, amber `#ff9f0a`, Inter and JetBrains Mono, icon from `Resources/AppIcon.svg`.
 
-## Music
-120 BPM, A minor (Am – F – C – G), beat = 0.5 s = 15 frames, bar = 2 s. Synthesized: soft kick, closed hat, sub bass, warm pad, pluck arp. Cut SFX = soft filtered whoosh + pluck in key, sitting under the music. All cuts on beats.
+| Time | Scene | On screen |
+|---|---|---|
+| 0-3 s | Hook | The sidebar, close up. "Four agents. One repo." At 1.5 s one turns to `?`: "One is waiting for you." |
+| 3-7 s | Reveal | The S is drawn like a branch, then the amber commit lands. "A worktree and a terminal for every coding task." |
+| 7-11 s | Worktree | A new worktree is typed and created. "Every task gets its own branch and folder." |
+| 11-15 s | Attention | The `?` appears, the shortcut is pressed, the question is answered. "One shortcut jumps to the agent that needs you." |
+| 15-18 s | Review | The Changes view. "Review every change before you commit." |
+| 18-21 s | End | Icon, name, "For macOS and Linux. No account, no telemetry.", repository address |
 
-## Storyboard (21.0 s, 630 frames @30fps, 1920×1080)
-| # | Time | Scene | On screen | Motion |
-|---|---|---|---|---|
-| 1 Hook | 0.0–4.0 | Agent wall | 6 terminal panes pop in on beats, each with an agent scrolling. Pane 5 shows `Do you want to proceed? (y/n)` with blinking cursor. Caption: **"Six agents. One repo. Which one is waiting on you?"** | panes pop 1/beat, logs scroll; at 2.5s everything dims except pane 5 |
-| 2 Reveal | 4.0–7.0 | Icon + wordmark | App icon grows, leaf + `stirro` wordmark, real tagline **"A little space for big ideas."** | icon scale-in, wordmark slide |
-| 3 Worktrees | 7.0–11.0 | App window | Sidebar fills with worktree rows one per beat; header shows selected branch; caption **"Every task gets its own worktree."** | rows stagger in, selection highlight moves |
-| 4 Attention | 11.0–15.0 | Awaiting input | `fix/flaky-ci` flips to orange ?, sorts to top; ⌘⇧A keycaps press; terminal switches to the waiting prompt; `y` typed. Caption **"⌘⇧A jumps to the one waiting on you."** | row reorder, key press, typing |
-| 5 Native | 15.0–18.0 | Facts | Three settled stat lines: **8.6 MB native app · No telemetry, no account · Sessions survive Quit** | stagger in per beat |
-| 6 Outro | 18.0–21.0 | End card | Icon, **stirro**, "Room to branch out.", `macOS 14+ · MIT · github.com/s96Abrar/stirro` | soft settle, music resolves |
+## Build it again
 
-Durations sum: 4+3+4+4+3+3 = 21 s.
+1. Run `work/demo.py` as its header says.
+2. Extract the frames: `ffmpeg -i OUT/take.mkv -vf crop=2384:1384:8:8 -q:v 2 -fps_mode passthrough work/footage/%04d.jpg`. After a new recording, update the frame numbers in `CLIP` in `work/video.html`.
+3. In `work/`: `python3 music.py` (needs NumPy and SciPy), `node render.js` and `node render.js 2.4` (need Playwright).
+4. Copy `stills/t2.40.png` over `frames/f0000.png` (the poster is the first frame), then
+   `ffmpeg -framerate 30 -i frames/f%04d.png -i audio.wav -c:v libx264 -crf 19 -pix_fmt yuv420p -c:a aac -b:a 192k -t 21 -movflags +faststart ../brag.mp4`.
