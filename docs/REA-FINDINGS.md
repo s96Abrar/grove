@@ -14,8 +14,8 @@ The native helper initially could not compile inside the workspace sandbox becau
 
 PostHog configuration is evidence of packaged configuration; no network capture was made, so it does not establish when or whether this installation sends events. The installed app version is not proven to correspond to the inspected upstream source commit. Source behavior and bundle facts are kept separate in the [source investigation](SUPACODE-EVIDENCE.md).
 
-Grove does not reuse the Supacode executable, source implementation, activation code, analytics settings, assets or branding. Its terminal implementation uses MIT-licensed SwiftTerm and macOS's system screen utility. Grove's own code is MIT-licensed. No Supacode licensing checks were bypassed or patched.
+Stirro does not reuse the Supacode executable, source implementation, activation code, analytics settings, assets or branding. Its terminal implementation uses MIT-licensed SwiftTerm and macOS's system screen utility. Stirro's own code is MIT-licensed. No Supacode licensing checks were bypassed or patched.
 
-## Grove runtime follow-up
+## Stirro runtime follow-up
 
-REA targeted only Grove's verification window (PID 51694, window 8963). It returned `capability_unavailable` with `screen-recording-denied`; no screenshot/AX observation or broad fallback was obtained. [Diagnostic](evidence/grove-ui-observation.json). Independent functional checks of the packaged app did run, including [real shell restoration](evidence/grove-app-relaunch.json); those are ordinary harness evidence rather than REA UI Evidence.
+REA targeted only Stirro's verification window (PID 51694, window 8963). It returned `capability_unavailable` with `screen-recording-denied`; no screenshot/AX observation or broad fallback was obtained. [Diagnostic](evidence/stirro-ui-observation.json). Independent functional checks of the packaged app did run, including [real shell restoration](evidence/stirro-app-relaunch.json); those are ordinary harness evidence rather than REA UI Evidence.

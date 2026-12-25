@@ -1,5 +1,5 @@
 {
-  "_comment": "Clone URL rules (Git.cloneURLProblem in Sources/Grove/Git.swift; linux/crates/grove-core/src/git.rs). null means accepted (an empty URL is not finished yet).",
+  "_comment": "Clone URL rules (Git.cloneURLProblem in Sources/Stirro/Git.swift; linux/crates/stirro-core/src/git.rs). null means accepted (an empty URL is not finished yet).",
   "cases": [
     {
       "url": "",

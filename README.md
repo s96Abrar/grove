@@ -1,48 +1,50 @@
-# Grove
+# Stirro
 
-[![Quality checks](https://github.com/s96Abrar/grove/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/s96Abrar/grove/actions/workflows/ci.yml)
-[![Security checks](https://github.com/s96Abrar/grove/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/s96Abrar/grove/actions/workflows/security.yml)
+[![Quality checks](https://github.com/s96Abrar/stirro/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/s96Abrar/stirro/actions/workflows/ci.yml)
+[![Security checks](https://github.com/s96Abrar/stirro/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/s96Abrar/stirro/actions/workflows/security.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-lightgrey?logo=apple)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange?logo=swift)
-[![Linux](https://github.com/s96Abrar/grove/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/s96Abrar/grove/actions/workflows/linux.yml)
+[![Linux](https://github.com/s96Abrar/stirro/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/s96Abrar/stirro/actions/workflows/linux.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
 
-**Six coding agents on one repo. Grove gives each its own worktree, and ⌘⇧A jumps to the one waiting on you.**
+**Six coding agents on one repo. Stirro gives each its own worktree, and ⌘⇧A jumps to the one waiting on you.**
 
-[![Watch the 21-second Grove launch video](brag-output/brag.jpg)](brag-output/brag.mp4)
+[![Watch the 21-second launch video](brag-output/brag.jpg)](brag-output/brag.mp4)
 
-<sub>▶ Click to watch the 21-second launch video. The repository, branches and agent output shown are illustrative.</sub>
+<sub>▶ Click to watch the 21-second launch video, recorded when Stirro was still called Grove. The repository, branches and agent output shown are illustrative.</sub>
 
-### Why Grove
+Stirro was called Grove up to 0.5.0. [Your workspace and running terminals move over](docs/USER-GUIDE.md#upgrading-from-grove).
+
+### Why Stirro
 
 - **Every task gets its own worktree:** a branch, a terminal and tabs per task, side by side in one window.
 - **It spots the agent waiting on you:** a question, a permission prompt or a password prompt turns the worktree into an orange question mark, an agent that is finished into a green check mark, and ⌘⇧A jumps straight to it.
-- **Sessions survive Quit:** tmux-backed shells keep running and reattach when you reopen Grove.
+- **Sessions survive Quit:** tmux-backed shells keep running and reattach when you reopen Stirro.
 - **Native and small:** the macOS app is an 8.6 MB SwiftUI/AppKit app with no web runtime, no telemetry, no account and no activation. MIT-licensed.
 
-The macOS app is an independent native coding workspace: embedded interactive terminals, Git worktrees, tabs and nested splits. Grove's own code is MIT-licensed. It has no telemetry, account requirement or license activation; no Supacode code, artwork or services are adopted. Terminal rendering uses MIT-licensed SwiftTerm with a pinned dependency lockfile.
+The macOS app is an independent native coding workspace: embedded interactive terminals, Git worktrees, tabs and nested splits. Stirro's own code is MIT-licensed. It has no telemetry, account requirement or license activation; no Supacode code, artwork or services are adopted. Terminal rendering uses MIT-licensed SwiftTerm with a pinned dependency lockfile.
 
-<img src="Resources/AppIcon.png" width="128" height="128" alt="Grove app icon">
+<img src="Resources/AppIcon.png" width="128" height="128" alt="Stirro app icon">
 
 Build and open locally:
 
 ```sh
 brew install tmux
 make build
-open dist/Grove.app
+open dist/Stirro.app
 ```
 
 Development needs macOS, Xcode with Swift 6.2+, Python 3.9+, system Git and tmux for persistent sessions. System screen is used only to reconnect legacy sessions. The app targets macOS 14+; supported-version runtime testing remains part of the release checklist. Python is not needed by the main app, but is needed for build/release tooling and the optional CLI. Coding agents are installed and authenticated separately.
 
 Use Command-O to add a repository/folder, Command-N to create a worktree, Shift-Command-T for a terminal tab, and Shift-Command-P for commands. Tabs support interactive shells/agents, nested splits, rename/reorder, terminal search and saved active-tab selection. Custom scripts, pin/archive controls, file browsing, tracked Git diffs and opt-in manual GitHub lookup are included. Branch rename and guarded removal are in the worktree context menu.
 
-Tmux-backed sessions survive ordinary app termination and reattach to the same shell. Existing live screen sessions are preserved until explicitly closed; new persistent panes use tmux. Confirmed **tab closure ends that tab's sessions**. Ordinary Quit preserves persistent sessions; “Quit and End Grove Sessions” stops saved sessions. Workspace metadata is validated and backed up before replacement, with corrupt data preserved for recovery. A Settings reset clears workspace metadata without deleting repositories/worktrees.
+Tmux-backed sessions survive ordinary app termination and reattach to the same shell. Existing live screen sessions are preserved until explicitly closed; new persistent panes use tmux. Confirmed **tab closure ends that tab's sessions**. Ordinary Quit preserves persistent sessions; “Quit and End Stirro Sessions” stops saved sessions. Workspace metadata is validated and backed up before replacement, with corrupt data preserved for recovery. A Settings reset clears workspace metadata without deleting repositories/worktrees.
 
 ```sh
 make check                           # checks plus isolated GUI app restart
 make package                         # host-architecture local-only ZIP
-GROVE_ARCHS="arm64 x86_64" make package  # universal local-only ZIP
+STIRRO_ARCHS="arm64 x86_64" make package  # universal local-only ZIP
 ```
 
 The accepted release policy intentionally uses ad-hoc signatures and skips Apple signing/notarization. Tagged-only releases still require clean source, universal binaries, bundle/archive validation and checksums. Apple credentials are not a release prerequisite or outstanding issue. Releases are built and published as GitHub Releases by the release workflow when a version tag is pushed. [Release policy](docs/RELEASING.md) · [Agent instructions](AGENTS.md).
@@ -53,7 +55,7 @@ A separate GTK 4 + VTE front end in Rust lives in `linux/`, with the macOS workf
 
 ## Performance
 
-Grove is a native SwiftUI/AppKit app with no web runtime, background services or telemetry. Measure it on your own Mac:
+Stirro is a native SwiftUI/AppKit app with no web runtime, background services or telemetry. Measure it on your own Mac:
 
 ```sh
 make build
@@ -70,9 +72,9 @@ make perf            # or: python3 scripts/perf.py --runs 10 --json perf.json
 | App bundle / executable size | Size on disk. |
 | Changes view on a large diff | In separate launches, the test workspace is a Git repository with a 100,000-line staged file (a 6.6 MB diff, `--diff-lines` changes it, `0` skips it). From opening the Changes view: until it has the diff text, until CPU stays under 5% for 3 s, and the highest memory (RSS) meanwhile. |
 
-Every CI run on `main` and on pull requests measures the freshly built app on a GitHub-hosted Apple Silicon runner and shows the table in the run summary ([Quality checks](https://github.com/s96Abrar/grove/actions/workflows/ci.yml)). Hosted runners are shared virtual machines, so treat those numbers as a regression signal rather than a benchmark of a real Mac.
+Every CI run on `main` and on pull requests measures the freshly built app on a GitHub-hosted Apple Silicon runner and shows the table in the run summary ([Quality checks](https://github.com/s96Abrar/stirro/actions/workflows/ci.yml)). Hosted runners are shared virtual machines, so treat those numbers as a regression signal rather than a benchmark of a real Mac.
 
-Latest recorded run (Grove 0.3.0, [CI run of 2026-11-26](https://github.com/s96Abrar/grove/actions/runs/45858153144) on an Apple M1 virtual machine, 7 GB, macOS 26.7; median of 3 runs):
+Latest recorded run (Stirro 0.3.0, [CI run of 2026-11-26](https://github.com/s96Abrar/stirro/actions/runs/45858153144) on an Apple M1 virtual machine, 7 GB, macOS 26.7; median of 3 runs):
 
 | Metric | Median | Range |
 |---|---|---|

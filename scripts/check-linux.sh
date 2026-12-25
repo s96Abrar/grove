@@ -1,8 +1,8 @@
 #!/bin/bash
-# Checks Grove for Linux (docs/LINUX.md): workflow policy, format,
+# Checks Stirro for Linux (docs/LINUX.md): workflow policy, format,
 # clippy, unit and integration tests, a build, and the real app driven under
 # Xvfb. It also fails if the macOS sources or packaging changed.
-# Set GROVE_SKIP_GUI_CHECK=1 to skip the Xvfb and Wayland runs.
+# Set STIRRO_SKIP_GUI_CHECK=1 to skip the Xvfb and Wayland runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "$(uname -s)" != Linux ]; then
@@ -29,7 +29,7 @@ cd linux
 cargo fmt --all --check
 echo "ok         cargo fmt"
 cargo clippy --locked --all-targets -- -D warnings
-cargo clippy --locked --features grove-gtk/latency-bench -- -D warnings
+cargo clippy --locked --features stirro-gtk/latency-bench -- -D warnings
 echo "ok         cargo clippy"
 cargo test --locked
 echo "ok         cargo test"
@@ -37,15 +37,16 @@ cargo build --locked
 echo "ok         cargo build"
 cd ..
 
-python3 Checks/grove_cli_check.py
-echo "ok         grove_cli_check"
+python3 Checks/stirro_cli_check.py
+echo "ok         stirro_cli_check"
 
-if [ "${GROVE_SKIP_GUI_CHECK:-0}" != 1 ]; then
-  xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/grove
-  # Wayland runs when Weston is installed (CI installs it); GROVE_REQUIRE_WAYLAND=1 makes it mandatory.
+if [ "${STIRRO_SKIP_GUI_CHECK:-0}" != 1 ]; then
+  xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/stirro
+  xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_rename_check.py linux/target/debug/stirro
+  # Wayland runs when Weston is installed (CI installs it); STIRRO_REQUIRE_WAYLAND=1 makes it mandatory.
   if command -v weston >/dev/null; then
-    python3 Checks/linux_wayland_check.py linux/target/debug/grove
-  elif [ "${GROVE_REQUIRE_WAYLAND:-0}" = 1 ]; then
+    python3 Checks/linux_wayland_check.py linux/target/debug/stirro
+  elif [ "${STIRRO_REQUIRE_WAYLAND:-0}" = 1 ]; then
     echo "weston is required for the Wayland check (sudo apt install weston)." >&2
     exit 1
   else
@@ -58,6 +59,6 @@ fi
 # and tests those, and linux.yml's swift-shared-checks job compiles them against the fixtures.
 base=HEAD
 if git rev-parse --verify -q main >/dev/null; then base=main; fi
-git diff --exit-code "$base" -- Package.swift Package.resolved Tests/GroveTests/RegressionTests.swift
+git diff --exit-code "$base" -- Package.swift Package.resolved Tests/StirroTests/RegressionTests.swift
 echo "ok         macOS dependencies and regression tests unchanged"
 echo "PASS: Linux checks"

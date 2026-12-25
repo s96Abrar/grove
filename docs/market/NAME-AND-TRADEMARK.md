@@ -1,5 +1,7 @@
 # Name and trademark check: "Grove"
 
+**Result:** the app was renamed to Stirro on 2026-12-25. This page is about the old name.
+
 Checked 2026-12-25. This is a first screening, not legal advice or a clearance. The USPTO, EUIPO and WIPO databases could not be opened from here; the trademark facts come from search extracts of third-party copies.
 
 ## Verdict

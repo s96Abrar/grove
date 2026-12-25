@@ -2,7 +2,7 @@ import Foundation
 
 @main struct PerformanceProfileCheck {
     @MainActor static func main() async throws {
-        let suite = "grove-profile-check-" + UUID().uuidString
+        let suite = "stirro-profile-check-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         var time = Date(timeIntervalSince1970: 100)
@@ -53,7 +53,7 @@ import Foundation
         try await wait(for: .highPerformance, in: scheduled)
         precondition(scheduled.nextEvaluationDate == nil)
         // Delivery must use the SDK notification name, without changing the
-        // host's thermal state or the user's Grove preferences.
+        // host's thermal state or the user's Stirro preferences.
         var notificationTriggers: [String] = []
         let notified = PerformanceProfileManager(defaults: defaults, now: { time }, triggers: { notificationTriggers }, observeSystem: true)
         notificationTriggers = ["SDK thermal notification"]

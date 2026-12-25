@@ -1,16 +1,16 @@
 #!/bin/bash
-# Swift vs Rust benchmark for Grove's hot paths. Runs on macOS or Linux.
+# Swift vs Rust benchmark for Stirro's hot paths. Runs on macOS or Linux.
 # Needs: swiftc/swift (6.x), cargo, git, python3. Scratch output goes to $OUT.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/../../.." && pwd)"
-OUT="${OUT:-${TMPDIR:-/tmp}/grove-bench}"; mkdir -p "$OUT"
+OUT="${OUT:-${TMPDIR:-/tmp}/stirro-bench}"; mkdir -p "$OUT"
 python3 "$HERE/make_workload.py" "$OUT/workload.bin"
 echo "## 1. Core logic (prompt detection, porcelain parsing, git spawn)"
-swiftc -O "$REPO/Sources/Grove/AgentPrompt.swift" "$REPO/Sources/Grove/Git.swift" "$HERE/core-swift/main.swift" -o "$OUT/core-swift"
+swiftc -O "$REPO/Sources/Stirro/AgentPrompt.swift" "$REPO/Sources/Stirro/Git.swift" "$HERE/core-swift/main.swift" -o "$OUT/core-swift"
 swiftc -O "$HERE/core-swift-optimized/opt.swift" "$HERE/core-swift-optimized/main.swift" -o "$OUT/core-swift-opt"
 cargo build --release -q --manifest-path "$HERE/core-rust/Cargo.toml" --target-dir "$OUT/rust-target"
 for i in 1 2 3; do
-  echo "-- Swift (Grove code as is)"; "$OUT/core-swift" "$REPO"
+  echo "-- Swift (Stirro code as is)"; "$OUT/core-swift" "$REPO"
   echo "-- Swift (optimized)"; "$OUT/core-swift-opt" "$REPO"
   echo "-- Rust"; "$OUT/rust-target/release/bench" "$REPO"
 done

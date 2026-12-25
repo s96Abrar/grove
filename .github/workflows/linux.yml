@@ -1,4 +1,4 @@
-# Grove for Linux (docs/LINUX.md): format, lint, tests, the app under Xvfb and
+# Stirro for Linux (docs/LINUX.md): format, lint, tests, the app under Xvfb and
 # Wayland, and the packages, on x86_64 and arm64; plus the shared Swift
 # fixtures. release.yml reuses this workflow before it attaches Linux packages
 # to a tagged release. Make "linux-preview" and "swift-shared-checks" required
@@ -56,13 +56,13 @@ jobs:
             cargo-${{ matrix.runner }}-${{ hashFiles('linux/rust-toolchain.toml', 'linux/Cargo.lock') }}-
       - name: Format, lint, test, build and drive the app under Xvfb and Wayland
         env:
-          GROVE_REQUIRE_WAYLAND: '1'
+          STIRRO_REQUIRE_WAYLAND: '1'
         run: bash scripts/check-linux.sh
       - name: Build and check the packages (tarball and .deb)
         run: python3 scripts/package-linux.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: grove-linux-${{ matrix.runner }}
+          name: stirro-linux-${{ matrix.runner }}
           path: dist/linux/
           if-no-files-found: error
           retention-days: 14

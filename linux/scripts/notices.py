@@ -2,7 +2,7 @@
 """Writes Notices/LINUX-RUST-CRATES.md from linux/Cargo.lock.
 
 Run `python3 linux/scripts/notices.py` after changing linux/Cargo.lock. The
-grove-core test `every_locked_registry_crate_is_in_the_notices` fails when a
+stirro-core test `every_locked_registry_crate_is_in_the_notices` fails when a
 locked crate is missing from the file.
 """
 import json

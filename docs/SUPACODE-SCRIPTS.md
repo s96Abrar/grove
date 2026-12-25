@@ -1,6 +1,6 @@
 # Supacode scripts: source evidence
 
-Inspected Supacode commit `1ffcc2e93c3f74fe3d52183176542fa8852ad2ba` on 2026-11-02. Evidence below is static source inspection, not a claim that the installed Supacode binary was exercised. The previous temporary checkout contained empty directories, so the pinned GitHub source archive was downloaded again and read from `/tmp/grove-scripts-source`. All links are pinned to the inspected revision. Grove remains an independent implementation; Supacode's implementation was not copied.
+Inspected Supacode commit `1ffcc2e93c3f74fe3d52183176542fa8852ad2ba` on 2026-11-02. Evidence below is static source inspection, not a claim that the installed Supacode binary was exercised. The previous temporary checkout contained empty directories, so the pinned GitHub source archive was downloaded again and read from `/tmp/stirro-scripts-source`. All links are pinned to the inspected revision. Stirro remains an independent implementation; Supacode's implementation was not copied.
 
 ## What “default scripts” means
 
@@ -40,14 +40,14 @@ Setup is consumed once for a newly created worktree and supplied as initial term
 
 Successful Archive/Delete completion advances the operation; cancellation or failure does not silently complete it. Archive's failure handler exposes an error. Evidence: [RepositoriesFeature.swift, lines 958–995](https://github.com/supabitapp/supacode/blob/1ffcc2e93c3f74fe3d52183176542fa8852ad2ba/supacode/Features/Repositories/Reducer/RepositoriesFeature.swift#L958-L995) and [delete completion, lines 1387–1458](https://github.com/supabitapp/supacode/blob/1ffcc2e93c3f74fe3d52183176542fa8852ad2ba/supacode/Features/Repositories/Reducer/RepositoriesFeature.swift#L1387-L1458).
 
-## Independent Grove design guidance
+## Independent Stirro design guidance
 
-Grove can offer the familiar categories, editable named commands, global/repository scope and explicit terminal execution within its own existing model. Useful starter commands should be **Grove-owned presets** matched to the actual project, reviewed before adding and never silently executed. Supacode's own Make targets should not be installed into unrelated repositories. Preserve existing scripts and metadata when adding defaults; adding again should not duplicate or overwrite customized entries.
+Stirro can offer the familiar categories, editable named commands, global/repository scope and explicit terminal execution within its own existing model. Useful starter commands should be **Stirro-owned presets** matched to the actual project, reviewed before adding and never silently executed. Supacode's own Make targets should not be installed into unrelated repositories. Preserve existing scripts and metadata when adding defaults; adding again should not duplicate or overwrite customized entries.
 
-Lifecycle hooks, tracked exit status, process stopping, locked transcripts and configuration-file interchange are distinct behaviors. A command editor plus terminal tabs alone must not be described as full Supacode script parity. Grove's user guide and feature-parity document describe the implementation actually delivered.
+Lifecycle hooks, tracked exit status, process stopping, locked transcripts and configuration-file interchange are distinct behaviors. A command editor plus terminal tabs alone must not be described as full Supacode script parity. Stirro's user guide and feature-parity document describe the implementation actually delivered.
 
 ## The adjacent Open menu
 
 Supacode's adjacent Open control lists installed application actions, remembers a selected editor for its primary button and includes Finder reveal. Its source maps VS Code, Xcode and Terminal by bundle identifier; Xcode searches for workspaces before projects. Evidence: [OpenWorktreeAction.swift](https://github.com/supabitapp/supacode/blob/1ffcc2e93c3f74fe3d52183176542fa8852ad2ba/SupacodeSettingsShared/Domain/OpenWorktreeAction.swift), [WorktreeDetailView.swift, lines 774–833](https://github.com/supabitapp/supacode/blob/1ffcc2e93c3f74fe3d52183176542fa8852ad2ba/supacode/Features/Repositories/Views/WorktreeDetailView.swift#L774-L833), [WorkspaceClient.swift, lines 75–125](https://github.com/supabitapp/supacode/blob/1ffcc2e93c3f74fe3d52183176542fa8852ad2ba/supacode/Clients/Workspace/WorkspaceClient.swift#L75-L125). These are static source observations.
 
-Grove independently implements the requested four targets in [OpenMenu.swift](../Sources/Grove/OpenMenu.swift) and [OpenTarget.swift](../Sources/Grove/OpenTarget.swift). It remembers the last app globally, shows unavailable targets disabled, and adds explicit `Package.swift` fallback for this SwiftPM project. Supacode's wider editor catalog, SSH launching and per-repository editor preference are not claimed here.
+Stirro independently implements the requested four targets in [OpenMenu.swift](../Sources/Stirro/OpenMenu.swift) and [OpenTarget.swift](../Sources/Stirro/OpenTarget.swift). It remembers the last app globally, shows unavailable targets disabled, and adds explicit `Package.swift` fallback for this SwiftPM project. Supacode's wider editor catalog, SSH launching and per-repository editor preference are not claimed here.

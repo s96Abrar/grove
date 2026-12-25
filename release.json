@@ -1,6 +1,6 @@
 {
   "version": "0.5.0",
   "build": 6,
-  "bundle_identifier": "local.grove.workspace",
+  "bundle_identifier": "local.stirro.workspace",
   "minimum_macos": "14.0"
 }

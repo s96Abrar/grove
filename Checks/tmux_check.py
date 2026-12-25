@@ -1,4 +1,4 @@
-"""Exercise Grove's actual Swift wrapper and cleanup with a PTY; no agent authentication."""
+"""Exercise Stirro's actual Swift wrapper and cleanup with a PTY; no agent authentication."""
 import errno
 import json
 import os
@@ -16,17 +16,22 @@ repo = pathlib.Path(__file__).resolve().parents[1]
 probe = repo / 'build/checks/terminal-backend-probe'
 tmux = shutil.which('tmux') or next((p for p in ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux'] if os.access(p, os.X_OK)), None)
 assert tmux, 'Install tmux with brew install tmux'
-root = pathlib.Path(tempfile.mkdtemp(prefix="grove tmux 'quoted' "))
-session = 'grove-check-' + str(uuid.uuid4())
-sibling = 'grove-check-' + str(uuid.uuid4())
+root = pathlib.Path(tempfile.mkdtemp(prefix="stirro tmux 'quoted' "))
+session = 'stirro-check-' + str(uuid.uuid4())
+sibling = 'stirro-check-' + str(uuid.uuid4())
+# Only sessions of the old app may run in screen.
 legacy = 'grove-check-' + str(uuid.uuid4())
+older = 'grove-check-' + str(uuid.uuid4())
 master = process = None
 # This is a fresh PTY, not the parent agent terminal's multiplexer context.
-# No LANG/LC_*: matches Grove launched from Finder, which tmux must still treat as UTF-8.
+# No LANG/LC_*: matches Stirro launched from Finder, which tmux must still treat as UTF-8.
 env = {k: v for k, v in os.environ.items() if k not in ['STY', 'TMUX', 'TMUX_PANE', 'TMUX_TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE']}
-env.update(TERM='xterm-256color', GROVE_PANE_ID=session, GROVE_WORKTREE_PATH=str(root))
+env.update(TERM='xterm-256color', STIRRO_PANE_ID=session, STIRRO_WORKTREE_PATH=str(root))
 
 def tmux_run(*args):
+    return subprocess.run([tmux, '-L', 'stirro', *args], env=env, capture_output=True, text=True)
+
+def old_tmux_run(*args):
     return subprocess.run([tmux, '-L', 'grove', *args], env=env, capture_output=True, text=True)
 
 def attach(name):
@@ -72,7 +77,7 @@ def disconnect():
 try:
     attach(session)
     pump(1)
-    send("printf '%s' $$ > identity; printf '%s|%s|%s|%s' \"${STY-}\" \"$TERM\" \"$GROVE_PANE_ID\" \"$GROVE_WORKTREE_PATH\" > environment")
+    send("printf '%s' $$ > identity; printf '%s|%s|%s|%s' \"${STY-}\" \"$TERM\" \"$STIRRO_PANE_ID\" \"$STIRRO_WORKTREE_PATH\" > environment")
     pid = int(wait_file('identity').read_text())
     context = wait_file('environment').read_text().split('|')
     assert context == ['', 'tmux-256color', session, str(root)], context
@@ -97,7 +102,7 @@ try:
         return tmux_run('display-message', '-p', '-t', '=' + session + ':', '#{' + variable + '}').stdout.strip()
     def probe_run(*args):
         subprocess.run([str(probe), *args], check=True, env=env); pump(.3)
-    # A server from an older Grove has none of these keys; attaching reads the configuration again.
+    # A server from an older Stirro has none of these keys; attaching reads the configuration again.
     tmux_run('unbind-key', '-a', '-T', 'copy-mode'); tmux_run('unbind-key', '-n', 'S-PPage')
     assert tmux_run('detach-client', '-s', '=' + session).returncode == 0
     disconnect(); attach(session); pump(1)
@@ -114,9 +119,9 @@ try:
     # A second pane must not reuse the first pane's context from the shared server.
     assert tmux_run('detach-client', '-s', '=' + session).returncode == 0
     disconnect()
-    env['GROVE_PANE_ID'] = sibling
+    env['STIRRO_PANE_ID'] = sibling
     attach(sibling); pump(1)
-    send("printf '%s' $$ > sibling-pid; printf '%s' \"$GROVE_PANE_ID\" > sibling-context")
+    send("printf '%s' $$ > sibling-pid; printf '%s' \"$STIRRO_PANE_ID\" > sibling-context")
     sibling_pid = int(wait_file('sibling-pid').read_text())
     assert wait_file('sibling-context').read_text() == sibling
     subprocess.run([str(probe), 'end', session], check=True, env=env)
@@ -130,13 +135,23 @@ try:
     attach(legacy); pump(1)
     send("printf '%s' $$ > legacy-pid")
     legacy_pid = int(wait_file('legacy-pid').read_text())
-    assert tmux_run('has-session', '-t', '=' + legacy).returncode != 0
+    assert old_tmux_run('has-session', '-t', '=' + legacy).returncode != 0
     subprocess.run(['/usr/bin/screen', '-S', legacy, '-X', 'detach'], capture_output=True, check=True)
     disconnect(); os.kill(legacy_pid, 0)
     attach(legacy); pump(1)
     send("printf '%s' $$ > legacy-reattached")
     assert int(wait_file('legacy-reattached').read_text()) == legacy_pid
     subprocess.run([str(probe), 'end', legacy], check=True, env=env)
+    disconnect()
+    # A tmux session that the old app started reattaches on its own server and ends there.
+    assert old_tmux_run('new-session', '-d', '-s', older, '-c', str(root), '/bin/zsh', '-f').returncode == 0
+    older_pid = old_tmux_run('display-message', '-p', '-t', '=' + older + ':', '#{pane_pid}').stdout.strip()
+    attach(older); pump(1)
+    send("printf '%s' $$ > older-pid")
+    assert wait_file('older-pid').read_text() == older_pid, 'The old session was replaced'
+    assert tmux_run('has-session', '-t', '=' + older).returncode != 0
+    subprocess.run([str(probe), 'end', older], check=True, env=env)
+    assert old_tmux_run('has-session', '-t', '=' + older).returncode != 0
     disconnect()
     # The server exits with its last session and leaves its socket: ending a pane then is not an error.
     for _ in range(2):
@@ -146,7 +161,7 @@ try:
                           sibling_survives_cleanup=True, separate_pane_context=True, legacy_screen_preserved=True,
                           fixture=str(root)), indent=2))
 finally:
-    for name in [session, sibling, legacy]:
+    for name in [session, sibling, legacy, older]:
         subprocess.run([str(probe), 'end', name], env=env, capture_output=True)
     if process is not None:
         try: process.wait(timeout=5)

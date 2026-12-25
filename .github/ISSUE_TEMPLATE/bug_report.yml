@@ -1,12 +1,12 @@
 name: Bug report
-description: Something in Grove doesn't work as expected.
+description: Something in Stirro doesn't work as expected.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. **Security problems go through the [Security policy](https://github.com/s96Abrar/grove/security/policy), not a public issue.**
-        Please check [Troubleshooting](https://github.com/s96Abrar/grove/blob/main/docs/DEVELOPMENT.md#troubleshooting) first.
+        Thanks for reporting. **Security problems go through the [Security policy](https://github.com/s96Abrar/stirro/security/policy), not a public issue.**
+        Please check [Troubleshooting](https://github.com/s96Abrar/stirro/blob/main/docs/DEVELOPMENT.md#troubleshooting) first.
   - type: textarea
     id: what-happened
     attributes:
@@ -27,8 +27,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Grove version or commit
-      description: From Grove > About Grove, or `git rev-parse --short HEAD` for a local build.
+      label: Stirro version or commit
+      description: From Stirro > About Stirro, or `git rev-parse --short HEAD` for a local build.
     validations:
       required: true
   - type: input

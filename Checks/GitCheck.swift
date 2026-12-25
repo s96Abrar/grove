@@ -1,12 +1,12 @@
 import Foundation
 @main struct GitCheck {
     static func main() throws {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent("grove-check-\(UUID().uuidString)")
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("stirro-check-\(UUID().uuidString)")
         let repo = base.appendingPathComponent("repo with spaces")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         // All mutations are confined to a fresh temporary repository.
         _ = try Git.run(["init", "-b", "main"], at: repo.path)
-        _ = try Git.run(["-c", "user.name=Grove Check", "-c", "user.email=check@example.test", "commit", "--allow-empty", "-m", "initial"], at: repo.path)
+        _ = try Git.run(["-c", "user.name=Stirro Check", "-c", "user.email=check@example.test", "commit", "--allow-empty", "-m", "initial"], at: repo.path)
         let path = try Git.create(branch: "feature/check", at: repo.path)
         let trees = try Git.list(at: repo.path)
         precondition(trees.count == 2)
@@ -33,7 +33,7 @@ import Foundation
         let ignoreFile = URL(fileURLWithPath: ignoredPath).appendingPathComponent(".gitignore")
         try ".env\n".write(to: ignoreFile, atomically: true, encoding: .utf8)
         _ = try Git.run(["add", ".gitignore"], at: ignoredPath)
-        _ = try Git.run(["-c", "user.name=Grove Check", "-c", "user.email=check@example.test", "commit", "-m", "ignore local config"], at: ignoredPath)
+        _ = try Git.run(["-c", "user.name=Stirro Check", "-c", "user.email=check@example.test", "commit", "-m", "ignore local config"], at: ignoredPath)
         let ignoredFile = URL(fileURLWithPath: ignoredPath).appendingPathComponent(".env")
         try "local-only".write(to: ignoredFile, atomically: true, encoding: .utf8)
         do { try Git.remove(Worktree(path: ignoredPath, branch: "feature/ignored"), at: repo.path); fatalError("Ignored files were removed") } catch {}
@@ -43,7 +43,7 @@ import Foundation
         print("Fixture: \(base.path)")
     }
 
-    /// The same behaviour as linux/crates/grove-core/tests/worktrees.rs.
+    /// The same behaviour as linux/crates/stirro-core/tests/worktrees.rs.
     static func checkRemovalAndOpening(_ base: URL) throws {
         let files = FileManager.default
         let root = base.appendingPathComponent("second").path
@@ -54,7 +54,7 @@ import Foundation
         }
         func commit(_ at: String) throws {
             _ = try Git.run(["add", "-A"], at: at)
-            _ = try Git.run(["-c", "user.name=Grove Check", "-c", "user.email=check@example.test", "commit", "-q", "--allow-empty", "-m", "work"], at: at)
+            _ = try Git.run(["-c", "user.name=Stirro Check", "-c", "user.email=check@example.test", "commit", "-q", "--allow-empty", "-m", "work"], at: at)
         }
         func refuses(_ part: String, _ body: () throws -> Void) {
             do { try body() } catch { precondition(error.localizedDescription.contains(part), error.localizedDescription); return }

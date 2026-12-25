@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Drives the real Linux preview under Xvfb (run by scripts/check-linux.sh).
 
-  xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/grove
+  xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/stirro
 
 Each step prints one "ok" line. The first failing step prints FAIL and exits 1.
 Everything runs with temporary XDG directories, a fixture repository whose
 name has an accented letter and an apostrophe, LANG=C.UTF-8 and GTK_A11Y=none.
 Pointer-only actions (selecting a worktree, menu actions) go through the
 verification-only control file; keyboard flows use xdotool. The app's own
-verification snapshot is <verify>/grove-runtime.json.
+verification snapshot is <verify>/stirro-runtime.json.
 """
 import json
 import os
@@ -23,10 +23,10 @@ import urllib.parse
 
 CHECKS = 39
 if len(sys.argv) != 2:
-    sys.exit("usage: linux_app_check.py PATH_TO_GROVE_BINARY")
-GROVE = pathlib.Path(sys.argv[1]).resolve()
-if not GROVE.is_file():
-    sys.exit(f"missing binary: {GROVE}")
+    sys.exit("usage: linux_app_check.py PATH_TO_STIRRO_BINARY")
+STIRRO = pathlib.Path(sys.argv[1]).resolve()
+if not STIRRO.is_file():
+    sys.exit(f"missing binary: {STIRRO}")
 CLOCK_TICKS = os.sysconf("SC_CLK_TCK")
 PASSED = 0
 tmux_sessions_seen = set()
@@ -66,14 +66,14 @@ def clean_env(extra=None):
 
 
 def tmux(*args, check=True):
-    result = subprocess.run(["tmux", "-L", "grove", *args], env=clean_env(), capture_output=True, text=True, timeout=20)
+    result = subprocess.run(["tmux", "-L", "stirro", *args], env=clean_env(), capture_output=True, text=True, timeout=20)
     if check and result.returncode != 0:
         raise Failure(f"tmux {' '.join(args)}: {result.stderr.strip()}")
     return result
 
 
 def session_name(pane_id):
-    return f"grove-{pane_id}"
+    return f"stirro-{pane_id}"
 
 
 def has_session(name):
@@ -111,7 +111,7 @@ class Scenario:
     """One temporary directory tree: repository, XDG directories, verification directory."""
 
     def __init__(self):
-        self.root = pathlib.Path(tempfile.mkdtemp(prefix="grove-linux-check-"))
+        self.root = pathlib.Path(tempfile.mkdtemp(prefix="stirro-linux-check-"))
         self.home = self.root / "home"
         self.state = self.root / "xdg-state"
         self.config = self.root / "xdg-config"
@@ -143,7 +143,7 @@ class Scenario:
             "TMUX": "/tmp/leaked",
         }
         if verify:
-            env["GROVE_VERIFY_PATH"] = str(self.verify)
+            env["STIRRO_VERIFY_PATH"] = str(self.verify)
         env.update(extra or {})
         return env
 
@@ -153,7 +153,7 @@ class Scenario:
         return launch
 
     def state_file(self):
-        return self.state / "grove" / "workspace.json"
+        return self.state / "stirro" / "workspace.json"
 
     def saved(self):
         return json.loads(self.state_file().read_text(encoding="utf-8"))
@@ -171,7 +171,7 @@ class Launch:
     def __init__(self, scenario, args, env, verify):
         self.scenario = scenario
         self.verify = verify
-        self.process = subprocess.Popen([str(GROVE), *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.process = subprocess.Popen([str(STIRRO), *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     @property
     def pid(self):
@@ -181,7 +181,7 @@ class Launch:
         if not self.verify:
             return None
         try:
-            return json.loads((self.scenario.verify / "grove-runtime.json").read_text(encoding="utf-8"))
+            return json.loads((self.scenario.verify / "stirro-runtime.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
 
@@ -206,7 +206,7 @@ class Launch:
         return sorted(int(token) for token in result.stdout.split())
 
     def focus(self, newest=False):
-        ids = wait_for(lambda: self.windows(), 10, "a Grove window is visible")
+        ids = wait_for(lambda: self.windows(), 10, "a Stirro window is visible")
         window = ids[-1] if newest else ids[0]
         subprocess.run(["xdotool", "windowfocus", "--sync", str(window)], env=clean_env(), check=False, capture_output=True, timeout=20)
         time.sleep(0.2)
@@ -223,7 +223,7 @@ class Launch:
         subprocess.run(["xdotool", "key", "Return"], env=clean_env(), check=True, timeout=20)
 
     def control(self, *lines):
-        with open(self.scenario.verify / "grove-control", "a", encoding="utf-8") as handle:
+        with open(self.scenario.verify / "stirro-control", "a", encoding="utf-8") as handle:
             for line in lines:
                 handle.write(line + "\n")
 
@@ -289,11 +289,11 @@ def main():
         # 1. Help, version and a bad argument work with no display.
         no_display = {key: value for key, value in os.environ.items() if key != "DISPLAY"}
         no_display.update({"LANG": "C.UTF-8", "GTK_A11Y": "none", "HOME": str(scenario.home), "XDG_RUNTIME_DIR": str(scenario.runtime)})
-        help_result = subprocess.run([str(GROVE), "--help"], env=no_display, capture_output=True, text=True, timeout=20)
-        version_result = subprocess.run([str(GROVE), "--version"], env=no_display, capture_output=True, text=True, timeout=20)
-        bogus = subprocess.run([str(GROVE), "--bogus"], env=no_display, capture_output=True, text=True, timeout=20)
+        help_result = subprocess.run([str(STIRRO), "--help"], env=no_display, capture_output=True, text=True, timeout=20)
+        version_result = subprocess.run([str(STIRRO), "--version"], env=no_display, capture_output=True, text=True, timeout=20)
+        bogus = subprocess.run([str(STIRRO), "--bogus"], env=no_display, capture_output=True, text=True, timeout=20)
         expect(help_result.returncode == 0 and "Shortcuts:" in help_result.stdout, f"--help exits 0 with shortcuts (got {help_result.returncode})")
-        expect(version_result.returncode == 0 and version_result.stdout.startswith("Grove "), "--version exits 0")
+        expect(version_result.returncode == 0 and version_result.stdout.startswith("Stirro "), "--version exits 0")
         expect(bogus.returncode == 2 and "unknown argument" in bogus.stderr, f"an unknown argument exits 2 (got {bogus.returncode})")
         step(1, "--help and --version exit 0, --bogus exits 2, all without a display")
 
@@ -329,9 +329,9 @@ def main():
         marker_before = scenario.marker.stat().st_mtime_ns
         tabs_before = scenario.saved()["tabs"]
         code = launch_a.stop(signal.SIGTERM)
-        expect(code == 0, f"SIGTERM quits Grove with status 0 (got {code})")
-        expect(process_alive(shell_before), "the shell survives Grove quitting")
-        settings_dir = scenario.config / "grove"
+        expect(code == 0, f"SIGTERM quits Stirro with status 0 (got {code})")
+        expect(process_alive(shell_before), "the shell survives Stirro quitting")
+        settings_dir = scenario.config / "stirro"
         settings_dir.mkdir(parents=True, exist_ok=True)
         (settings_dir / "settings.json").write_text(json.dumps({"notifyAwaitingInput": True}), encoding="utf-8")
         launch_b = scenario.launch()
@@ -354,7 +354,7 @@ def main():
         second_tab_pane = wait_for(lambda: (lambda s: s and len(s["panes"]) == 2 and s)(launch_b.runtime()), 15, "the new tab has a pane")
         second_name = [p["session"] for p in second_tab_pane["panes"] if p["session"] != name][0]
         tmux_sessions_seen.add(second_name)
-        snapshot = launch_b.wait_runtime(lambda s: s["title"] == "Grove (1 waiting)", 25, "the title shows one waiting worktree")
+        snapshot = launch_b.wait_runtime(lambda s: s["title"] == "Stirro (1 waiting)", 25, "the title shows one waiting worktree")
         row = row_for(snapshot, "main")
         expect(row is not None and row["accessible"] == "main, Awaiting input", f"the sidebar says Awaiting input (got {row!r})")
         step(6, "a (y/n) prompt at the bottom of a new tab is detected: title '(1 waiting)'")
@@ -363,7 +363,7 @@ def main():
         launch_b.control(f"select {other}")
         time.sleep(3)
         snapshot = launch_b.runtime()
-        expect(snapshot["title"] == "Grove (1 waiting)", "the worktree keeps waiting while another one is selected")
+        expect(snapshot["title"] == "Stirro (1 waiting)", "the worktree keeps waiting while another one is selected")
         expect(snapshot["selected"] == str(other), "the other worktree is selected")
         launch_b.keys("ctrl+shift+a")
         snapshot = launch_b.wait_runtime(lambda s: s["selected"] == str(scenario.repo), 10, "Ctrl+Shift+A jumps to the waiting worktree")
@@ -371,12 +371,12 @@ def main():
 
         # 8. Answering the prompt clears the waiting state.
         launch_b.type_line("y")
-        snapshot = launch_b.wait_runtime(lambda s: s["title"] == "Grove", 25, "answering the prompt clears the waiting state")
+        snapshot = launch_b.wait_runtime(lambda s: s["title"] == "Stirro", 25, "answering the prompt clears the waiting state")
         step(8, "answering the prompt clears the waiting state")
 
         # 9. Zoom in and reset, persisted in settings.json.
         launch_b.keys("ctrl+equal")
-        settings_file = scenario.config / "grove" / "settings.json"
+        settings_file = scenario.config / "stirro" / "settings.json"
         wait_for(lambda: settings_file.exists() and json.loads(settings_file.read_text())["fontScale"] == 1.1, 10, "Ctrl+= writes fontScale 1.1")
         launch_b.keys("ctrl+0")
         wait_for(lambda: json.loads(settings_file.read_text())["fontScale"] == 1.0, 10, "Ctrl+0 resets the zoom")
@@ -411,7 +411,7 @@ def main():
         launch_b.keys("ctrl+shift+t")
         time.sleep(1)
         launch_b.type_line("read -r -p 'Continue? [y/N] ' answer")
-        launch_b.wait_runtime(lambda s: s["title"] == "Grove (1 waiting)", 25, "a [y/N] prompt at the top of a fresh tab is detected")
+        launch_b.wait_runtime(lambda s: s["title"] == "Stirro (1 waiting)", 25, "a [y/N] prompt at the top of a fresh tab is detected")
         step(17, "a [y/N] prompt at the top of a fresh tab gives the '(1 waiting)' title")
 
         # 19. Shrink the window and enlarge it again: the terminal keeps its width.
@@ -464,7 +464,7 @@ def main():
         step(23, "Ctrl+Shift+P, typing 'new terminal' and Return open a new tab")
 
         # 24. Find in the terminal.
-        launch_b.type_line("echo grove-find-marker")
+        launch_b.type_line("echo stirro-find-marker")
         time.sleep(1)
         launch_b.keys("ctrl+shift+f")
         time.sleep(0.5)
@@ -533,15 +533,15 @@ def main():
         launch_b.wait_runtime(lambda s: not s["pinned"] and not s["archived"], 10, "unpin and unarchive")
         step(27, "pinning puts a worktree first, Ctrl+1 and Ctrl+2 select by sidebar order, and archiving hides it until Show archived")
 
-        # 28. grove:// links: a new tab, and a folder that is added only after confirmation.
+        # 28. stirro:// links: a new tab, and a folder that is added only after confirmation.
         tabs_before = tab_count(launch_b.runtime(), repo)
-        launch_b.control(f"link grove://new-tab?path={urllib.parse.quote(repo)}")
-        launch_b.wait_runtime(lambda s: tab_count(s, repo) == tabs_before + 1, 15, "grove://new-tab adds a tab")
+        launch_b.control(f"link stirro://new-tab?path={urllib.parse.quote(repo)}")
+        launch_b.wait_runtime(lambda s: tab_count(s, repo) == tabs_before + 1, 15, "stirro://new-tab adds a tab")
         linked = scenario.root / "linked folder"
         linked.mkdir()
         windows_before = len(launch_b.windows())
-        launch_b.control(f"link grove://open?path={urllib.parse.quote(str(linked))}")
-        wait_for(lambda: len(launch_b.windows()) > windows_before, 15, "grove://open of a new folder asks first")
+        launch_b.control(f"link stirro://open?path={urllib.parse.quote(str(linked))}")
+        wait_for(lambda: len(launch_b.windows()) > windows_before, 15, "stirro://open of a new folder asks first")
         expect(not any(row["key"] == f"root:{linked}" for row in launch_b.runtime()["sidebar"]), "nothing is added before confirmation")
         launch_b.keys("Tab", "Return", newest=True)
         launch_b.wait_runtime(lambda s: any(row["key"] == f"root:{linked}" for row in s["sidebar"]), 15, "the confirmed folder is added")
@@ -549,16 +549,16 @@ def main():
         time.sleep(1.5)
         launch_b.keys("Tab", "Return", newest=True)
         launch_b.wait_runtime(lambda s: not any(row["key"] == f"root:{linked}" for row in s["sidebar"]), 15, "the linked folder is removed again")
-        step(28, "grove://new-tab adds a tab; grove://open asks before adding a new folder")
+        step(28, "stirro://new-tab adds a tab; stirro://open asks before adding a new folder")
 
-        # 29. Scripts: import grove.json after review, run the primary script, restart it, and a Setup script on a new worktree.
+        # 29. Scripts: import stirro.json after review, run the primary script, restart it, and a Setup script on a new worktree.
         marker = scenario.root / "script-marker"
         setup_marker = scenario.root / "setup-marker"
-        (scenario.repo / "grove.json").write_text(json.dumps({"version": 1, "scripts": [
+        (scenario.repo / "stirro.json").write_text(json.dumps({"version": 1, "scripts": [
             {"id": "40000000-0000-4000-8000-000000000001", "name": "Marker", "kind": "run", "command": f"echo ran >> '{marker}'"},
-            {"id": "40000000-0000-4000-8000-000000000002", "name": "Install", "kind": "setup", "command": f"printf '%s %s\\n' \"$GROVE_SCRIPT_ID\" \"$GROVE_BRANCH\" >> '{setup_marker}'"},
+            {"id": "40000000-0000-4000-8000-000000000002", "name": "Install", "kind": "setup", "command": f"printf '%s %s\\n' \"$STIRRO_SCRIPT_ID\" \"$STIRRO_BRANCH\" >> '{setup_marker}'"},
         ]}), encoding="utf-8")
-        git(scenario.repo, "add", "grove.json")
+        git(scenario.repo, "add", "stirro.json")
         git(scenario.repo, "commit", "-q", "-m", "scripts")
         launch_b.control("action win.import-scripts")
         wait_for(lambda: launch_b.named_windows("Import repository scripts?"), 10, "the import review opens")
@@ -578,10 +578,10 @@ def main():
         snapshot = launch_b.wait_runtime(lambda s: s["header"] and s["header"][0] == "with-setup", 30, "the new worktree is created")
         setup_checkout = snapshot["selected"]
         wait_for(lambda: setup_marker.exists() and "with-setup" in setup_marker.read_text(), 20, "the Setup script ran in the new worktree")
-        expect("40000000-0000-4000-8000-000000000002" in setup_marker.read_text(), "the Setup script sees GROVE_SCRIPT_ID")
+        expect("40000000-0000-4000-8000-000000000002" in setup_marker.read_text(), "the Setup script sees STIRRO_SCRIPT_ID")
         names = next(e["names"] for e in launch_b.runtime()["tabsPerWorktree"] if e["path"] == setup_checkout)
         expect(names == ["Terminal", "Install"], f"the Setup script has its own tab: {names}")
-        step(29, "grove.json is imported after review; Ctrl+Shift+R runs and Restart reruns the script; a new worktree runs its Setup script")
+        step(29, "stirro.json is imported after review; Ctrl+Shift+R runs and Restart reruns the script; a new worktree runs its Setup script")
 
         # 30. Remove that worktree and delete its merged branch.
         launch_b.keys("ctrl+shift+Delete")
@@ -608,13 +608,13 @@ def main():
         for pane in launch_b.runtime()["panes"]:
             if pane["session"]:
                 tmux("send-keys", "-t", f"={pane['session']}:", "y", "Enter", check=False)
-        launch_b.wait_runtime(lambda s: s["title"] == "Grove", 25, "nothing is waiting")
+        launch_b.wait_runtime(lambda s: s["title"] == "Stirro", 25, "nothing is waiting")
         launch_b.control(f"select {other}")
         launch_b.wait_runtime(lambda s: s["selected"] == str(other), 10, "the other worktree is selected")
         tmux("send-keys", "-t", f"={name}:", "clear; for i in $(seq 40); do echo; done; read -r -p 'Apply the patch? (y/n) ' answer", "Enter")
         launch_b.wait_runtime(lambda s: repo in s["notifications"], 25, "a notification names the waiting worktree")
         tmux("send-keys", "-t", f"={name}:", "y", "Enter")
-        launch_b.wait_runtime(lambda s: s["title"] == "Grove", 25, "answering clears it")
+        launch_b.wait_runtime(lambda s: s["title"] == "Stirro", 25, "answering clears it")
         expect(launch_b.runtime()["notifications"].count(repo) == 1, "one notification per arrival")
         step(32, "with notifications on, a worktree that starts waiting in the background sends one notification")
 
@@ -722,14 +722,14 @@ def main():
         global_stops.append(launch_c)
         wait_for(lambda: scenario.state_file().exists(), 15, "the workspace file is written under XDG_STATE_HOME")
         time.sleep(1)
-        state_dir_mode = (scenario.state / "grove").stat().st_mode & 0o777
+        state_dir_mode = (scenario.state / "stirro").stat().st_mode & 0o777
         file_mode = scenario.state_file().stat().st_mode & 0o777
         expect(state_dir_mode == 0o700, f"the state directory is 0700 (got {oct(state_dir_mode)})")
         expect(file_mode == 0o600, f"workspace.json is 0600 (got {oct(file_mode)})")
         expect(launch_c.stop(signal.SIGTERM) == 0, "the non-verification run quits with status 0")
-        step(15, "workspace.json is in $XDG_STATE_HOME/grove, mode 0600 in a 0700 directory")
+        step(15, "workspace.json is in $XDG_STATE_HOME/stirro, mode 0600 in a 0700 directory")
 
-        # 13. Remove the repository from Grove: the folder and its files stay.
+        # 13. Remove the repository from Stirro: the folder and its files stay.
         launch_d = scenario.launch()
         global_stops.append(launch_d)
         launch_d.wait_runtime(lambda s: s["panes"], 30, "the relaunch shows the repository")
@@ -741,14 +741,14 @@ def main():
         snapshot = launch_d.wait_runtime(lambda s: not any(row["key"].startswith("root:") for row in s["sidebar"]), 20, "the repository is forgotten")
         expect((scenario.repo / ".git").exists(), "the repository files stay on disk")
         expect(launch_d.stop(signal.SIGTERM) == 0, "the session quits with status 0 before the next copy starts")
-        step(13, "Remove Repository from Grove forgets the folder and keeps its files")
+        step(13, "Remove Repository from Stirro forgets the folder and keeps its files")
 
-        # 16. Plain shells (GROVE_TMUX=none) with a leaked TMUX: no TMUX in the pane, a notice, a prompt detected from text.
+        # 16. Plain shells (STIRRO_TMUX=none) with a leaked TMUX: no TMUX in the pane, a notice, a prompt detected from text.
         plain_repo = scenario.root / "plain-repo"
         plain_repo.mkdir()
         git(plain_repo, "init", "-q", "-b", "main")
         git(plain_repo, "commit", "-q", "--allow-empty", "-m", "initial")
-        plain = scenario.launch(["--add", str(plain_repo)], extra={"GROVE_TMUX": "none"})
+        plain = scenario.launch(["--add", str(plain_repo)], extra={"STIRRO_TMUX": "none"})
         global_stops.append(plain)
         snapshot = plain.wait_runtime(lambda s: s["selected"] == str(plain_repo) and s["panes"], 30, "the plain-mode repository is selected")
         expect(snapshot["persistentNotice"] and "not persistent" in snapshot["persistentNotice"], "the plain-mode notice is shown")
@@ -758,16 +758,16 @@ def main():
         wait_for(lambda: probe.exists(), 10, "the pane ran the TMUX probe")
         expect(probe.read_text() == "", "TMUX from the parent does not leak into the pane")
         children = subprocess.run(["pgrep", "-P", str(plain.pid)], capture_output=True, text=True).stdout.split()
-        expect(children, "the plain shell is a child of Grove")
+        expect(children, "the plain shell is a child of Stirro")
         prompt = "for i in $(seq 80); do echo; done; read -r -p 'Continue? [Y/n] ' answer"
         plain.type_line(prompt)
-        snapshot = plain.wait_runtime(lambda s: s["title"] == "Grove (1 waiting)", 25, "a [Y/n] prompt is detected from VTE text")
+        snapshot = plain.wait_runtime(lambda s: s["title"] == "Stirro (1 waiting)", 25, "a [Y/n] prompt is detected from VTE text")
         code = plain.stop(signal.SIGTERM)
         expect(code == 0, f"the plain-mode run quits with status 0 (got {code})")
         time.sleep(1)
-        expect(all(not process_alive(int(pid)) for pid in children), "the plain shell ends when Grove quits")
-        step(16, "GROVE_TMUX=none with a leaked TMUX: no leak, a notice, a [Y/n] prompt detected, the shell ends on quit")
-        # 34. Quit and End Grove Sessions ends every saved tmux session after confirmation.
+        expect(all(not process_alive(int(pid)) for pid in children), "the plain shell ends when Stirro quits")
+        step(16, "STIRRO_TMUX=none with a leaked TMUX: no leak, a notice, a [Y/n] prompt detected, the shell ends on quit")
+        # 34. Quit and End Stirro Sessions ends every saved tmux session after confirmation.
         ender = scenario.launch(["--add", str(scenario.repo)])
         global_stops.append(ender)
         snapshot = ender.wait_runtime(lambda s: s["selected"] and s["panes"] and all(p["state"] != "Starting" for p in s["panes"]), 30, "the repository is back")
@@ -778,9 +778,9 @@ def main():
         time.sleep(1.5)
         ender.keys("Tab", "Return", newest=True)
         code, _ = ender.exit_status(20)
-        expect(code == 0, f"Quit and End Grove Sessions exits 0 (got {code})")
+        expect(code == 0, f"Quit and End Stirro Sessions exits 0 (got {code})")
         expect(not any(has_session(name) for name in ending), "every saved session ended")
-        step(34, "Quit and End Grove Sessions asks, ends every saved tmux session and quits")
+        step(34, "Quit and End Stirro Sessions asks, ends every saved tmux session and quits")
 
         # 21. A bad --add shows a titled error dialog that Escape closes.
         bad = scenario.launch(["--add", str(scenario.root / "no such folder")])
@@ -804,7 +804,7 @@ def main():
                 wanted = [f"{kind}:{path}" for kind, path in paths]
                 return lambda s: [row["key"] for row in s["sidebar"]] == wanted
 
-            plain_shells = {"GROVE_TMUX": "none"}
+            plain_shells = {"STIRRO_TMUX": "none"}
             mover = ordering.launch(["--add", str(repo), "--add", str(second)], extra=plain_shells)
             global_stops.append(mover)
             mover.wait_runtime(rows(("root", repo), ("tree", repo), ("tree", side), ("root", second), ("tree", second)), 30, "worktrees start in branch order")
@@ -819,7 +819,7 @@ def main():
             mover.wait_runtime(lambda s: s["selected"] == str(side), 10, "Ctrl+2 follows the new order")
             expect(mover.stop(signal.SIGTERM) == 0, "the reordered session quits with status 0")
             expect(ordering.saved()["worktreeOrder"] == {str(repo): [str(side), str(repo)]}, "the order is saved")
-            (ordering.verify / "grove-runtime.json").unlink()
+            (ordering.verify / "stirro-runtime.json").unlink()
             again = ordering.launch(extra=plain_shells)
             global_stops.append(again)
             again.wait_runtime(moved, 30, "a relaunch keeps the order")
@@ -838,7 +838,7 @@ def main():
             git(second, "commit", "-q", "--allow-empty", "-m", "initial")
 
             def relaunch(*args):
-                (restoring.verify / "grove-runtime.json").unlink(missing_ok=True)
+                (restoring.verify / "stirro-runtime.json").unlink(missing_ok=True)
                 launch = restoring.launch(list(args))
                 global_stops.append(launch)
                 return launch

@@ -1,5 +1,5 @@
 {
-  "_comment": "Command palette matching (PaletteSearch.matches in Sources/Grove/PaletteSearch.swift; linux/crates/grove-core/src/palette.rs): every character of the query in order, ignoring case.",
+  "_comment": "Command palette matching (PaletteSearch.matches in Sources/Stirro/PaletteSearch.swift; linux/crates/stirro-core/src/palette.rs): every character of the query in order, ignoring case.",
   "cases": [
     {
       "query": "",
@@ -23,7 +23,7 @@
     },
     {
       "query": "go main",
-      "name": "Go to grove / main",
+      "name": "Go to stirro / main",
       "expect": true
     },
     {

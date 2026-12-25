@@ -60,7 +60,7 @@ def main():
     for job in ("linux-preview:", "swift-shared-checks:"):
         if job not in linux:
             errors.append(f"linux.yml is missing the {job.rstrip(':')} job")
-    for needle, why in (("ubuntu-24.04-arm", "the arm64 runner"), ("workflow_call:", "workflow_call (release.yml reuses it)"), ("GROVE_REQUIRE_WAYLAND: '1'", "the required Wayland run"), ("weston", "Weston")):
+    for needle, why in (("ubuntu-24.04-arm", "the arm64 runner"), ("workflow_call:", "workflow_call (release.yml reuses it)"), ("STIRRO_REQUIRE_WAYLAND: '1'", "the required Wayland run"), ("weston", "Weston")):
         if needle not in linux:
             errors.append(f"linux.yml must include {why}")
 

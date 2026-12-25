@@ -7,25 +7,28 @@ if [ "$(uname -s)" != Darwin ]; then
 fi
 
 bash scripts/build-app.sh
-python3 scripts/verify_app.py dist/Grove.app
+python3 scripts/verify_app.py dist/Stirro.app
 
-destination="${GROVE_INSTALL_DIR:-/Applications}"
+destination="${STIRRO_INSTALL_DIR:-/Applications}"
 mkdir -p "$destination"
-staging=$(mktemp -d "$destination/.grove-install.XXXXXXXX")
+staging=$(mktemp -d "$destination/.stirro-install.XXXXXXXX")
 trap 'rm -rf "$staging"' EXIT
-ditto dist/Grove.app "$staging/Grove.app"
-python3 scripts/verify_app.py "$staging/Grove.app"
-if [ -e "$destination/Grove.app" ]; then
-  backup="$destination/Grove backup $(date +%Y%m%d-%H%M%S).app"
-  if [ -e "$backup" ]; then backup="$destination/Grove backup $(date +%Y%m%d-%H%M%S)-$$.app"; fi
-  mv "$destination/Grove.app" "$backup"
-  if ! mv "$staging/Grove.app" "$destination/Grove.app"; then
-    mv "$backup" "$destination/Grove.app"
+ditto dist/Stirro.app "$staging/Stirro.app"
+python3 scripts/verify_app.py "$staging/Stirro.app"
+if [ -e "$destination/Stirro.app" ]; then
+  backup="$destination/Stirro backup $(date +%Y%m%d-%H%M%S).app"
+  if [ -e "$backup" ]; then backup="$destination/Stirro backup $(date +%Y%m%d-%H%M%S)-$$.app"; fi
+  mv "$destination/Stirro.app" "$backup"
+  if ! mv "$staging/Stirro.app" "$destination/Stirro.app"; then
+    mv "$backup" "$destination/Stirro.app"
     exit 1
   fi
   echo "Previous installation saved at $backup"
 else
-  mv "$staging/Grove.app" "$destination/Grove.app"
+  mv "$staging/Stirro.app" "$destination/Stirro.app"
 fi
-echo "Installed $destination/Grove.app"
-open "$destination/Grove.app"
+echo "Installed $destination/Stirro.app"
+if [ -e "$destination/Grove.app" ]; then
+  echo "Grove.app, the old name, is still in $destination. Stirro copies its workspace and settings on the first launch; delete it once you have checked them."
+fi
+open "$destination/Stirro.app"

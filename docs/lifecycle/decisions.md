@@ -1,4 +1,4 @@
-# Lifecycle decisions: Grove
+# Lifecycle decisions: Stirro
 
 Recorded 2026-11-26 for the first `app-lifecycle-orchestrator` run (Workflow B, existing project, audit only).
 
@@ -6,7 +6,7 @@ Recorded 2026-11-26 for the first `app-lifecycle-orchestrator` run (Workflow B, 
 |---|---|---|
 | App shape | Native macOS desktop app, **no backend**: no first-party server, accounts, database, API or telemetry | `docs/PRIVACY.md`, code recon |
 | Release policy | Ad-hoc-signed, non-notarized, tagged-only releases. **Accepted policy, not a finding.** Signature, checksum and archive round-trip checks stay required | `AGENTS.md`, `docs/RELEASING.md` |
-| Data sensitivity | Local developer data: repository paths, branch names, script commands, terminal scrollback. No personal data collected by Grove | Data inventory, `docs/privacy/data-protection-report.md` |
+| Data sensitivity | Local developer data: repository paths, branch names, script commands, terminal scrollback. No personal data collected by Stirro | Data inventory, `docs/privacy/data-protection-report.md` |
 | Staging environment | None, and not needed: there is no server to stage | — |
 | Pinning | n/a, no first-party host | `docs/security/secure-comm-report.md` |
 | Optimistic launch | Already the behavior: saved state renders first, Git refresh follows | `docs/performance/launch-audit.md` |

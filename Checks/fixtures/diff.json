@@ -1,5 +1,5 @@
 {
-  "_comment": "GitDiffParser.parse and splitRows (Sources/Grove/GitDiffParser.swift, linux/crates/grove-core/src/diff.rs). A line is [kind, oldNumber, newNumber, text].",
+  "_comment": "GitDiffParser.parse and splitRows (Sources/Stirro/GitDiffParser.swift, linux/crates/stirro-core/src/diff.rs). A line is [kind, oldNumber, newNumber, text].",
   "cases": [
     {
       "name": "every kind of change from a real repository",

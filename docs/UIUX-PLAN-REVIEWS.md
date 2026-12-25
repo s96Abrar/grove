@@ -1,4 +1,4 @@
-# Grove — Council Review of `docs/UIUX-PLAN.md`
+# Stirro — Council Review of `docs/UIUX-PLAN.md`
 
 **Panel:** 4 reviewers (Staff AppKit/focus specialist, Staff performance/systems engineer, Principal macOS Product Designer, adversarial safety/regression reviewer). All reviewed the plan, the audit (`docs/UIUX-AUDIT.md`), and the actual source. **Overall: APPROVE-WITH-CHANGES (4×).** All blocking change requests below are folded into plan §8 and applied before implementation.
 
@@ -16,7 +16,7 @@
 ### Focus & keyboard (AppKit reviewer)
 1. **§2.1:** `TerminalPane` is SwiftUI with no first-responder event hook — "record on becoming first responder" has no trigger. Fix: snapshot the focused pane *before presenting* each sheet/alert (at the `creating`/`deleting`/`closing`/palette sites, using the `Workspace.swift:98` predicate); optional continuous tracking via subclassing `LocalProcessTerminalView` in `EmbeddedTerminal.makeNSView` (`becomeFirstResponder`/`resignFirstResponder` overrides). Keep onDismiss + async re-focus with guards (session exists, `view.window != nil`, check `makeFirstResponder` return).
 2. **§2.3:** `.onMoveCommand` never fires while the query `TextField` is first responder. Fix: `NSEvent.addLocalMonitorForEvents(matching: .keyDown)` scoped to the palette sheet, intercepting Up/Down to move `selection`; Return executes the selected row (replace `executeFirst()`).
-3. **§5.3:** `.keyboardShortcut` inside `.alert` is discarded on macOS (NSAlert-backed). Fix: custom sheet-hosted dialog (pattern exists at `Grove.swift:241-243`) where ⌘Return/`.cancelAction` work, or `NSAlert` with `keyEquivalent = "\r"`.
+3. **§5.3:** `.keyboardShortcut` inside `.alert` is discarded on macOS (NSAlert-backed). Fix: custom sheet-hosted dialog (pattern exists at `Stirro.swift:241-243`) where ⌘Return/`.cancelAction` work, or `NSAlert` with `keyEquivalent = "\r"`.
 4. **§2.5:** the `isKey` predicate in `body` has no invalidation trigger; also misnamed (tests first responder, not key window). Fix: derive the accent border from the published focus state (item 1's mechanism) + `window.isKeyWindow`.
 
 ### Performance & systems
@@ -49,7 +49,7 @@
 - Wake refresh via `.onReceive(publisher)` on ContentView; banner replaces (not stacks) on repeated poll failures.
 - ⌘⌫ = Remove worktree…, ⇧⌘⌫ = Archive (Finder muscle memory); plain ⌘C must copy terminal selection when one exists.
 - Tab cycling follows `saved.tabs[path]` order, updates `activeTabs` + `save()`.
-- New removal-cleanup Check needs GUI gating (`GROVE_RUN_GUI_CHECKS` pattern) — not a headless unit check.
+- New removal-cleanup Check needs GUI gating (`STIRRO_RUN_GUI_CHECKS` pattern) — not a headless unit check.
 - §4.5: render `awaitingInput` as "unknown/—" in UI until the protocol lands.
 
 

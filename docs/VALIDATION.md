@@ -8,11 +8,11 @@ Host: Ubuntu 24.04.5 LTS (container, x86_64), GTK 4.14.5, VTE 0.76.0, tmux 3.4, 
 
 | Command | Result |
 |---|---|
-| `bash scripts/check-linux.sh` | `PASS: Linux checks` in about 95 s: policy checks, fmt, clippy `-D warnings`, 91 Rust tests (40 grove-core unit, 16 shared-fixture, 1 notices, 9 Phase-2 integration, 19 workspace integration, 6 grove-gtk), `grove_cli_check`, 33 of 33 Xvfb app steps, 4 of 4 Wayland steps |
+| `bash scripts/check-linux.sh` | `PASS: Linux checks` in about 95 s: policy checks, fmt, clippy `-D warnings`, 91 Rust tests (40 stirro-core unit, 16 shared-fixture, 1 notices, 9 Phase-2 integration, 19 workspace integration, 6 stirro-gtk), `stirro_cli_check`, 33 of 33 Xvfb app steps, 4 of 4 Wayland steps |
 | `python3 Checks/linux_app_check.py` (under `xvfb-run`, run on its own four times while the new steps were written) | The last two runs: 33 of 33. Earlier failures were in the check itself (an unescaped `?` in an xdotool window-name regex, a pane read before its shell started, a prompt left waiting from an earlier step), each fixed in the check |
-| `python3 Checks/linux_wayland_check.py linux/target/debug/grove` | 4 of 4, with no `DISPLAY` and `GDK_BACKEND=wayland` |
+| `python3 Checks/linux_wayland_check.py linux/target/debug/stirro` | 4 of 4, with no `DISPLAY` and `GDK_BACKEND=wayland` |
 | `python3 scripts/package-linux.py` | `PASS`; tarball 1.9 MB, `.deb` 1.4 MB; `desktop-file-validate` and `appstreamcli validate --pedantic` passed |
-| `sudo apt-get install ./dist/linux/0.3.0-local/grove_0.3.0_amd64.deb`, `/usr/bin/grove --version`, `apt-get remove grove` | Installed with its dependencies; `Grove 0.3.0 for Linux`; desktop file and icons installed; removed cleanly |
+| `sudo apt-get install ./dist/linux/0.3.0-local/stirro_0.3.0_amd64.deb`, `/usr/bin/stirro --version`, `apt-get remove stirro` | Installed with its dependencies; `Stirro 0.3.0 for Linux`; desktop file and icons installed; removed cleanly |
 | `package-linux.py --skip-build` twice into separate folders | Identical `SHA256SUMS-linux-x86_64` (reproducible) |
 | `python3 Checks/workflow_policy_check.py`, `python3 Checks/release_policy_check.py`, `bash scripts/lint-workflows.sh` | Pass, pass, exit 0 |
 | Screenshots of the running app under Xvfb (splits, Changes view with a diff, file browser, Settings, palette) | Looked at; the palette's filter did not run on the first look (its state was dropped) and the diff's added/removed lines were hard to tell apart; both fixed and looked at again |
@@ -25,24 +25,24 @@ Host: Ubuntu 24.04.5 LTS (kernel 6.18.44, container), GTK 4.14.5, VTE 0.76.0, tm
 
 | Command | Result |
 |---|---|
-| `cd linux && cargo fmt --all --check` | Pass (after one `cargo fmt --all` that reflowed grove-core) |
+| `cd linux && cargo fmt --all --check` | Pass (after one `cargo fmt --all` that reflowed stirro-core) |
 | `cd linux && cargo clippy --locked --all-targets -- -D warnings` | Pass |
 | `cd linux && cargo test --locked` | Pass: 12 unit tests, 9 shared-fixture tests, 14 real-Git workspace tests, 1 notices test, 3 CLI tests |
-| `env -u DISPLAY ./target/debug/grove --help` / `--version` / `--bogus` | Exit 0, exit 0, exit 2 |
-| `GROVE_VERIFY_PATH=<repo> timeout 8 xvfb-run -a ./target/debug/grove` | Runs under Xvfb, writes `grove-runtime.json` (one shell pane, title `Grove`) |
+| `env -u DISPLAY ./target/debug/stirro --help` / `--version` / `--bogus` | Exit 0, exit 0, exit 2 |
+| `STIRRO_VERIFY_PATH=<repo> timeout 8 xvfb-run -a ./target/debug/stirro` | Runs under Xvfb, writes `stirro-runtime.json` (one shell pane, title `Stirro`) |
 | `bash scripts/check-linux.sh` (run three times: once during development, then twice more) | `PASS: Linux preview checks` each time; 16 of 16 app steps `ok` in each run; about 37 s per run |
 | `bash scripts/linux-precheck.sh` | Exit 0; all lines `ok`, including `shared-fixture-check` and `workflow_policy_check` |
 | `swiftc` build of `Checks/SharedFixtureCheck.swift` with the Foundation-only sources, then run | `PASS` (109 expectations). The tmux part was also run once against a scratch copy of `PersistentTerminal.swift` built with Glibc, outside the repository: `PASS` (113 expectations). The repository copy skips the tmux part on Linux, as designed. |
 | The same check with two fixture expectations made wrong (scratch copy) | Two `FAIL` lines and exit 1 |
-| `swiftc -parse Tests/GroveTests/SharedFixtureTests.swift` | Parses. It is not compiled: it imports the SwiftUI app module. |
+| `swiftc -parse Tests/StirroTests/SharedFixtureTests.swift` | Parses. It is not compiled: it imports the SwiftUI app module. |
 | `bash scripts/lint-workflows.sh` | Exit 0 on Linux (actionlint 1.7.12 linux_amd64, checksum verified). With a `uname` shim reporting Darwin/arm64 it fetched `actionlint_1.7.12_darwin_arm64.tar.gz` and verified the existing pinned checksum (run up to the checksum, not the tool). |
 | `python3 Checks/workflow_policy_check.py`, `python3 Checks/release_policy_check.py` | Pass |
-| `bash scripts/build-app.sh`, `bash scripts/install.sh`, `python3 scripts/release.py`, `python3 scripts/grove list` on Linux | Each exits 1 and points to docs/LINUX.md. `python3 scripts/grove --help` exits 0. `python3 scripts/release.py --preflight-only` passes. |
+| `bash scripts/build-app.sh`, `bash scripts/install.sh`, `python3 scripts/release.py`, `python3 scripts/stirro list` on Linux | Each exits 1 and points to docs/LINUX.md. `python3 scripts/stirro --help` exits 0. `python3 scripts/release.py --preflight-only` passes. |
 | `git diff --check` | Pass |
 
-Headless app check (`Checks/linux_app_check.py`, under `xvfb-run`): all 16 steps passed in each of the three `check-linux.sh` runs, covering CLI behaviour, `--add` with é and an apostrophe, tmux attach, idle CPU (1.4% and 0.0% of one core in the two reruns; limit 15%), relaunch with the same shell PID, marker not rewritten, one tmux session, `(y/n)` and `[Y/n]` prompts detected and cleared, Ctrl+Shift+A, zoom persistence, tab close, worktree create and remove, quit with status 0, state-file modes 0600 and 0700, and `GROVE_TMUX=none` with a leaked `TMUX`.
+Headless app check (`Checks/linux_app_check.py`, under `xvfb-run`): all 16 steps passed in each of the three `check-linux.sh` runs, covering CLI behaviour, `--add` with é and an apostrophe, tmux attach, idle CPU (1.4% and 0.0% of one core in the two reruns; limit 15%), relaunch with the same shell PID, marker not rewritten, one tmux session, `(y/n)` and `[Y/n]` prompts detected and cleared, Ctrl+Shift+A, zoom persistence, tab close, worktree create and remove, quit with status 0, state-file modes 0600 and 0700, and `STIRRO_TMUX=none` with a leaked `TMUX`.
 
-**macOS CI: not yet run.** `Tests/GroveTests/SharedFixtureTests.swift`, the `shared-fixture-check` line in `scripts/check.sh`, and `swift test` on macOS are pending. The Mac app sources, `Package.swift` and `Package.resolved` are unchanged, and `check-linux.sh` verifies that against `main`.
+**macOS CI: not yet run.** `Tests/StirroTests/SharedFixtureTests.swift`, the `shared-fixture-check` line in `scripts/check.sh`, and `swift test` on macOS are pending. The Mac app sources, `Package.swift` and `Package.resolved` are unchanged, and `check-linux.sh` verifies that against `main`.
 
 Not run: a Wayland session, HiDPI, a screen reader, a real coding-agent permission prompt, the GitHub-hosted `linux.yml` jobs, `swift test` and `make check` on macOS, Fedora, and an Intel Mac.
 
@@ -54,13 +54,13 @@ Fixes for the findings in `docs/linux/TEST-REPORT.md`. Only the commands below w
 |---|---|
 | `cd linux && cargo fmt --all` then `cargo fmt --all --check` | Pass |
 | `cargo clippy --locked --all-targets -- -D warnings` | Pass (run after each change; the last run is clean) |
-| `cargo test --locked` | Pass: 20 grove-core unit tests, 9 fixture tests, 1 notices test, 19 workspace tests (grove-core), 5 grove-gtk unit tests. 54 in total, up from 39. |
-| `timeout 600 xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/grove` | Pass, 21 of 21 steps. One earlier run failed at step 16 because the step-13 instance was still running and held the new session lock; the check now quits it first, and the next run passed. |
+| `cargo test --locked` | Pass: 20 stirro-core unit tests, 9 fixture tests, 1 notices test, 19 workspace tests (stirro-core), 5 stirro-gtk unit tests. 54 in total, up from 39. |
+| `timeout 600 xvfb-run -a -s "-screen 0 1280x800x24" python3 Checks/linux_app_check.py linux/target/debug/stirro` | Pass, 21 of 21 steps. One earlier run failed at step 16 because the step-13 instance was still running and held the new session lock; the check now quits it first, and the next run passed. |
 | `bash scripts/check-linux.sh` (three runs) | Each run: `PASS: Linux preview checks`, 21 of 21 app steps `ok`, about 45 s |
 | `bash scripts/linux-precheck.sh` | Exit 0 |
 | `bash scripts/lint-workflows.sh` | Exit 0 |
-| `cmp` of `linux/crates/grove-gtk/src/terminal.rs` against the plan's Appendix A | Identical |
-| `tmux -L grove kill-server` after the GUI runs | Run |
+| `cmp` of `linux/crates/stirro-gtk/src/terminal.rs` against the plan's Appendix A | Identical |
+| `tmux -L stirro kill-server` after the GUI runs | Run |
 
 Still not run: macOS CI and any macOS check (no Mac), a Wayland session, HiDPI and screen readers, and a real agent prompt. The Mac row rule (bottom 12 screen rows) is unchanged and is recorded as a difference in `docs/LINUX.md`.
 
@@ -74,7 +74,7 @@ Separately, an isolated UI check confirmed the old plus button missed a click ju
 
 Reviewed both commits on `uiux-refactor` against `main`, including the project documentation. The initial actual-module regression run reproduced 10 assertion failures across five of six cases. After the corrections, the expanded suite passed all 11 cases. These cover real Git cleanup/removal, locked checkouts and hook-created commits, session identity and removal races, diff paths/metadata/numbering, triage and accessibility policy. A separate check passed actual profile transition callbacks and SDK thermal notification delivery. See [the claims, corrections and evidence](UIUX-BRANCH-REVIEW.md).
 
-The final `GROVE_RUN_GUI_CHECKS=1 bash scripts/check.sh` passed all checks, rebuilt the host arm64 app, verified bundle integrity and hardened ad-hoc signing, and exercised installer replacement/rollback and actual packaged-app relaunch. The app retained shell PID 10384, stable layout IDs and one tmux session, without startup replay or GNU screen context. Workflow lint and whitespace checks passed. This run does not establish a fresh universal release, hosted CI execution, or manual palette/IME, visual rendering and profile-transition UI acceptance. Those boundaries remain in [Testing](TESTING.md). The accepted non-notarized distribution policy is unchanged.
+The final `STIRRO_RUN_GUI_CHECKS=1 bash scripts/check.sh` passed all checks, rebuilt the host arm64 app, verified bundle integrity and hardened ad-hoc signing, and exercised installer replacement/rollback and actual packaged-app relaunch. The app retained shell PID 10384, stable layout IDs and one tmux session, without startup replay or GNU screen context. Workflow lint and whitespace checks passed. This run does not establish a fresh universal release, hosted CI execution, or manual palette/IME, visual rendering and profile-transition UI acceptance. Those boundaries remain in [Testing](TESTING.md). The accepted non-notarized distribution policy is unchanged.
 
 ## Executed local checks
 
@@ -88,7 +88,7 @@ The final `GROVE_RUN_GUI_CHECKS=1 bash scripts/check.sh` passed all checks, rebu
 - Release-policy fixtures cover matching immutable tags, invalid/mismatched tag and dirty-source rejection, and successful tagged preflight without Apple credentials. Earlier rejection tests for missing signing credentials are superseded by the accepted ad-hoc policy.
 - Actionlint 1.7.12 passed the prepared workflows. Its downloaded macOS binary was verified against the pinned upstream release SHA-256. YAML parsing, immutable action-pin checks, shell syntax and documentation-link checks also passed. No release schedule trigger is present.
 
-Commands: `make check`, `make lint`, and `GROVE_ARCHS="arm64 x86_64" python3 scripts/release.py --mode local`. The consolidated checks can reuse an already built universal bundle with `GROVE_SKIP_BUILD=1 GROVE_RUN_GUI_CHECKS=1 bash scripts/check.sh`.
+Commands: `make check`, `make lint`, and `STIRRO_ARCHS="arm64 x86_64" python3 scripts/release.py --mode local`. The consolidated checks can reuse an already built universal bundle with `STIRRO_SKIP_BUILD=1 STIRRO_RUN_GUI_CHECKS=1 bash scripts/check.sh`.
 
 ## Real build failures corrected
 
@@ -107,7 +107,7 @@ Git history tracks the baseline and release-hardening source. Generated app bund
 
 ## Named scripts — 2026-11-02
 
-Inspected the pinned Supacode source and documented [its categories, project-specific commands, execution path and hooks](SUPACODE-SCRIPTS.md). Implemented Grove-owned categories/examples, editable metadata and scope, repository config review/import, primary shortcuts, tab reuse, explicit stop/restart and printed exit codes. `GROVE_RUN_GUI_CHECKS=1 bash scripts/check.sh` passed Git/state/script/release-policy/screen fixtures, a host arm64 release build, bundle/signature validation and actual packaged-app relaunch. The relaunch retained shell PID 15160, stable layout IDs, no startup-command replay and one matching screen session. The script check executes real zsh with quoted/multiline commands, worktree cwd/environment and exit 7. Final config symlink/bounded-read and duplicate-name palette corrections were checked and rebuilt afterward. This task does not claim a fresh universal release, hosted CI execution, or automated interaction coverage for the new Settings/Stop/Restart/shortcut controls. Those manual scenarios are in [Testing](TESTING.md); automatic lifecycle hooks and structured script state remain outside this implementation.
+Inspected the pinned Supacode source and documented [its categories, project-specific commands, execution path and hooks](SUPACODE-SCRIPTS.md). Implemented Stirro-owned categories/examples, editable metadata and scope, repository config review/import, primary shortcuts, tab reuse, explicit stop/restart and printed exit codes. `STIRRO_RUN_GUI_CHECKS=1 bash scripts/check.sh` passed Git/state/script/release-policy/screen fixtures, a host arm64 release build, bundle/signature validation and actual packaged-app relaunch. The relaunch retained shell PID 15160, stable layout IDs, no startup-command replay and one matching screen session. The script check executes real zsh with quoted/multiline commands, worktree cwd/environment and exit 7. Final config symlink/bounded-read and duplicate-name palette corrections were checked and rebuilt afterward. This task does not claim a fresh universal release, hosted CI execution, or automated interaction coverage for the new Settings/Stop/Restart/shortcut controls. Those manual scenarios are in [Testing](TESTING.md); automatic lifecycle hooks and structured script state remain outside this implementation.
 
 ## External Open menu — 2026-11-02
 
@@ -127,8 +127,8 @@ The user confirmed removal of both bottom footer strips: the sidebar tagline and
 
 ## Tmux persistence and Gemini warning — 2026-11-02
 
-The installed Gemini CLI 0.66.0's GNU screen detector checks STY. The user chose tmux persistence; Homebrew tmux 3.8 was installed locally. New panes now use a separate Grove tmux server and bundled configuration, while live screen sessions are retained for reattachment. tmux is an external runtime dependency; no tmux executable is bundled. Package verification requires the configuration file. The CI quality matrix installs tmux; hosted execution remains unverified without a remote.
+The installed Gemini CLI 0.66.0's GNU screen detector checks STY. The user chose tmux persistence; Homebrew tmux 3.8 was installed locally. New panes now use a separate Stirro tmux server and bundled configuration, while live screen sessions are retained for reattachment. tmux is an external runtime dependency; no tmux executable is bundled. Package verification requires the configuration file. The CI quality matrix installs tmux; hosted execution remains unverified without a remote.
 
-The final host arm64 build passed. `GROVE_SKIP_BUILD=1 GROVE_RUN_GUI_CHECKS=1 bash scripts/check.sh` passed Git, saved-state, script, external-open, release-policy, legacy screen and new tmux fixtures, bundle validation and actual packaged-app termination/relaunch. The tmux fixture retained shell PID 99237, observed no STY and TERM=tmux-256color, passed Ctrl-B, retained per-pane context across a shared server, preserved a sibling through cleanup and reattached a legacy screen shell without replacement. The app harness retained shell PID 99343, stable layout IDs and exactly one tmux session, with no GNU screen context and no startup command replay. Actionlint and Python syntax checks passed.
+The final host arm64 build passed. `STIRRO_SKIP_BUILD=1 STIRRO_RUN_GUI_CHECKS=1 bash scripts/check.sh` passed Git, saved-state, script, external-open, release-policy, legacy screen and new tmux fixtures, bundle validation and actual packaged-app termination/relaunch. The tmux fixture retained shell PID 99237, observed no STY and TERM=tmux-256color, passed Ctrl-B, retained per-pane context across a shared server, preserved a sibling through cleanup and reattached a legacy screen shell without replacement. The app harness retained shell PID 99343, stable layout IDs and exactly one tmux session, with no GNU screen context and no startup command replay. Actionlint and Python syntax checks passed.
 
 The first combined backend fixture timed out while waiting for its legacy screen client before draining the PTY; the corrected fixture drains output and then passed in isolation and in the full run. No authenticated Gemini session or complete visual/key-protocol coverage is claimed. Existing screen-backed panes still have screen's limitations; users should start Gemini in a fresh tab after reopening the rebuilt app. See [compatibility evidence and migration](TERMINAL-COMPATIBILITY.md).

@@ -1,20 +1,20 @@
-# Grove architecture
+# Stirro architecture
 
 This document separates the original implementation from the design needed for Supacode-like coverage. Implementation claims should be checked against [feature coverage](FEATURE-PARITY.md) and [validation](VALIDATION.md). The source reference is pinned in [the investigation](SUPACODE-EVIDENCE.md).
 
 ## Current independent implementation (0.3)
 
-`Sources/Grove/Grove.swift` composes SwiftUI windows, sidebar/detail views, worktree creation, change review and terminal tabs. `Workspace.swift` owns selected workspace state, async Git operations, local folder/repository roster, pin/archive sets, scripts, cloning, manual GitHub lookup and deeplink dispatch. `Settings.swift` contains General/Scripts/Help settings and the subsequence command palette. `FileBrowser.swift` provides nonhidden directory navigation and system-default opening.
+`Sources/Stirro/Stirro.swift` composes SwiftUI windows, sidebar/detail views, worktree creation, change review and terminal tabs. `Workspace.swift` owns selected workspace state, async Git operations, local folder/repository roster, pin/archive sets, scripts, cloning, manual GitHub lookup and deeplink dispatch. `Settings.swift` contains General/Scripts/Help settings and the subsequence command palette. `FileBrowser.swift` provides nonhidden directory navigation and system-default opening.
 
 `Git.swift` executes system Git with explicit argv and parses NUL-delimited worktree records. Worktree creation validates the branch, optionally fetches/prunes, resolves the configured base ref to a commit, writes a sibling checkout and asks Git for canonical path identity. Branch rename delegates to validated Git branch -m. Removal rejects the main checkout and tracked/untracked dirty state before asking Git to remove the checkout; it keeps the branch. Selected Git status/diff and the local roster refresh periodically while active. Worktree removal performs a non-destructive Git eligibility check before stopping sessions, then rechecks Git before deleting the checkout. Only successful removal evicts cached sessions and metadata. Failed creation removes only its owned checkout/registration through Git; locked/refused checkouts are preserved with recovery errors. Branches, including hook-created commits, and unrelated registrations are retained.
 
-`Session.swift` adapts MIT-licensed SwiftTerm’s AppKit `LocalProcessTerminalView` to SwiftUI. It launches a PTY login shell or script. Persistent mode uses [PersistentTerminal.swift](../Sources/Grove/PersistentTerminal.swift) to create and attach to a session on the isolated `tmux -L grove` server using the pane UUID. Live legacy screen sessions are detected and reattached without replacing their processes. The packaged tmux.conf supplies terminal capabilities, disables the prefix/status bar and does not load the user configuration. tmux is an external runtime dependency. Session views are cached by that UUID. This is real interactive terminal input; it does not use the old EOF-on-stdin command console or require Terminal.app.
+`Session.swift` adapts MIT-licensed SwiftTerm’s AppKit `LocalProcessTerminalView` to SwiftUI. It launches a PTY login shell or script. Persistent mode uses [PersistentTerminal.swift](../Sources/Stirro/PersistentTerminal.swift) to create and attach to a session on the isolated `tmux -L stirro` server using the pane UUID. Live legacy screen sessions are detected and reattached without replacing their processes. The packaged tmux.conf supplies terminal capabilities, disables the prefix/status bar and does not load the user configuration. tmux is an external runtime dependency. Session views are cached by that UUID. This is real interactive terminal input; it does not use the old EOF-on-stdin command console or require Terminal.app.
 
 Workspace state is Codable data in UserDefaults `workspace.v2`, with fallback to the original repository root list. It includes roots, selected worktree path, tabs/panes with stable IDs, recursive `SplitNode` layout, pins, archives and script definitions. General preferences, including baseRef and fetchBeforeCreate, use AppStorage. Active tab selection and repository disclosure states persist; pane focus and divider geometry remain transient. Validation retains last-good/unreadable snapshots and blocks overwriting unrecoverable metadata.
 
 The split view recursively renders horizontal/vertical native split containers. Tab context menus rename or reorder within a worktree. Fixed shortcuts expose indexed worktree jumps and native terminal find. Confirmed tab closure ends its sessions before removing metadata; ordinary quit preserves persistent shells. Explicit end-sessions-and-quit targets saved IDs but surfaces cleanup failures.
 
-`scripts/grove` is a Python CLI that opens validated action URLs through Launch Services, reads saved metadata through `defaults export`, or lists the Grove tmux server and legacy screen sessions. It is not a live app RPC protocol. GitHub integration is opt-in/manual `gh pr view` JSON; no telemetry client is included.
+`scripts/stirro` is a Python CLI that opens validated action URLs through Launch Services, reads saved metadata through `defaults export`, or lists the Stirro tmux server and legacy screen sessions. It is not a live app RPC protocol. GitHub integration is opt-in/manual `gh pr view` JSON; no telemetry client is included.
 
 The legacy PTY/screen and current tmux integration checks establish interactive input and stable shell PID across detach/reattach. It does not yet establish every GUI terminal lifetime, full app relaunch, scrollback or agent-specific behavior. The Git integration fixture additionally passed explicit base ref selection, branch rename, dirty/main removal rejection and clean removal. See [validation](VALIDATION.md) and [testing](TESTING.md).
 
@@ -50,9 +50,9 @@ Distinguish Git worktrees from synthetic plain-folder items. Distinguish local p
 
 The view renders a terminal; it does not own the shell’s durable lifetime. An AppKit terminal adapter handles input, output, resize, paste, search, selection and escape sequences. A PTY supplies terminal semantics. The current backend uses an external tmux executable to own new persistent shells, retaining legacy screen reattachment; full retained-scrollback behavior still needs app-level acceptance. Persisting tab metadata alone does not implement process persistence.
 
-Close, detach and terminate are separate actions. Normal app quit should detach when persistence is enabled. Explicit teardown should terminate only Grove-owned sessions. A session launch failure must remain visible and retryable rather than creating a duplicate process on every redraw. Keep the emulator view associated with stable surface identity so navigation does not restart the shell.
+Close, detach and terminate are separate actions. Normal app quit should detach when persistence is enabled. Explicit teardown should terminate only Stirro-owned sessions. A session launch failure must remain visible and retryable rather than creating a duplicate process on every redraw. Keep the emulator view associated with stable surface identity so navigation does not restart the shell.
 
-Grove has selected the MIT-licensed SwiftTerm, pinned to the exact release `1.99.2` (revision `a183c15`), as its independent terminal renderer; upstream uses Ghostty. Renderer choice can provide equivalent workflows without claiming compatibility with every Ghostty-specific setting. The renderer and session backend need independent acceptance checks.
+Stirro has selected the MIT-licensed SwiftTerm, pinned to the exact release `1.99.2` (revision `a183c15`), as its independent terminal renderer; upstream uses Ghostty. Renderer choice can provide equivalent workflows without claiming compatibility with every Ghostty-specific setting. The renderer and session backend need independent acceptance checks.
 
 ### State persistence
 
@@ -76,13 +76,13 @@ CLI requests, deeplinks and UI actions should converge on the same validation an
 
 SSH transport owns connection reuse, host identity and reconnect state. Authentication remains with the user’s SSH setup. Reconnection should reattach to a known remote session; replaying the last command risks duplicate side effects. Report reduced local-only capabilities explicitly.
 
-Forge adapters normalize PR/MR state, checks, reviews and merge readiness while preserving missing/unknown data. Use installed authenticated CLI credentials without copying tokens into workspace files. Current Grove uses opt-in manual GitHub CLI reads only. Read polling and write actions need separate paths. A configured integration is not proof of successful authentication or access.
+Forge adapters normalize PR/MR state, checks, reviews and merge readiness while preserving missing/unknown data. Use installed authenticated CLI credentials without copying tokens into workspace files. Current Stirro uses opt-in manual GitHub CLI reads only. Read polling and write actions need separate paths. A configured integration is not proof of successful authentication or access.
 
 ### Agent presence and notifications
 
 Consume a defined per-surface presence protocol. In inspected upstream source, hooks emit OSC 3008 through the terminal and the Unix socket carries CLI control. Do not infer “awaiting input” merely from output silence or a process name. Bound and validate escape-sequence payloads, preserving ordinary terminal output.
 
-Current Grove has no hook protocol yet. It marks a pane as awaiting input from two signals: an OSC 7501 program status of `blocked`, and explicit prompt text in the bottom rows of the visible screen (`AgentPrompt`, read through SwiftTerm's copied `visibleRowsText`), with interrupt hints and a trailing shell prompt ruling a match out. A pane counts as finished only after its screen showed an interrupt hint and that hint has been gone for two seconds (`AgentActivity`); output silence alone never does. The text is matched in memory and never stored. Optional notifications (`AttentionNotifier`) post once per arrival, skip the active worktree, honor per-worktree mute and carry only branch and repository names.
+Current Stirro has no hook protocol yet. It marks a pane as awaiting input from two signals: an OSC 7501 program status of `blocked`, and explicit prompt text in the bottom rows of the visible screen (`AgentPrompt`, read through SwiftTerm's copied `visibleRowsText`), with interrupt hints and a trailing shell prompt ruling a match out. A pane counts as finished only after its screen showed an interrupt hint and that hint has been gone for two seconds (`AgentActivity`); output silence alone never does. The text is matched in memory and never stored. Optional notifications (`AttentionNotifier`) post once per arrival, skip the active worktree, honor per-worktree mute and carry only branch and repository names.
 
 Notification events retain target surface/worktree identity. Apply user mute, sound, active-surface, filtering and retention choices before delivery. Permission denial must not prevent in-app notifications or terminal use.
 
@@ -94,11 +94,11 @@ Background activity should not create repeated alert dialogs for an unavailable 
 
 ## Distribution
 
-Local and tagged distribution intentionally uses ad-hoc-signed, non-notarized builds under the accepted release policy. A production updater needs Grove’s own bundle identity, signing configuration, keys and feeds; upstream infrastructure is not Grove’s release infrastructure. Document dependency notices and preserve upstream license/copyright notices if upstream code is adopted.
+Local and tagged distribution intentionally uses ad-hoc-signed, non-notarized builds under the accepted release policy. A production updater needs Stirro’s own bundle identity, signing configuration, keys and feeds; upstream infrastructure is not Stirro’s release infrastructure. Document dependency notices and preserve upstream license/copyright notices if upstream code is adopted.
 
 ## Independence and privacy
 
-The user selected an independent implementation. No Supacode source or assets should be copied into Grove. Pinned upstream links document observed requirements, not adopted implementation. Grove excludes analytics and crash-report uploads by design; see [privacy](PRIVACY.md). Feature parity therefore deliberately does not include upstream telemetry.
+The user selected an independent implementation. No Supacode source or assets should be copied into Stirro. Pinned upstream links document observed requirements, not adopted implementation. Stirro excludes analytics and crash-report uploads by design; see [privacy](PRIVACY.md). Feature parity therefore deliberately does not include upstream telemetry.
 
 ## Release hardening in 0.3
 
@@ -112,4 +112,4 @@ release.json supplies package version/build/identity. The package builder stages
 
 ## Linux
 
-`linux/crates/grove-core` has no GTK. It holds the logic: workspace jobs (`prepare_*`, the job's `run`, and `finish_*`), status and attention, Git, tmux, the saved-state format, split layouts, scripts, the diff parser, file status, pull request summaries, open targets, palette matching, cancellable processes, `grove://` links, settings, and `WindowState`, which decides what the window shows. `linux/crates/grove-gtk` talks back to the app only through `win.*` actions, so widgets hold no reference to the model. `linux/crates/grove-gtk` applies a `WindowState` to GTK widgets and runs the jobs on worker threads, with results returned on the GLib main loop. Behaviour shared with macOS is pinned by the JSON files in `Checks/fixtures`.
+`linux/crates/stirro-core` has no GTK. It holds the logic: workspace jobs (`prepare_*`, the job's `run`, and `finish_*`), status and attention, Git, tmux, the saved-state format, split layouts, scripts, the diff parser, file status, pull request summaries, open targets, palette matching, cancellable processes, `stirro://` links, settings, and `WindowState`, which decides what the window shows. `linux/crates/stirro-gtk` talks back to the app only through `win.*` actions, so widgets hold no reference to the model. `linux/crates/stirro-gtk` applies a `WindowState` to GTK widgets and runs the jobs on worker threads, with results returned on the GLib main loop. Behaviour shared with macOS is pinned by the JSON files in `Checks/fixtures`.

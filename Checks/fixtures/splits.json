@@ -1,5 +1,5 @@
 {
-  "_comment": "Split layouts (SplitNode.inserting/removing, TabRecord.removingPane/effectiveLayout in Sources/Grove/WorkspaceState.swift; linux/crates/grove-core/src/state.rs). Layouts are written as lr(first,second) for a left/right split (vertical: true), tb(first,second) for top/bottom, or a pane name.",
+  "_comment": "Split layouts (SplitNode.inserting/removing, TabRecord.removingPane/effectiveLayout in Sources/Stirro/WorkspaceState.swift; linux/crates/stirro-core/src/state.rs). Layouts are written as lr(first,second) for a left/right split (vertical: true), tb(first,second) for top/bottom, or a pane name.",
   "ids": {
     "a": "00000000-0000-4000-8000-000000000001",
     "b": "00000000-0000-4000-8000-000000000002",

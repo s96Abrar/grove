@@ -4,7 +4,7 @@ PLAN-v2 left one Phase 3 question open: promote the logic both apps share into a
 
 ## Where things stand
 
-- 13 fixture files in `Checks/fixtures` pin the shared behaviour (status, prompts and the scan window, attention, branch names, clone URLs, the saved workspace, tmux, splits, scripts, diff, file status, pull requests, palette). Each is read by Swift (`SharedFixtureCheck.swift`, plus `SharedFixtureTests.swift` for the `Workspace` cases) and by Rust (`grove-core/tests/fixtures.rs`).
+- 13 fixture files in `Checks/fixtures` pin the shared behaviour (status, prompts and the scan window, attention, branch names, clone URLs, the saved workspace, tmux, splits, scripts, diff, file status, pull requests, palette). Each is read by Swift (`SharedFixtureCheck.swift`, plus `SharedFixtureTests.swift` for the `Workspace` cases) and by Rust (`stirro-core/tests/fixtures.rs`).
 - The shared logic is small: about 800 lines of Swift in nine Foundation-only files, and the matching Rust modules. Phase 2 added seven fixture files, each written with its Swift and Rust code in the same change.
 - CI runs both sides on every pull request (`swift-shared-checks` and `linux-preview`), so a drift fails a check rather than reaching users.
 
