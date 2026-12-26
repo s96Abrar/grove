@@ -343,7 +343,7 @@ dependencies = [
 
 [[package]]
 name = "stirro-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "libc",
  "regex",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "stirro-gtk"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "glib-unix",
  "stirro-core",
