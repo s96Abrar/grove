@@ -37,6 +37,8 @@ The v0.3.0 criteria below, plus:
 - [ ] Upgrade on Linux: the `stirro` `.deb` replaces the `grove` package, with the same result.
 - [ ] Manual macOS smoke test on a real display: wheel and trackpad scrolling in a terminal, drag to reorder, a notification for a question, the header icons and their tooltips.
 
+Open observation: on 2026-12-25 the macOS app stopped with a trap (status -5) about a second after one launch in CI, on `afddd8a`. The report was not kept, so the cause is unknown. 558 more launches of the same app code on four runners did not repeat it. The launch checks now print the crash report; read it if a check fails with status -5.
+
 ### v0.6.0 known limitations (for the release notes)
 
 The v0.3.0 and v0.4.0 lists below, plus:
