@@ -56,8 +56,8 @@ Apple credential, notarization and trust-assessment gates are intentionally abse
 Local tag checks and packaging, after creating the matching tag:
 
 ```sh
-python3 scripts/release.py --mode tagged --tag v0.5.0 --preflight-only
-python3 scripts/release.py --mode tagged --tag v0.5.0
+python3 scripts/release.py --mode tagged --tag v0.6.0 --preflight-only
+python3 scripts/release.py --mode tagged --tag v0.6.0
 ```
 
 ## Prepared CI/CD
@@ -70,8 +70,8 @@ Official actions are pinned to immutable commits. Checkout credential persistenc
 To publish, push a matching reviewed tag from an up-to-date `main`:
 
 ```sh
-git tag -a v0.5.0 -m "Stirro 0.5.0"
-git push origin v0.5.0
+git tag -a v0.6.0 -m "Stirro 0.6.0"
+git push origin v0.6.0
 ```
 
 Published tags/releases should remain immutable; fix a mistake with a new patch release.
@@ -94,4 +94,4 @@ When you release, set the `version` in `[workspace.package]` of `linux/Cargo.tom
 
 ## Releases from before the rename
 
-`v0.3.0`, `v0.4.0` and `v0.5.0` were published as Grove and stay that way: do not move or rename their tags, rename their assets or rebuild them. Their checksums, manifests and the app inside use the old name, and people may have pinned them. GitHub redirects the old repository address, so their links still work. The first release named Stirro is the next version, and version numbers continue from 0.5.0.
+`v0.3.0`, `v0.4.0` and `v0.5.0` were published as Grove and stay that way: do not move or rename their tags, rename their assets or rebuild them. Their checksums, manifests and the app inside use the old name, and people may have pinned them. GitHub redirects the old repository address, so their links still work. The first release named Stirro is `v0.6.0`.

@@ -2,60 +2,68 @@
 
 This is the plan for what ships next and how. The release *process* (gates, scripts, workflows) is in [RELEASING.md](RELEASING.md). Readiness findings are in [lifecycle status](lifecycle/status.md).
 
-Last updated: 2026-12-16.
+Last updated: 2026-12-26.
 
 ## Where things stand
 
 | Item | State |
 |---|---|
-| Version in `release.json` | `0.5.0`, build `6` (release prep; tagged once merged) |
-| Tags / GitHub releases | **v0.4.0** published on 2026-12-05 ([release](https://github.com/s96Abrar/stirro/releases/tag/v0.4.0)), the first with Linux packages. **v0.3.0** published on 2026-11-26. |
-| `CHANGELOG.md` | `0.5.0 — 2026-12-16`, `0.4.0 — 2026-12-04` and `0.3.0 — 2026-11-27` sections. |
-| CI on `main` | Quality checks (macOS build, tests, packaging, GUI relaunch, `perf.py` including the 100,000-line Changes case), Linux (x86_64 and arm64: tests, the 34-step app check under Xvfb, Wayland, packages, shared Swift fixtures) plus security checks (OSV vulnerability scan, gitleaks, Dependabot). |
-| Readiness | Lifecycle gate: **no Blockers, no open Should-fix items.** Two owner decisions remain (S-2, P-4); neither blocks a release. |
+| Version in `release.json` | `0.6.0`, build `7` (release prep; tagged once merged) |
+| Tags / GitHub releases | **v0.5.0** published on 2026-12-17, **v0.4.0** on 2026-12-05 (the first with Linux packages) and **v0.3.0** on 2026-11-26, all as Grove ([releases](https://github.com/s96Abrar/stirro/releases)). |
+| `CHANGELOG.md` | The former Unreleased section is `0.6.0 — 2026-12-26`. |
+| CI on `main` | Quality checks (macOS build, tests, packaging, GUI relaunch, `perf.py` including the 100,000-line Changes case), Linux (x86_64 and arm64: tests, the app checks under Xvfb, Wayland, packages, shared Swift fixtures) plus security checks (OSV vulnerability scan, gitleaks, Dependabot). |
+| Readiness | Two owner decisions remain (S-2, P-4); neither blocks a release. |
 | Distribution | macOS: ad-hoc-signed and not notarized, by accepted policy ([AGENTS.md](../AGENTS.md)). Linux: unsigned tarball and `.deb` with checksums, attached to the same release. |
 
-## Next release: v0.5.0
+## Next release: v0.6.0, the first named Stirro
 
-`release.json` is `0.5.0`, build `6`; `linux/Cargo.toml` is `0.5.0`; the AppStream metadata has a `0.5.0` release; the changelog has a `0.5.0 — 2026-12-16` section.
+`release.json` is `0.6.0`, build `7`; `linux/Cargo.toml` is `0.6.0`; the AppStream metadata has a `0.6.0` release; the changelog has a `0.6.0 — 2026-12-26` section. It is a minor version because it has new features and a new name.
 
-Scope, all on `main`:
+Scope:
 
-1. The macOS redesign: shared Dark and Light palette and type scale, 256 pt sidebar with a repository count, header with breadcrumb, Terminal | Changes switch, palette chip and Efficient / High Perf pill (#35).
-2. The same redesign on Linux, plus its first-launch screen, dialogs, inline error banner with Restart script, Settings sections and command palette (#37).
-3. Changes view: grouped file list with Untracked, a change count, lazily built diff lines (large diffs open in about a second instead of about 30 s), a jump from the file list to the file, and files over 1,000 changed lines collapsed by default with a LARGE badge (#35, #37, #38; issue #36).
-4. Show archived worktrees moved to Settings → General and is remembered.
-5. Linux: worktree listings apply in the order they started, so a new worktree keeps its selection and first tabs (#37).
-6. `scripts/perf.py` measures the Changes view on a 100,000-line diff on every CI run (#39).
+1. The new name, with the move from Grove at the first launch, and the new icon, screenshots and video (#48, #49).
+2. Terminals: scrolling back in persistent terminals, closed terminals stay closed, and a tab closes after its tmux server has exited (#45, #47).
+3. Attention: agents are marked finished, more kinds of questions are recognised, alerts come within about a second, and notifications say what happened (#45, #47).
+4. Changes view: new files in the diff, **Since base**, and top alignment (#45, #47).
+5. Worktrees: removal with ignored files, opening existing branches, `.worktreeinclude`, and fewer Git checks for quiet worktrees (#47).
+6. The redesigned file browser, icons in the header, and dragging repositories and worktrees into your own order (#41, #42, #45).
 
-### v0.5.0 release criteria
+### v0.6.0 release criteria
 
-The v0.3.0 and v0.4.0 criteria below, plus:
+The v0.3.0 criteria below, plus:
 
 - [ ] Quality checks, Linux and Security checks green on the release-prep merge on `main`.
-- [ ] Manual macOS smoke test of the redesign on a real display: Dark and Light, the 1000 pt minimum width, the Changes view on a large diff, VoiceOver on the new header.
-- [ ] Manual Linux smoke test of the redesign on a desktop session (Wayland and X11): Dark and Light, the 1000 px minimum width, the Changes view on a large diff.
+- [ ] Upgrade on a Mac that has Grove 0.5.0: quit Grove, open Stirro, and find the repositories, tabs, settings and running terminals there.
+- [ ] Upgrade on Linux: the `stirro` `.deb` replaces the `grove` package, with the same result.
+- [ ] Manual macOS smoke test on a real display: wheel and trackpad scrolling in a terminal, drag to reorder, a notification for a question, the header icons and their tooltips.
 
-### v0.5.0 known limitations (for the release notes)
+Open observation: on 2026-12-25 the macOS app stopped with a trap (status -5) about a second after one launch in CI, on `afddd8a`. The report was not kept, so the cause is unknown. 558 more launches of the same app code on four runners did not repeat it. The launch checks now print the crash report; read it if a check fails with status -5.
 
-The v0.4.0 list below, plus:
+### v0.6.0 known limitations (for the release notes)
 
-- The Linux redesign has been checked under Xvfb and headless Wayland in CI and by hand on Xvfb, not yet on a desktop session with a screen reader or HiDPI.
-- On macOS, after you expand a large file yourself, a jump from the file list to a file after it can land short (marked `shortcut:` in `DiffView.swift`). Linux scrolls the header to the top.
-- The 1,000-line threshold for collapsing large files is defined separately in Swift and Rust; there is no shared fixture for it yet.
+The v0.3.0 and v0.4.0 lists below, plus:
 
-### v0.5.0 steps
+- Quit Grove before you open Stirro; both use the same terminals. macOS asks again for permission to send notifications.
+- When a persistent terminal ends with an error, Stirro shows it as completed, not failed: tmux does not pass the exit code on. **Failed** still appears for terminals that cannot start and for terminals that are not persistent.
+- The Linux app has been checked under Xvfb and headless Wayland, not yet with a screen reader or on a HiDPI display.
+- On macOS, after you expand a large file yourself, a jump from the file list to a file after it can land short. Linux scrolls the header to the top.
 
-Steps 3–7 of v0.3.0 below, with `v0.5.0`:
+### v0.6.0 steps
+
+Steps 3–7 of v0.3.0 below, with `v0.6.0`:
 
 ```sh
-git tag -a v0.5.0 -m "Stirro 0.5.0"
-git push origin v0.5.0
+git tag -a v0.6.0 -m "Stirro 0.6.0"
+git push origin v0.6.0
 ```
 
-`release.yml` then publishes the macOS ZIP, `SHA256SUMS` and `release-manifest.json`, and afterwards the `linux-release` job attaches `stirro-0.5.0-linux-x86_64.tar.gz`, `stirro-0.5.0-linux-aarch64.tar.gz`, `stirro_0.5.0_amd64.deb`, `stirro_0.5.0_arm64.deb`, `SHA256SUMS-linux-*` and `linux-manifest-*.json`. To verify them: `sha256sum -c SHA256SUMS-linux-x86_64`, check that the manifest says `"signed": false` and `"kind": "tagged"`, and install the `.deb` once. Add the distribution notes (ad-hoc-signed and not notarized on macOS, unsigned on Linux) and the known limitations to the generated release notes.
+`release.yml` then publishes the macOS ZIP, `SHA256SUMS` and `release-manifest.json`, and afterwards the `linux-release` job attaches `stirro-0.6.0-linux-x86_64.tar.gz`, `stirro-0.6.0-linux-aarch64.tar.gz`, `stirro_0.6.0_amd64.deb`, `stirro_0.6.0_arm64.deb`, `SHA256SUMS-linux-*` and `linux-manifest-*.json`. To verify them: `sha256sum -c SHA256SUMS-linux-x86_64`, check that the manifest says `"signed": false` and `"kind": "tagged"`, and install the `.deb` once. Add the distribution notes (ad-hoc-signed and not notarized on macOS, unsigned on Linux) and the known limitations to the generated release notes.
 
-Tags and releases are immutable. A mistake is fixed with a new patch release (`v0.5.1`), never by moving a tag.
+Tags and releases are immutable. A mistake is fixed with a new patch release (`v0.6.1`), never by moving a tag.
+
+## v0.5.0 (tagged and published 2026-12-17, as Grove)
+
+Scope: the redesign on macOS and Linux (#35, #37), the grouped file list and fast large diffs in the Changes view (#38, issue #36), and the 100,000-line diff in `scripts/perf.py` (#39). Its known limitations are in the v0.6.0 list above where they still apply.
 
 ## v0.4.0 (tagged 2026-12-04, published 2026-12-05)
 
@@ -147,11 +155,12 @@ Tags and releases are immutable. A mistake is fixed with a new patch release (`v
 
 ## Candidates for the following release
 
-Not committed; pick from these after v0.5.0 ships.
+Not committed; pick from these after v0.6.0 ships.
 
 - **Owner decisions:**
   - S-2: whether background `git status` may run programs a repository configures.
   - P-4: whether workspace data stays in system backups.
+- The exit code of a persistent terminal, so one that ends with an error shows as failed.
 - A shared fixture for the large-file threshold (1,000 changed lines), and the macOS jump past an expanded large file.
 - Stream `git worktree add` output into a tab (cancellable fetch and Setup scripts shipped in v0.4).
 - Agent presence through hooks (OSC 3008), beyond today's on-screen prompt matching.

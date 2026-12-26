@@ -38,6 +38,8 @@ import sys
 import tempfile
 import time
 
+from crash_report import crash_report
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -122,7 +124,7 @@ def one_run(app, tmux, settle, sample, timeout, diff_lines=0):
     try:
         while not marker.exists():
             if process.poll() is not None:
-                raise RuntimeError(f'Stirro exited during launch (status {process.returncode})')
+                raise RuntimeError(f'Stirro exited during launch (status {process.returncode})\n{crash_report(process.pid)}')
             if time.monotonic() - started > timeout:
                 raise RuntimeError(f'No interactive terminal within {timeout:.0f} s')
             time.sleep(0.01)
@@ -161,7 +163,7 @@ def large_diff(process, workspace, timeout):
     (workspace / 'stirro-control').write_text('show-changes\n')
     while not ready.exists():
         if process.poll() is not None:
-            raise RuntimeError(f'Stirro exited while opening the Changes view (status {process.returncode})')
+            raise RuntimeError(f'Stirro exited while opening the Changes view (status {process.returncode})\n{crash_report(process.pid)}')
         if time.monotonic() - started > timeout:
             raise RuntimeError(f'The Changes view did not get the diff within {timeout:.0f} s')
         time.sleep(0.01)

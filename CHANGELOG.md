@@ -2,7 +2,7 @@
 
 Stirro was called Grove up to 0.5.0. The released versions below keep that name.
 
-## Unreleased
+## 0.6.0 — 2026-12-26
 
 - New app icon: an S drawn as a Git branch, with an amber commit for the worktree that waits for you. The README has screenshots and a new launch video, both of the real app.
 - **Grove is now Stirro.** The first launch copies your workspace and settings from Grove and reattaches its running terminals; Grove's own files stay unchanged. Quit Grove before you open Stirro. `grove://` links, `grove.json`, `GROVE_TMUX` and the `GROVE_…` variables in scripts still work, and existing worktrees stay in `.grove-worktrees`; new ones go to `.stirro-worktrees`. The command is now `stirro`. On macOS, install Stirro and delete `Grove.app` yourself, and allow notifications again. On Linux, the `stirro` package replaces the `grove` package. See [Upgrading from Grove](docs/USER-GUIDE.md#upgrading-from-grove).
