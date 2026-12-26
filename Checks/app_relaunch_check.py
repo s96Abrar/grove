@@ -8,6 +8,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'scripts'))
+from crash_report import crash_report
+
 app = pathlib.Path(__file__).resolve().parents[1] / 'dist' / 'Stirro.app'
 root = pathlib.Path(tempfile.mkdtemp(prefix='stirro-app-relaunch-'))
 env = dict(os.environ, STIRRO_VERIFY_PATH=str(root))
@@ -21,7 +24,7 @@ def wait_for(path, predicate=lambda p: p.exists()):
     end = time.monotonic() + 20
     while time.monotonic() < end:
         if process.poll() is not None:
-            raise AssertionError('Stirro exited before verification: ' + str(process.returncode))
+            raise AssertionError(f'Stirro exited before verification: {process.returncode}\n{crash_report(process.pid)}')
         if predicate(path): return
         time.sleep(.1)
     raise AssertionError('Timed out waiting for ' + str(path))
@@ -40,7 +43,7 @@ try:
     process = subprocess.Popen([str(app / 'Contents' / 'MacOS' / 'Stirro')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     wait_for(root / 'stirro-runtime.json', lambda p: p.exists() and json.loads(p.read_text())['pid'] == process.pid)
     time.sleep(2)
-    assert process.poll() is None, 'Relaunched app exited'
+    assert process.poll() is None, f'Relaunched app exited: {process.returncode}\n{crash_report(process.pid)}'
     assert int((root / 'shell-pid').read_text()) == first_shell, 'Relaunch started a different shell'
     assert (root / 'shell-pid').stat().st_mtime_ns == marker_time, 'Startup command reran'
     os.kill(first_shell, 0)
